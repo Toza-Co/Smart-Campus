@@ -1,0 +1,113 @@
+# =============================================================================
+# Smart Campus - Local Development Orchestration
+# -----------------------------------------------------------------------------
+# Services:
+#   postgres  -> PostgreSQL 16 + pgvector  (port 5432)
+#   backend   -> FastAPI (uvicorn --reload) (port 8000)
+#   frontend  -> Next.js dev server         (port 3000)
+#
+# Usage:
+#   cp .env.example .env
+#   docker compose up --build -d
+#   docker compose ps
+# =============================================================================
+
+name: smartcampus
+
+services:
+  # ---------------------------------------------------------------------------
+  # Database: PostgreSQL 16 with pgvector extension
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: smartcampus-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_secret_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-smartcampus_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # $$ escapes Compose interpolation so the variables are resolved inside the container
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartcampus-network
+
+  # ---------------------------------------------------------------------------
+  # Backend: FastAPI service
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: smartcampus-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://campus_admin:campus_secret_2026@postgres:5432/smartcampus_db}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - smartcampus-network
+
+  # ---------------------------------------------------------------------------
+  # Frontend: Next.js dev server
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: smartcampus-frontend
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Polling is required for reliable hot-reload on Windows/macOS bind mounts
+      WATCHPACK_POLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      # Anonymous volume keeps the container's node_modules from being
+      # shadowed by the host bind mount
+      - /app/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # 127.0.0.1 (not localhost) avoids IPv6 resolution issues in Alpine
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - smartcampus-network
+
+networks:
+  smartcampus-network:
+    name: smartcampus-network
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: smartcampus_postgres_data
