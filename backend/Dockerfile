@@ -1,23 +1,64 @@
-FROM python:3.11-slim
+# syntax=docker/dockerfile:1
+# =============================================================================
+# Smart Campus Backend - Multi-stage production image
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Stage 1: Builder - compile all wheels (incl. native DB drivers)
+# -----------------------------------------------------------------------------
+FROM python:3.11-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /build
+
+COPY requirements.txt .
+
+# NOTE: --no-deps is intentionally NOT used: the full dependency tree must be
+# wheeled here so the runner stage can install fully offline (--no-index)
+# without needing compilers or network access.
+RUN pip wheel --no-cache-dir -r requirements.txt -w /install
+
+# -----------------------------------------------------------------------------
+# Stage 2: Runner - minimal runtime image, non-root
+# -----------------------------------------------------------------------------
+FROM python:3.11-slim AS runner
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Runtime-only system packages: curl (health check) + libpq5 (Postgres client lib)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl libpq5 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install pre-built wheels from the builder, then discard them
+COPY --from=builder /install /install
+RUN pip install --no-cache-dir --no-index --find-links=/install /install/* \
+    && rm -rf /install
+
+# Non-root runtime identity
+RUN groupadd --system --gid 1001 appgroup \
+    && useradd --system --uid 1001 --gid appgroup --no-create-home --shell /usr/sbin/nologin appuser \
+    && install -d -o appuser -g appgroup /app
 
 WORKDIR /app
 
-# curl is required by the docker-compose health check
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl \
-    && rm -rf /var/lib/apt/lists/*
+COPY --chown=appuser:appgroup . /app
 
-# Install dependencies first to leverage Docker layer caching
-COPY requirements.txt .
-RUN pip install -r requirements.txt
-
-COPY . .
+USER appuser
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
