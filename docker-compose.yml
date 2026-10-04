@@ -51,12 +51,23 @@ services:
     restart: unless-stopped
     # Dockerfile CMD is production (multi-worker, no reload); override for local dev
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    # Load every app setting from the root .env when it exists...
+    env_file:
+      - path: .env
+        required: false
+    # ...and guarantee the DB settings match the postgres service above.
+    # Values here override .env. An empty DATABASE_URL makes the backend
+    # assemble it from the POSTGRES_* variables (see app/core/config.py).
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://campus_admin:campus_secret_2026@postgres:5432/smartcampus_db}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_secret_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-smartcampus_db}
+      POSTGRES_SERVER: postgres
+      POSTGRES_PORT: "5432"
+      DATABASE_URL: ${DATABASE_URL:-}
       ENVIRONMENT: ${ENVIRONMENT:-development}
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
     depends_on:
@@ -86,7 +97,7 @@ services:
       # Polling is required for reliable hot-reload on Windows/macOS bind mounts
       WATCHPACK_POLLING: "true"
     ports:
-      - "3000:3000"
+      - "${FRONTEND_PORT:-3000}:3000"
     volumes:
       - ./frontend:/app
       # Anonymous volume keeps the container's node_modules from being

@@ -1,0 +1,272 @@
+"""Centralized, fail-fast application configuration.
+
+All runtime configuration for the Smart Campus backend is declared here as a
+strictly typed ``pydantic-settings`` model. Values are read from (in order of
+increasing priority):
+
+1. Field defaults declared below
+2. The repository-root ``.env`` (useful for native runs from ``backend/``)
+3. A ``.env`` in the current working directory
+4. Real process environment variables (e.g. injected by Docker Compose)
+
+The module instantiates a single global ``settings`` object at import time.
+If any value is missing or invalid, a detailed ``pydantic.ValidationError`` is
+raised and the application refuses to start.
+
+Usage::
+
+    from app.core.config import settings
+
+    settings.DATABASE_URL
+    settings.OPENAI_API_KEY.get_secret_value()
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Annotated, Any, List, Literal, Optional
+from urllib.parse import quote
+
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# backend/app/core/config.py -> parents[3] == repository root
+_REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+
+EnvironmentName = Literal["development", "staging", "production"]
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+# Substrings that identify template / placeholder secrets from .env.example
+_PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
+# Default DB password shipped in .env.example - must never reach production
+_DEFAULT_DB_PASSWORD = "campus_secret_2026"
+_ASYNC_PG_SCHEME = "postgresql+asyncpg"
+
+
+class Settings(BaseSettings):
+    """Strictly typed runtime configuration for the Smart Campus API."""
+
+    model_config = SettingsConfigDict(
+        env_file=(_REPO_ROOT_ENV, ".env"),
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+        str_strip_whitespace=True,
+        # Never echo raw input values in errors: they may contain secrets/DSNs
+        hide_input_in_errors=True,
+    )
+
+    # ------------------------------------------------------------------ #
+    # Application metadata (static; not expected to come from the env)
+    # ------------------------------------------------------------------ #
+    PROJECT_NAME: str = Field("Smart Campus API", description="Human-readable API title.")
+    PROJECT_DESCRIPTION: str = Field(
+        "Unified backend for the Smart Campus platform: smart parking, "
+        "virtual advising, internships and AI-powered services.",
+        description="Description shown in the OpenAPI docs.",
+    )
+    VERSION: str = Field("0.1.0", description="API version.")
+    SERVICE_NAME: str = Field("smart-campus-api", description="Service identifier.")
+    API_V1_PREFIX: str = Field("/api/v1", description="Route prefix for v1 endpoints.")
+
+    # ------------------------------------------------------------------ #
+    # Environment & logging
+    # ------------------------------------------------------------------ #
+    ENVIRONMENT: EnvironmentName = Field(
+        "development", description="Runtime environment: development | staging | production."
+    )
+    DEBUG: bool = Field(False, description="Enable FastAPI debug mode. Forbidden in production.")
+    LOG_LEVEL: LogLevel = Field("INFO", description="Root log level.")
+
+    # ------------------------------------------------------------------ #
+    # Database (PostgreSQL + pgvector)
+    # ------------------------------------------------------------------ #
+    POSTGRES_USER: str = Field(..., min_length=1, description="Database user (required).")
+    POSTGRES_PASSWORD: SecretStr = Field(..., description="Database password (required).")
+    POSTGRES_SERVER: str = Field(
+        "postgres", min_length=1, description="DB host: 'postgres' in Docker, 'localhost' natively."
+    )
+    POSTGRES_PORT: int = Field(5432, ge=1, le=65535, description="Database TCP port.")
+    POSTGRES_DB: str = Field(..., min_length=1, description="Database name (required).")
+    DATABASE_URL: Optional[str] = Field(
+        None,
+        repr=False,  # contains the password; keep it out of repr()/logs
+        description="Async DSN. Auto-built from POSTGRES_* when omitted or empty.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # AI & LLM services
+    # ------------------------------------------------------------------ #
+    OPENAI_API_KEY: SecretStr = Field(SecretStr(""), description="OpenAI API key.")
+    HUGGINGFACE_API_KEY: SecretStr = Field(SecretStr(""), description="Hugging Face access token.")
+    DEFAULT_EMBEDDING_MODEL: str = Field(
+        "text-embedding-3-small", min_length=1, description="Default embedding model id."
+    )
+    DEFAULT_LLM_MODEL: str = Field("gpt-4o-mini", min_length=1, description="Default chat/LLM model id.")
+
+    # ------------------------------------------------------------------ #
+    # Server & networking
+    # ------------------------------------------------------------------ #
+    BACKEND_HOST: str = Field("0.0.0.0", min_length=1, description="Backend bind address.")
+    BACKEND_PORT: int = Field(8000, ge=1, le=65535, description="Backend port.")
+    FRONTEND_PORT: int = Field(3000, ge=1, le=65535, description="Frontend port.")
+    # NoDecode: read the raw string so we can accept comma-separated values
+    # instead of pydantic-settings' default JSON decoding for list fields.
+    ALLOWED_ORIGINS: Annotated[List[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"],
+        description="CORS allow-list. Comma-separated string or JSON array in the env.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Smart parking / computer vision
+    # ------------------------------------------------------------------ #
+    PARKING_STREAM_SOURCE: str = Field(
+        "test_footage.mp4", min_length=1, description="Video file, stream URL or camera index."
+    )
+    CV_CONFIDENCE_THRESHOLD: float = Field(
+        0.5, ge=0.0, le=1.0, description="Minimum detection confidence [0, 1]."
+    )
+    CV_DATABASE_SYNC_INTERVAL_SEC: float = Field(
+        2.0, gt=0, description="Seconds between occupancy syncs to the DB."
+    )
+
+    # ================================================================== #
+    # Field validators
+    # ================================================================== #
+    @field_validator("ENVIRONMENT", mode="before")
+    @classmethod
+    def _normalize_environment(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("LOG_LEVEL", mode="before")
+    @classmethod
+    def _normalize_log_level(cls, value: Any) -> Any:
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @field_validator("POSTGRES_PASSWORD")
+    @classmethod
+    def _password_not_empty(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def _parse_allowed_origins(cls, value: Any) -> Any:
+        """Accept ``"a,b,c"``, a JSON array string, or an actual list."""
+        if isinstance(value, str):
+            raw = value.strip()
+            if raw.startswith("["):
+                value = json.loads(raw)
+            else:
+                value = raw.split(",")
+        if isinstance(value, (list, tuple)):
+            # Normalise: trim whitespace, drop empties and trailing slashes
+            return [str(o).strip().rstrip("/") for o in value if str(o).strip()]
+        return value
+
+    @field_validator("ALLOWED_ORIGINS")
+    @classmethod
+    def _validate_origins(cls, origins: List[str]) -> List[str]:
+        if not origins:
+            raise ValueError("must contain at least one origin")
+        for origin in origins:
+            if origin != "*" and not origin.startswith(("http://", "https://")):
+                raise ValueError(f"invalid origin {origin!r}: must start with http:// or https://")
+        return origins
+
+    # ================================================================== #
+    # Model validators (cross-field rules)
+    # ================================================================== #
+    @model_validator(mode="after")
+    def _assemble_database_url(self) -> "Settings":
+        """Build DATABASE_URL from POSTGRES_* when omitted; validate scheme otherwise."""
+        if not self.DATABASE_URL:
+            user = quote(self.POSTGRES_USER, safe="")
+            password = quote(self.POSTGRES_PASSWORD.get_secret_value(), safe="")
+            self.DATABASE_URL = (
+                f"{_ASYNC_PG_SCHEME}://{user}:{password}"
+                f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+            )
+        elif not self.DATABASE_URL.startswith(f"{_ASYNC_PG_SCHEME}://"):
+            raise ValueError(f"DATABASE_URL must use the '{_ASYNC_PG_SCHEME}://' scheme")
+        return self
+
+    @model_validator(mode="after")
+    def _enforce_production_safety(self) -> "Settings":
+        """Reject insecure development defaults when ENVIRONMENT=production."""
+        if self.ENVIRONMENT != "production":
+            return self
+
+        problems: list[str] = []
+        if self.DEBUG:
+            problems.append("DEBUG must be False")
+        if self.POSTGRES_PASSWORD.get_secret_value() == _DEFAULT_DB_PASSWORD:
+            problems.append("POSTGRES_PASSWORD must not be the .env.example default")
+        for name in ("OPENAI_API_KEY", "HUGGINGFACE_API_KEY"):
+            secret = getattr(self, name).get_secret_value().lower()
+            if any(marker in secret for marker in _PLACEHOLDER_MARKERS):
+                problems.append(f"{name} is still a placeholder value")
+        if "*" in self.ALLOWED_ORIGINS:
+            problems.append("ALLOWED_ORIGINS must not contain '*'")
+
+        if problems:
+            raise ValueError("Insecure production configuration: " + "; ".join(problems))
+        return self
+
+    # ================================================================== #
+    # Convenience helpers
+    # ================================================================== #
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT == "production"
+
+    @property
+    def is_development(self) -> bool:
+        return self.ENVIRONMENT == "development"
+
+    def safe_summary(self) -> dict[str, Any]:
+        """Non-sensitive snapshot of the configuration, safe for logging."""
+        return {
+            "environment": self.ENVIRONMENT,
+            "debug": self.DEBUG,
+            "log_level": self.LOG_LEVEL,
+            "db_host": f"{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}",
+            "db_name": self.POSTGRES_DB,
+            "allowed_origins": self.ALLOWED_ORIGINS,
+            "openai_key_set": bool(self.OPENAI_API_KEY.get_secret_value()),
+            "huggingface_key_set": bool(self.HUGGINGFACE_API_KEY.get_secret_value()),
+            "embedding_model": self.DEFAULT_EMBEDDING_MODEL,
+            "llm_model": self.DEFAULT_LLM_MODEL,
+        }
+
+
+def _load_settings() -> Settings:
+    """Instantiate Settings, printing a clear banner before failing fast."""
+    try:
+        return Settings()  # type: ignore[call-arg]  # required fields come from the env
+    except ValidationError as exc:
+        sys.stderr.write(
+            f"\n[config] FATAL: invalid configuration ({exc.error_count()} error(s)). "
+            "Fix your environment variables / .env file and restart.\n\n"
+        )
+        raise
+
+
+# Global singleton - import this everywhere: `from app.core.config import settings`
+settings: Settings = _load_settings()
+
+
+def get_settings() -> Settings:
+    """FastAPI dependency returning the global settings singleton."""
+    return settings
+
+
+if __name__ == "__main__":
+    # Pre-flight check: `python -m app.core.config`
+    # Importing this module already validated everything (or raised -> exit 1).
+    # Used by the container entrypoint so that a bad config stops the container
+    # instead of letting uvicorn's multi-worker supervisor respawn crashing workers.
+    print(f"[config] OK: configuration valid -> {settings.safe_summary()}")

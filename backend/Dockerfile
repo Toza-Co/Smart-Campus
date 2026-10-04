@@ -61,4 +61,10 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
     CMD curl -f http://localhost:8000/api/v1/health || exit 1
 
+# Fail-fast pre-flight: validate configuration in the parent process BEFORE
+# uvicorn forks workers (otherwise its supervisor keeps respawning workers that
+# crash on a ValidationError and the container never stops). On success, `exec`
+# hands PID 1 to the CMD so signals (docker stop) still reach uvicorn directly.
+ENTRYPOINT ["sh", "-c", "python -m app.core.config && exec \"$@\"", "--"]
+
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
