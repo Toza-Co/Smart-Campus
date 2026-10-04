@@ -1,21 +1,45 @@
 """Smart Campus FastAPI entrypoint."""
 
+import logging
+from contextlib import asynccontextmanager
+from typing import AsyncIterator
+
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings
+# Importing settings validates the whole configuration (fail-fast on errors)
+from app.core.config import settings
+
+logging.basicConfig(
+    level=settings.LOG_LEVEL,
+    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
+)
+logger = logging.getLogger("smartcampus.api")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Log a non-sensitive configuration summary on startup."""
+    logger.info("Starting %s v%s", settings.PROJECT_NAME, settings.VERSION)
+    logger.info("Configuration loaded: %s", settings.safe_summary())
+    yield
+    logger.info("Shutting down %s", settings.PROJECT_NAME)
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    version="0.1.0",
+    description=f"{settings.PROJECT_DESCRIPTION}\n\n**Environment:** `{settings.ENVIRONMENT}`",
+    version=settings.VERSION,
+    debug=settings.DEBUG,
+    openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
     docs_url="/docs",
     redoc_url="/redoc",
+    lifespan=lifespan,
 )
 
-# Allow the local Next.js dev server to call the API from the browser
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -36,8 +60,12 @@ async def root() -> dict[str, str]:
 
 @api_v1.get("/health", tags=["health"])
 async def health_check() -> dict[str, str]:
-    """Liveness probe used by the Docker Compose health check."""
-    return {"status": "healthy", "service": settings.SERVICE_NAME}
+    """Liveness probe used by the Docker health checks."""
+    return {
+        "status": "healthy",
+        "service": settings.SERVICE_NAME,
+        "environment": settings.ENVIRONMENT,
+    }
 
 
 app.include_router(api_v1)
