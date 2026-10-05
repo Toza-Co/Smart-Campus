@@ -1,0 +1,147 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend-deployment
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: smartcampus
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/environment: staging
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+        app.kubernetes.io/part-of: smartcampus
+        app.kubernetes.io/component: backend
+        app.kubernetes.io/environment: staging
+    spec:
+      containers:
+        - name: backend
+          image: smartcampus-backend:staging
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          env:
+            - name: ENVIRONMENT
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: ENVIRONMENT
+            - name: DEBUG
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: DEBUG
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: LOG_LEVEL
+            - name: POSTGRES_SERVER
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: POSTGRES_SERVER
+            - name: POSTGRES_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: POSTGRES_PORT
+            - name: POSTGRES_DB
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: smartcampus-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_SERVER):$(POSTGRES_PORT)/$(POSTGRES_DB)"
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: smartcampus-secrets
+                  key: OPENAI_API_KEY
+            - name: HUGGINGFACE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: smartcampus-secrets
+                  key: HUGGINGFACE_API_KEY
+            - name: DEFAULT_LLM_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: DEFAULT_LLM_MODEL
+            - name: DEFAULT_EMBEDDING_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: DEFAULT_EMBEDDING_MODEL
+            - name: BACKEND_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: BACKEND_HOST
+            - name: BACKEND_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: BACKEND_PORT
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  labels:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/part-of: smartcampus
+    app.kubernetes.io/component: backend
+    app.kubernetes.io/environment: staging
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: backend
+    app.kubernetes.io/component: backend
