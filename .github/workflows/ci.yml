@@ -1,0 +1,86 @@
+name: Smart Campus Backend CI
+
+on:
+  push:
+    branches: [main, test]
+  pull_request:
+    branches: [main, test]
+
+jobs:
+  lint-and-test:
+    name: Lint & Test Backend
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: test_admin
+          POSTGRES_PASSWORD: test_secret_2026
+          POSTGRES_DB: smartcampus_test_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U test_admin -d smartcampus_test_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install development & testing tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install black flake8 mypy pytest pytest-asyncio httpx
+
+      - name: Install backend dependencies
+        run: |
+          pip install -r backend/requirements.txt
+
+      - name: "Step 1 Quality Gate: Check code formatting (black)"
+        run: |
+          black --check backend/
+
+      - name: "Step 2 Quality Gate: Style & syntax linting (flake8)"
+        run: |
+          flake8 backend/ --max-line-length=88 --extend-ignore=E203,W503
+
+      - name: "Step 3 Quality Gate: Static type checking (mypy)"
+        run: |
+          mypy backend/app/ --ignore-missing-imports
+
+      - name: "Step 4 Quality Gate: Unit & integration tests (pytest)"
+        env:
+          PYTHONPATH: backend
+          POSTGRES_USER: test_admin
+          POSTGRES_PASSWORD: test_secret_2026
+          POSTGRES_SERVER: localhost
+          POSTGRES_PORT: 5432
+          POSTGRES_DB: smartcampus_test_db
+          DATABASE_URL: postgresql+asyncpg://test_admin:test_secret_2026@localhost:5432/smartcampus_test_db
+          ENVIRONMENT: development
+          DEBUG: "True"
+          LOG_LEVEL: INFO
+          OPENAI_API_KEY: sk-test-placeholder-openai-api-key
+          HUGGINGFACE_API_KEY: hf-test-placeholder-token
+          DEFAULT_EMBEDDING_MODEL: text-embedding-3-small
+          DEFAULT_LLM_MODEL: gpt-4o-mini
+          BACKEND_HOST: 0.0.0.0
+          BACKEND_PORT: 8000
+          FRONTEND_PORT: 3000
+          ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+          NEXT_PUBLIC_API_URL: http://localhost:8000
+          PARKING_STREAM_SOURCE: test_footage.mp4
+          CV_CONFIDENCE_THRESHOLD: 0.5
+          CV_DATABASE_SYNC_INTERVAL_SEC: 2
+        run: |
+          pytest backend/

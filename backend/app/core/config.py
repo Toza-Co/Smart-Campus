@@ -61,7 +61,9 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # Application metadata (static; not expected to come from the env)
     # ------------------------------------------------------------------ #
-    PROJECT_NAME: str = Field("Smart Campus API", description="Human-readable API title.")
+    PROJECT_NAME: str = Field(
+        "Smart Campus API", description="Human-readable API title."
+    )
     PROJECT_DESCRIPTION: str = Field(
         "Unified backend for the Smart Campus platform: smart parking, "
         "virtual advising, internships and AI-powered services.",
@@ -75,18 +77,27 @@ class Settings(BaseSettings):
     # Environment & logging
     # ------------------------------------------------------------------ #
     ENVIRONMENT: EnvironmentName = Field(
-        "development", description="Runtime environment: development | staging | production."
+        "development",
+        description="Runtime environment: development | staging | production.",
     )
-    DEBUG: bool = Field(False, description="Enable FastAPI debug mode. Forbidden in production.")
+    DEBUG: bool = Field(
+        False, description="Enable FastAPI debug mode. Forbidden in production."
+    )
     LOG_LEVEL: LogLevel = Field("INFO", description="Root log level.")
 
     # ------------------------------------------------------------------ #
     # Database (PostgreSQL + pgvector)
     # ------------------------------------------------------------------ #
-    POSTGRES_USER: str = Field(..., min_length=1, description="Database user (required).")
-    POSTGRES_PASSWORD: SecretStr = Field(..., description="Database password (required).")
+    POSTGRES_USER: str = Field(
+        ..., min_length=1, description="Database user (required)."
+    )
+    POSTGRES_PASSWORD: SecretStr = Field(
+        ..., description="Database password (required)."
+    )
     POSTGRES_SERVER: str = Field(
-        "postgres", min_length=1, description="DB host: 'postgres' in Docker, 'localhost' natively."
+        "postgres",
+        min_length=1,
+        description="DB host: 'postgres' in Docker, 'localhost' natively.",
     )
     POSTGRES_PORT: int = Field(5432, ge=1, le=65535, description="Database TCP port.")
     POSTGRES_DB: str = Field(..., min_length=1, description="Database name (required).")
@@ -100,16 +111,24 @@ class Settings(BaseSettings):
     # AI & LLM services
     # ------------------------------------------------------------------ #
     OPENAI_API_KEY: SecretStr = Field(SecretStr(""), description="OpenAI API key.")
-    HUGGINGFACE_API_KEY: SecretStr = Field(SecretStr(""), description="Hugging Face access token.")
-    DEFAULT_EMBEDDING_MODEL: str = Field(
-        "text-embedding-3-small", min_length=1, description="Default embedding model id."
+    HUGGINGFACE_API_KEY: SecretStr = Field(
+        SecretStr(""), description="Hugging Face access token."
     )
-    DEFAULT_LLM_MODEL: str = Field("gpt-4o-mini", min_length=1, description="Default chat/LLM model id.")
+    DEFAULT_EMBEDDING_MODEL: str = Field(
+        "text-embedding-3-small",
+        min_length=1,
+        description="Default embedding model id.",
+    )
+    DEFAULT_LLM_MODEL: str = Field(
+        "gpt-4o-mini", min_length=1, description="Default chat/LLM model id."
+    )
 
     # ------------------------------------------------------------------ #
     # Server & networking
     # ------------------------------------------------------------------ #
-    BACKEND_HOST: str = Field("0.0.0.0", min_length=1, description="Backend bind address.")
+    BACKEND_HOST: str = Field(
+        "0.0.0.0", min_length=1, description="Backend bind address."
+    )
     BACKEND_PORT: int = Field(8000, ge=1, le=65535, description="Backend port.")
     FRONTEND_PORT: int = Field(3000, ge=1, le=65535, description="Frontend port.")
     # NoDecode: read the raw string so we can accept comma-separated values
@@ -123,7 +142,9 @@ class Settings(BaseSettings):
     # Smart parking / computer vision
     # ------------------------------------------------------------------ #
     PARKING_STREAM_SOURCE: str = Field(
-        "test_footage.mp4", min_length=1, description="Video file, stream URL or camera index."
+        "test_footage.mp4",
+        min_length=1,
+        description="Video file, stream URL or camera index.",
     )
     CV_CONFIDENCE_THRESHOLD: float = Field(
         0.5, ge=0.0, le=1.0, description="Minimum detection confidence [0, 1]."
@@ -174,7 +195,9 @@ class Settings(BaseSettings):
             raise ValueError("must contain at least one origin")
         for origin in origins:
             if origin != "*" and not origin.startswith(("http://", "https://")):
-                raise ValueError(f"invalid origin {origin!r}: must start with http:// or https://")
+                raise ValueError(
+                    f"invalid origin {origin!r}: must start with http:// or https://"
+                )
         return origins
 
     # ================================================================== #
@@ -182,7 +205,10 @@ class Settings(BaseSettings):
     # ================================================================== #
     @model_validator(mode="after")
     def _assemble_database_url(self) -> "Settings":
-        """Build DATABASE_URL from POSTGRES_* when omitted; validate scheme otherwise."""
+        """Build DATABASE_URL from POSTGRES_* when omitted.
+
+        Validates the scheme otherwise.
+        """
         if not self.DATABASE_URL:
             user = quote(self.POSTGRES_USER, safe="")
             password = quote(self.POSTGRES_PASSWORD.get_secret_value(), safe="")
@@ -191,7 +217,9 @@ class Settings(BaseSettings):
                 f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
             )
         elif not self.DATABASE_URL.startswith(f"{_ASYNC_PG_SCHEME}://"):
-            raise ValueError(f"DATABASE_URL must use the '{_ASYNC_PG_SCHEME}://' scheme")
+            raise ValueError(
+                f"DATABASE_URL must use the '{_ASYNC_PG_SCHEME}://' scheme"
+            )
         return self
 
     @model_validator(mode="after")
@@ -213,7 +241,9 @@ class Settings(BaseSettings):
             problems.append("ALLOWED_ORIGINS must not contain '*'")
 
         if problems:
-            raise ValueError("Insecure production configuration: " + "; ".join(problems))
+            raise ValueError(
+                "Insecure production configuration: " + "; ".join(problems)
+            )
         return self
 
     # ================================================================== #

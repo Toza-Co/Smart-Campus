@@ -28,7 +28,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    description=f"{settings.PROJECT_DESCRIPTION}\n\n**Environment:** `{settings.ENVIRONMENT}`",
+    description=(
+        f"{settings.PROJECT_DESCRIPTION}\n\n"
+        f"**Environment:** `{settings.ENVIRONMENT}`"
+    ),
     version=settings.VERSION,
     debug=settings.DEBUG,
     openapi_url=f"{settings.API_V1_PREFIX}/openapi.json",
