@@ -1,8 +1,9 @@
 """Universal PDF -> Markdown extraction CLI for the Smart Campus RAG pipeline.
 
 Converts a single PDF or a folder of PDFs into clean Markdown files with YAML
-frontmatter, ready for semantic chunking. Works for any domain (internships,
-advising, regulations, parking, ...) - the domain is just a metadata tag.
+frontmatter, ready for semantic chunking. Powered by `pdfplumber` with native
+support for visual bounding-box cropping, multi-column tables, Arabic/English
+bidirectional text preservation, and page-range subset extraction.
 
 Examples (from the repository root)::
 
@@ -14,6 +15,11 @@ Examples (from the repository root)::
     # Whole folder (add -r to recurse into sub-folders)
     python -m backend.scripts.extract_documents \\
         -i backend/data/raw/advising/ -d advising -o backend/data/extracted/
+
+    # Page range (e.g., pages 1 to 20 of a 100+ page bylaws document)
+    python -m backend.scripts.extract_documents \\
+        -i backend/data/raw/academic_bylaws.pdf -d bylaws \\
+        --start-page 1 --end-page 20
 
 Inside the backend container (working dir ``/app``)::
 
@@ -66,7 +72,7 @@ _DOMAIN_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 # Argument parsing
 # =============================================================================
 def _domain(value: str) -> str:
-    """argparse type: lowercase slug such as ``internships`` or ``course-prereqs``."""
+    """argparse type: lowercase slug such as ``internships`` or ``bylaws``."""
     slug = value.strip().lower()
     if not _DOMAIN_RE.match(slug):
         raise argparse.ArgumentTypeError(
@@ -86,12 +92,23 @@ def _margin(value: str) -> float:
     return points
 
 
+def _positive_int(value: str) -> int:
+    """argparse type: integer >= 1."""
+    try:
+        val = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"not an integer: {value!r}") from exc
+    if val < 1:
+        raise argparse.ArgumentTypeError("page number must be >= 1")
+    return val
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the CLI argument parser."""
     parser = argparse.ArgumentParser(
         prog="extract_documents",
         description="Extract PDFs into clean Markdown (with YAML frontmatter) "
-        "for RAG ingestion.",
+        "using pdfplumber for RAG ingestion.",
         epilog="Exit codes: 0 = success, 1 = some documents failed, "
         "2 = invalid invocation.",
     )
@@ -108,7 +125,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=_domain,
         default="general",
         help="Domain tag stored in the metadata, e.g. internships, advising, "
-        "regulations, parking (default: %(default)s).",
+        "bylaws, parking (default: %(default)s).",
     )
     parser.add_argument(
         "-o",
@@ -130,6 +147,20 @@ def build_parser() -> argparse.ArgumentParser:
         default=50.0,
         metavar="POINTS",
         help="Height in points cropped from the bottom of each page (default: 50).",
+    )
+    parser.add_argument(
+        "--start-page",
+        type=_positive_int,
+        default=None,
+        metavar="PAGE",
+        help="1-based start page to extract (default: 1).",
+    )
+    parser.add_argument(
+        "--end-page",
+        type=_positive_int,
+        default=None,
+        metavar="PAGE",
+        help="1-based end page to extract (default: last page).",
     )
     parser.add_argument(
         "-r",
@@ -220,8 +251,13 @@ def _configure_logging(verbose: bool, quiet: bool) -> None:
         format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
         stream=sys.stderr,
     )
-    # pypdf logs recoverable syntax issues at WARNING; keep them for -v only.
-    logging.getLogger("pypdf").setLevel(logging.WARNING if verbose else logging.ERROR)
+    # Silence verbose underlying parser libraries unless -v is passed
+    logging.getLogger("pdfminer").setLevel(
+        logging.WARNING if verbose else logging.ERROR
+    )
+    logging.getLogger("pdfplumber").setLevel(
+        logging.WARNING if verbose else logging.ERROR
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -231,6 +267,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     input_path: Path = args.input.expanduser().resolve()
     output_dir: Path = args.output_dir.expanduser().resolve()
+
+    if (
+        args.start_page is not None
+        and args.end_page is not None
+        and args.start_page > args.end_page
+    ):
+        logger.error(
+            "start-page (%d) cannot be greater than end-page (%d)",
+            args.start_page,
+            args.end_page,
+        )
+        return EXIT_USAGE_ERROR
 
     try:
         pdfs = discover_pdfs(input_path, args.recursive)
@@ -247,13 +295,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         logger.error("Cannot create output directory %s: %s", output_dir, exc)
         return EXIT_USAGE_ERROR
 
-    config = ExtractionConfig(
-        header_margin=args.header_margin,
-        footer_margin=args.footer_margin,
-        password=args.password,
-        detect_tables=not args.no_tables,
-        detect_headings=not args.no_headings,
-    )
+    try:
+        config = ExtractionConfig(
+            header_margin=args.header_margin,
+            footer_margin=args.footer_margin,
+            password=args.password,
+            detect_tables=not args.no_tables,
+            detect_headings=not args.no_headings,
+            start_page=args.start_page,
+            end_page=args.end_page,
+        )
+    except ValueError as exc:
+        logger.error("Invalid configuration: %s", exc)
+        return EXIT_USAGE_ERROR
+
     logger.info(
         "Processing %d PDF(s) | domain=%s | margins top=%gpt bottom=%gpt | out=%s",
         len(pdfs),
@@ -286,7 +341,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             failures.append((pdf, str(exc)))
             continue
 
-        total_pages += result.total_pages
+        total_pages += result.total_pages_extracted
         if result.empty_pages or result.failed_pages:
             logger.warning(
                 "%s: pages without text=%s, failed pages=%s",
@@ -294,7 +349,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result.empty_pages,
                 result.failed_pages,
             )
-        logger.info("Wrote %s", destination)
+        logger.info("Wrote %s (lang=%s)", destination, result.lang)
 
     elapsed = time.perf_counter() - started
     succeeded = len(pdfs) - len(failures)

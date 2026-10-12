@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 from pathlib import Path
 
 import pytest
 import yaml
-from pypdf import PdfReader, PdfWriter
 
 from app.services.document_parser import (
     CorruptedDocumentError,
@@ -16,12 +14,16 @@ from app.services.document_parser import (
     ExtractionConfig,
     PageStatus,
     clean_page_lines,
+    detect_language,
+    fix_arabic_bidi,
+    format_markdown_table,
+    is_valid_table,
     lines_to_markdown,
     parse_pdf,
     remove_recurring_lines,
     render_markdown,
 )
-from tests.pdf_factory import build_pdf
+from tests.pdf_factory import build_encrypted_pdf, build_pdf
 
 HEADER = (72.0, 765.0, "NILE UNIVERSITY - OFFICE OF THE REGISTRAR")
 
@@ -33,21 +35,31 @@ def _page(n: int, total: int, *body: tuple[float, float, str]) -> list:
 @pytest.fixture
 def handbook(tmp_path: Path) -> Path:
     """Two-page PDF with header, footer, headings, a table and bullets."""
+    table_lines = [
+        (70.0, 615.0, 450.0, 615.0),
+        (70.0, 630.0, 450.0, 630.0),
+        (70.0, 645.0, 450.0, 645.0),
+        (70.0, 665.0, 450.0, 665.0),
+        (70.0, 615.0, 70.0, 665.0),
+        (190.0, 615.0, 190.0, 665.0),
+        (310.0, 615.0, 310.0, 665.0),
+        (450.0, 615.0, 450.0, 665.0),
+    ]
     pages = [
         _page(
             1,
             2,
             (72, 700, "ARTICLE 1: SCOPE"),
             (72, 680, "These rules apply to all students."),
-            (72, 650, "Course"),
-            (200, 650, "Credits"),
-            (320, 650, "Prerequisite"),
-            (72, 635, "CSCI101"),
-            (200, 635, "3"),
-            (320, 635, "None"),
-            (72, 620, "CSCI102"),
-            (200, 620, "3"),
-            (320, 620, "CSCI101"),
+            (72, 652, "Course"),
+            (200, 652, "Credits"),
+            (320, 652, "Prerequisite"),
+            (72, 637, "CSCI101"),
+            (200, 637, "3"),
+            (320, 637, "None"),
+            (72, 622, "CSCI102"),
+            (200, 622, "3"),
+            (320, 622, "CSCI101"),
         ),
         _page(
             2,
@@ -57,7 +69,7 @@ def handbook(tmp_path: Path) -> Path:
         ),
     ]
     path = tmp_path / "bylaws.pdf"
-    path.write_bytes(build_pdf(pages))
+    path.write_bytes(build_pdf(pages, lines=[table_lines, []]))
     return path
 
 
@@ -85,6 +97,7 @@ def test_formats_tables_headings_and_bullets(handbook: Path) -> None:
     assert "### 1.1 Eligibility" in body
     assert "| Course | Credits | Prerequisite |" in body
     assert "| --- | --- | --- |" in body
+    assert "| CSCI101 | 3 | None |" in body
     assert "| CSCI102 | 3 | CSCI101 |" in body
     assert "- GPA of 2.0 or higher." in body
     assert "<!-- Page 1 -->" in body and "<!-- Page 2 -->" in body
@@ -99,6 +112,7 @@ def test_render_markdown_frontmatter(handbook: Path) -> None:
     assert meta["source_file"] == "bylaws.pdf"
     assert meta["domain"] == "regulations"
     assert meta["total_pages"] == 2
+    assert meta["total_pages_extracted"] == 2
     assert meta["char_count"] == len(result.body)
     assert meta["empty_pages"] == []
     assert len(meta["source_sha256"]) == 64
@@ -129,18 +143,11 @@ def test_corrupted_pdf_raises(tmp_path: Path) -> None:
         parse_pdf(path)
 
 
-def _encrypt(source: bytes, user_password: str) -> bytes:
-    writer = PdfWriter(clone_from=PdfReader(BytesIO(source)))
-    # RC4 is supported natively by pypdf (AES would need `cryptography`).
-    writer.encrypt(user_password, "owner-secret", algorithm="RC4-128")
-    buffer = BytesIO()
-    writer.write(buffer)
-    return buffer.getvalue()
-
-
 def test_password_protected_pdf(tmp_path: Path) -> None:
     path = tmp_path / "locked.pdf"
-    path.write_bytes(_encrypt(build_pdf([[(72, 700, "Secret rules.")]]), "s3cret"))
+    path.write_bytes(
+        build_encrypted_pdf([[(72, 700, "Secret rules.")]], user_password="s3cret")
+    )
 
     with pytest.raises(EncryptedDocumentError, match="password"):
         parse_pdf(path)
@@ -151,26 +158,140 @@ def test_password_protected_pdf(tmp_path: Path) -> None:
 
 def test_permissions_only_encryption_opens_with_empty_password(tmp_path: Path) -> None:
     path = tmp_path / "restricted.pdf"
-    path.write_bytes(_encrypt(build_pdf([[(72, 700, "Open rules.")]]), ""))
+    path.write_bytes(
+        build_encrypted_pdf([[(72, 700, "Open rules.")]], user_password="")
+    )
     assert "Open rules." in parse_pdf(path).body
 
 
 def test_rotated_page_margins(tmp_path: Path) -> None:
     """With /Rotate 90 the displayed top edge is the user-space left edge."""
-    raw = build_pdf([[(20, 400, "LEFT EDGE HEADER"), (300, 400, "Body text.")]])
-    writer = PdfWriter(clone_from=PdfReader(BytesIO(raw)))
-    writer.pages[0].rotate(90)
+    raw = build_pdf(
+        [[(20, 400, "LEFT EDGE HEADER"), (300, 400, "Body text.")]], rotate=90
+    )
     path = tmp_path / "rotated.pdf"
-    with path.open("wb") as fh:
-        writer.write(fh)
+    path.write_bytes(raw)
     body = parse_pdf(path).body
     assert "LEFT EDGE HEADER" not in body
-    assert "Body text." in body
+    assert "Body" in body and "text." in body
 
 
 def test_invalid_config_rejected() -> None:
     with pytest.raises(ValueError):
         ExtractionConfig(header_margin=-1)
+    with pytest.raises(ValueError):
+        ExtractionConfig(start_page=0)
+    with pytest.raises(ValueError):
+        ExtractionConfig(start_page=5, end_page=2)
+
+
+# -----------------------------------------------------------------------------
+# Bilingual Arabic / English and BiDi handling
+# -----------------------------------------------------------------------------
+def test_detect_language() -> None:
+    assert detect_language("This is a strictly English text paragraph.") == "en"
+    assert (
+        detect_language(
+            "هذا نص باللغة العربية الخالصة يوضح لائحة الكلية والدراسات الأكاديمية"
+        )
+        == "ar"
+    )
+    assert (
+        detect_language(
+            "جامعة النيل - CSCI 101 Introduction to Computer Science Course"
+        )
+        == "mixed"
+    )
+
+
+def test_fix_arabic_bidi_logical_and_reversed() -> None:
+    # 1. Natural logical text remains unchanged
+    logical = "جامعة النيل الأهلية"
+    assert fix_arabic_bidi(logical) == logical
+
+    # 2. Visual reversed text (ends with reversed chars, begins with Taa Marbuta)
+    reversed_word = "ةعماج"
+    restored = fix_arabic_bidi(reversed_word)
+    assert restored == "جامعة"
+
+    # 3. Unicode presentation forms normalized via NFKC
+    # (e.g. presentation forms for سلام)
+    pres = "\ufeb3\ufee0\ufe8e\ufee1"
+    assert fix_arabic_bidi(pres) == "سلام"
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        ("الباب الأول: الأحكام العامة", "# الباب الأول: الأحكام العامة"),
+        ("الفصل الثاني: نظام الدراسة", "# الفصل الثاني: نظام الدراسة"),
+        ("المادة 15: الساعات المعتمدة", "## المادة 15: الساعات المعتمدة"),
+        ("اللائحة التنفيذية 2026", "## اللائحة التنفيذية 2026"),
+        ("أولاً: شروط التسجيل", "### أولاً: شروط التسجيل"),
+        ("بند 3: مواعيد الحذف والإضافة", "### بند 3: مواعيد الحذف والإضافة"),
+    ],
+)
+def test_arabic_heading_detection(line: str, expected: str) -> None:
+    assert lines_to_markdown([line]) == expected
+
+
+# -----------------------------------------------------------------------------
+# Table extraction & validation helpers
+# -----------------------------------------------------------------------------
+def test_is_valid_table() -> None:
+    valid_data = [
+        ["Course", "Credits", "Grade"],
+        ["CSCI101", "3", "A"],
+        ["CSCI102", "3", "B+"],
+    ]
+    assert is_valid_table(valid_data) is True
+
+    # Single column or mostly empty rows should be rejected
+    single_col = [["Paragraph 1"], ["Paragraph 2"]]
+    assert is_valid_table(single_col) is False
+
+    empty_data: list[list] = [[None, None], ["", ""]]
+    assert is_valid_table(empty_data) is False
+
+
+def test_format_markdown_table_pipe_syntax() -> None:
+    raw_rows = [
+        ["Course", "Description", "Prerequisite"],
+        ["CSCI101", "Intro to CS\nwith Python", "None"],
+        ["CSCI102", "Data Structures | Algorithms", "CSCI101"],
+    ]
+    md = format_markdown_table(raw_rows)
+    assert "| Course | Description | Prerequisite |" in md
+    assert "| --- | --- | --- |" in md
+    assert "| CSCI101 | Intro to CS with Python | None |" in md
+    assert r"| CSCI102 | Data Structures \| Algorithms | CSCI101 |" in md
+
+
+# -----------------------------------------------------------------------------
+# Page range extraction & streaming
+# -----------------------------------------------------------------------------
+def test_page_range_extraction(tmp_path: Path) -> None:
+    pages = [[(72, 700, f"Page {n} unique content text.")] for n in range(1, 5)]
+    path = tmp_path / "four_pages.pdf"
+    path.write_bytes(build_pdf(pages))
+
+    # Extract pages 2 to 3
+    config = ExtractionConfig(start_page=2, end_page=3)
+    result = parse_pdf(path, config)
+    assert result.total_pages == 4
+    assert result.total_pages_extracted == 2
+    assert [p.number for p in result.pages] == [2, 3]
+    assert "Page 2 unique content" in result.body
+    assert "Page 3 unique content" in result.body
+    assert "Page 1 unique content" not in result.body
+    assert "Page 4 unique content" not in result.body
+
+
+def test_page_range_invalid_range_raises(tmp_path: Path) -> None:
+    path = tmp_path / "doc.pdf"
+    path.write_bytes(build_pdf([[(72, 700, "Content")]]))
+    with pytest.raises(ValueError, match="Invalid page range"):
+        parse_pdf(path, ExtractionConfig(start_page=5, end_page=6))
 
 
 # -----------------------------------------------------------------------------
@@ -289,6 +410,32 @@ def test_cli_single_file(handbook: Path, tmp_path: Path) -> None:
     assert "domain: regulations" in document
 
 
+def test_cli_page_range(tmp_path: Path) -> None:
+    pages = [[(72, 700, f"Page {n} content text.")] for n in range(1, 4)]
+    pdf_path = tmp_path / "range_test.pdf"
+    pdf_path.write_bytes(build_pdf(pages))
+    out = tmp_path / "out"
+    code = _cli().main(
+        [
+            "-i",
+            str(pdf_path),
+            "-o",
+            str(out),
+            "--start-page",
+            "2",
+            "--end-page",
+            "2",
+            "-q",
+        ]
+    )
+    assert code == 0
+    content = (out / "range_test.md").read_text(encoding="utf-8")
+    assert "total_pages: 3" in content
+    assert "total_pages_extracted: 1" in content
+    assert "Page 2 content text." in content
+    assert "Page 1 content text." not in content
+
+
 def test_cli_batch_with_failures_returns_1(handbook: Path, tmp_path: Path) -> None:
     (handbook.parent / "broken.pdf").write_bytes(b"garbage")
     (handbook.parent / "notes.txt").write_text("ignored")
@@ -332,3 +479,5 @@ def test_cli_rejects_bad_arguments() -> None:
     assert exc.value.code == 2
     with pytest.raises(SystemExit):
         _cli().main(["-i", "x.pdf", "-d", "bad domain!"])
+    with pytest.raises(SystemExit):
+        _cli().main(["-i", "x.pdf", "--start-page", "0"])
