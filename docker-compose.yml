@@ -70,6 +70,7 @@ services:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./backend:/app
+      - hf_cache:/home/appuser/.cache/huggingface
     depends_on:
       postgres:
         condition: service_healthy
@@ -124,3 +125,5 @@ networks:
 volumes:
   postgres_data:
     name: smartcampus_postgres_data
+  hf_cache:
+    name: smartcampus_hf_cache
