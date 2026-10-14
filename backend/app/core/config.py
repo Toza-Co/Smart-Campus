@@ -124,6 +124,27 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    # RAG ingestion: chunking & embedding
+    # ------------------------------------------------------------------ #
+    EMBEDDING_MODEL: str = Field(
+        "BAAI/bge-m3",
+        min_length=1,
+        description="Embedding model id used by the ingestion pipeline (bge-m3).",
+    )
+    EMBEDDING_DIM: int = Field(
+        1024, ge=1, description="Dense embedding dimensionality produced by the model."
+    )
+    EMBED_BATCH_SIZE: int = Field(
+        16, ge=1, description="Number of texts embedded in a single model batch."
+    )
+    CHUNK_TOKENS: int = Field(
+        500, ge=1, description="Target token count per knowledge chunk."
+    )
+    CHUNK_OVERLAP_TOKENS: int = Field(
+        50, ge=0, description="Token overlap between consecutive chunks of a file."
+    )
+
+    # ------------------------------------------------------------------ #
     # Server & networking
     # ------------------------------------------------------------------ #
     BACKEND_HOST: str = Field(
