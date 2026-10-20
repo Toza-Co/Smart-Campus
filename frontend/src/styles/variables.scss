@@ -1,0 +1,37 @@
+$navy: #0b2d62;
+$primary-blue: #087bf5;
+$sky-blue: #67b8ff;
+$ice-blue: #eaf4ff;
+
+$white: #ffffff;
+$background: #f5f8fe;
+
+$text-primary: #17365f;
+$text-secondary: #64748b;
+
+$border-color: #dce8f7;
+
+$success: #19a98a;
+$warning: #f4b740;
+$error: #e25563;
+$purple: #8b6ff7;
+
+$primary-gradient: linear-gradient(
+  120deg,
+  $navy,
+  $primary-blue,
+  $sky-blue
+);
+
+$soft-gradient: linear-gradient(
+  120deg,
+  #ffffff,
+  #eaf4ff,
+  #cfe7ff
+);
+
+$card-shadow: 0 6px 24px rgba(11, 45, 98, 0.06);
+
+$radius-sm: 9px;
+$radius-md: 14px;
+$radius-lg: 20px;
