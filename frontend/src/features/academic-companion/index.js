@@ -1,0 +1,9 @@
+export { default as AcademicDashboard } from "./pages/AcademicDashboard";
+export { default as AssistantPage } from "./pages/AssistantPage";
+export { default as CourseGuidance } from "./pages/CourseGuidance";
+export { default as StudyPlan } from "./pages/StudyPlan";
+export { default as CourseSchedules } from "./pages/CourseSchedules";
+export { default as InternshipGuidance } from "./pages/InternshipGuidance";
+export { default as DeadlinesPage } from "./pages/DeadlinesPage";
+export { default as Regulations } from "./pages/Regulations";
+export { default as DocumentsPage } from "./pages/DocumentsPage";
