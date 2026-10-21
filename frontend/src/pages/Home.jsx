@@ -9,7 +9,7 @@ export default function Home() {
       <section className="main-hero">
         <span className="eyebrow">STUDENT PLATFORM</span>
 
-        <h1>Welcome to the University Companion</h1>
+        <h1>Welcome to the Smart Campus</h1>
 
         <p>
           One shared platform for university student services,
