@@ -53,6 +53,12 @@ RUN groupadd --system --gid 1001 appgroup \
 WORKDIR /app
 
 COPY --chown=appuser:appgroup . /app
+# Create the home & cache directory for the existing appuser:appgroup
+RUN mkdir -p /home/appuser/.cache/huggingface \
+    && chown -R appuser:appgroup /home/appuser
+
+ENV HOME=/home/appuser \
+    HF_HOME=/home/appuser/.cache/huggingface
 
 USER appuser
 

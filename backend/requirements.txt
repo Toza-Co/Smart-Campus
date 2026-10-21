@@ -8,3 +8,13 @@ pdfplumber>=0.11.0
 pyyaml>=6.0
 arabic-reshaper>=3.0.0
 python-bidi>=0.6.0
+
+# --- RAG ingestion: chunking + embedding (BAAI/bge-m3) ---
+# sentence-transformers / transformers are imported *lazily* by the ingestion
+# pipeline so unit tests and CI never download the bge-m3 model (~2 GB).
+# For smaller Docker images install the CPU-only torch build via the PyTorch
+# CPU index: --extra-index-url https://download.pytorch.org/whl/cpu
+sentence-transformers>=2.5.0
+transformers>=4.36.0
+# asyncpg codec for the pgvector column type
+pgvector>=0.3.0
