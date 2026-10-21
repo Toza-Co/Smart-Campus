@@ -1,6 +1,5 @@
 # =============================================================================
 # Smart Campus - Docker build context exclusions
-# NOTE: Keep backend/.dockerignore and cv_service/.dockerignore IDENTICAL.
 # =============================================================================
 
 # --- Python bytecode / caches ------------------------------------------------
