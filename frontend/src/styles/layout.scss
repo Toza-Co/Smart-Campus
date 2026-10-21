@@ -21,15 +21,31 @@
   display: flex;
   align-items: center;
   gap: 13px;
+  cursor: pointer;
 
   strong,
   small {
     display: block;
   }
 
+  strong,
+  .brand-logo {
+    transition: color 0.2s ease, transform 0.2s ease;
+  }
+
   strong {
     font-size: 15px;
     color: $navy;
+  }
+
+  &:hover {
+    strong {
+      color: $primary-blue;
+    }
+
+    .brand-logo {
+      transform: scale(1.04);
+    }
   }
 
   small {
@@ -39,15 +55,11 @@
 }
 
 .brand-logo {
-  display: grid;
-  place-items: center;
-  width: 43px;
+  display: block;
+  width: 120px;
   height: 43px;
-  background: $primary-gradient;
-  border-radius: 12px;
-  color: $white;
-  font-weight: 800;
-  font-size: 18px;
+  object-fit: contain;
+  flex-shrink: 0;
 }
 
 .navbar-actions {
@@ -56,8 +68,24 @@
   gap: 22px;
   color: $navy;
 
-  a {
+  .navbar-action-link {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    transition: color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+
+    &:hover {
+      color: $primary-blue;
+      background: $ice-blue;
+      transform: translateY(-2px);
+    }
+
+    &:active {
+      transform: scale(0.96);
+    }
   }
 }
 
@@ -69,7 +97,7 @@
 .sidebar {
   width: 250px;
   flex-shrink: 0;
-  background: $white;
+  background: rgba(0, 123, 255, 0.1);
   border-right: 1px solid $border-color;
   padding: 30px 14px;
 }
@@ -154,7 +182,9 @@
 
 .main-hero {
   padding: 55px 40px;
-  background: $soft-gradient;
+  background:
+  linear-gradient(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.55)),
+  url("/images/Home.jpg") center / cover no-repeat;
   border-radius: $radius-lg;
   margin-bottom: 30px;
 
@@ -225,6 +255,14 @@
 @media (max-width: 600px) {
   .navbar {
     padding: 0 16px;
+  }
+
+  .brand-logo {
+    width: 92px;
+  }
+
+  .brand small {
+    display: none;
   }
 
   .navbar-actions {

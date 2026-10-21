@@ -10,6 +10,37 @@
   gap: 22px;
 }
 
+.dashboard-page .page-heading {
+  min-height: 175px;
+  padding: 28px 32px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 20px;
+  background:
+    linear-gradient(105deg, rgba(8, 34, 70, 0.88), rgba(8, 69, 122, 0.58)),
+    url("/images/Home.jpg") center 52% / cover no-repeat;
+  box-shadow: 0 14px 32px rgba(13, 48, 86, 0.16);
+
+  .eyebrow {
+    color: #b9e4ff;
+  }
+
+  h1 {
+    color: $white;
+  }
+
+  p:not(.eyebrow) {
+    color: rgba(255, 255, 255, 0.88);
+  }
+
+  .demo-tag {
+    flex-shrink: 0;
+    color: $white;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    backdrop-filter: blur(8px);
+  }
+}
+
 .academic-hero {
   background: $primary-gradient;
   border-radius: 24px;
@@ -337,6 +368,38 @@
 // ----------------------------------
 // AI assistant
 // ----------------------------------
+
+.main-area:has(> .page-content > .assistant-page) > .page-content {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  padding: 0;
+}
+
+.main-area:has(> .page-content > .assistant-page) > .footer {
+  display: none;
+}
+
+.assistant-page {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+
+  > .page-heading {
+    display: none;
+  }
+
+  .chat-header {
+    display: none;
+  }
+
+  .assistant-workspace {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+    border-radius: 0;
+  }
+}
 
 .assistant-workspace {
   display: grid;
