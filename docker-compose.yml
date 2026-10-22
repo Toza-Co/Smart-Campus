@@ -4,7 +4,7 @@
 # Services:
 #   postgres  -> PostgreSQL 16 + pgvector  (port 5432)
 #   backend   -> FastAPI (uvicorn --reload) (port 8000)
-#   frontend  -> Next.js dev server         (port 3000)
+#   frontend  -> React 19 + Vite server     (port 3000)
 #
 # Usage:
 #   cp .env.example .env
@@ -30,7 +30,10 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # NOTE: Scripts in /docker-entrypoint-initdb.d/ execute ONLY on first
+      # initialization when the `postgres_data` volume is empty.
+      - ./backend/scripts/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+      - ./backend/scripts/migrations/0001_campus_knowledge.sql:/docker-entrypoint-initdb.d/01-campus_knowledge.sql:ro
     healthcheck:
       # $$ escapes Compose interpolation so the variables are resolved inside the container
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -47,6 +50,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    image: smartcampus-backend:latest
     container_name: smartcampus-backend
     restart: unless-stopped
     # Dockerfile CMD is production (multi-worker, no reload); override for local dev
@@ -66,6 +70,7 @@ services:
       POSTGRES_PORT: "5432"
       DATABASE_URL: ${DATABASE_URL:-}
       ENVIRONMENT: ${ENVIRONMENT:-development}
+      HF_HOME: /home/appuser/.cache/huggingface
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -84,19 +89,27 @@ services:
       - smartcampus-network
 
   # ---------------------------------------------------------------------------
-  # Frontend: Next.js dev server
+  # Frontend: React 19 + Vite web client
   # ---------------------------------------------------------------------------
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    image: smartcampus-frontend:latest
     container_name: smartcampus-frontend
     restart: unless-stopped
+    # Override production preview with Vite dev server on 0.0.0.0:3000 for live reload
+    command: ["npx", "vite", "--host", "0.0.0.0", "--port", "3000"]
     environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       NEXT_TELEMETRY_DISABLED: "1"
       # Polling is required for reliable hot-reload on Windows/macOS bind mounts
       WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     volumes:
