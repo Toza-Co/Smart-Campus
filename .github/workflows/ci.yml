@@ -80,7 +80,5 @@ jobs:
           ALLOWED_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
           NEXT_PUBLIC_API_URL: http://localhost:8000
           PARKING_STREAM_SOURCE: test_footage.mp4
-          CV_CONFIDENCE_THRESHOLD: 0.5
-          CV_DATABASE_SYNC_INTERVAL_SEC: 2
         run: |
           pytest backend/
