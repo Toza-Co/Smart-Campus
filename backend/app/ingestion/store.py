@@ -200,7 +200,14 @@ async def create_pool(dsn: str) -> asyncpg.Pool:
     """
 
     async def _init(conn: asyncpg.Connection) -> None:
-        await register_vector(conn)
+        try:
+            await register_vector(conn)
+        except ValueError as err:
+            if "vector" in str(err):
+                raise RuntimeError(
+                    "pgvector extension is not installed; apply the migrations first"
+                ) from err
+            raise
 
     candidates = _candidate_dsns(dsn)
     last_err: Exception | None = None
