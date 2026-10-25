@@ -1,7 +1,7 @@
 export async function getAssistantResponse(message) {
   const text = message.toLowerCase();
 
-  let reply = "";
+  let reply;
 
   if (
     text.includes("gpa") ||
