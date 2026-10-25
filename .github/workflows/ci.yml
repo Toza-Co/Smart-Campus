@@ -6,10 +6,14 @@ on:
   pull_request:
     branches: [main, test]
 
+permissions:
+  contents: read
+
 jobs:
   lint-and-test:
     name: Lint & Test Backend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     services:
       postgres:
@@ -61,6 +65,8 @@ jobs:
       - name: "Step 4 Quality Gate: Unit & integration tests (pytest)"
         env:
           PYTHONPATH: backend
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
           POSTGRES_USER: test_admin
           POSTGRES_PASSWORD: test_secret_2026
           POSTGRES_SERVER: localhost
@@ -81,4 +87,13 @@ jobs:
           NEXT_PUBLIC_API_URL: http://localhost:8000
           PARKING_STREAM_SOURCE: test_footage.mp4
         run: |
-          pytest backend/
+          set -o pipefail
+          pytest backend/ 2>&1 | tee pytest.log
+
+      - name: "Guard: Verify no Hugging Face model download occurred"
+        if: always()
+        run: |
+          if [ -f pytest.log ] && grep -E -i "Downloading.*huggingface\.co|huggingface\.co.*Downloading" pytest.log; then
+            echo "::error::Detected Hugging Face model download in pytest output! Tests must use FakeEmbedder / FakeTokenizer."
+            exit 1
+          fi
