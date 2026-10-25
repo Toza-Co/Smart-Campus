@@ -32,11 +32,11 @@ The computer-vision (parking) service was removed from the repository on 2026-10
 
 ## Continuous Integration (CI)
 
-GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two parallel jobs on pushes to `main` and `test` and on pull requests targeting `main`, `test`, and `DevOps-track`:
+GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two parallel jobs on pushes and pull requests targeting `main` and `test`:
 
 | Job ID | Required Status Check Name | What It Checks |
 | :--- | :--- | :--- |
-| `lint-and-test` | **`Lint & Test Backend`** | Python 3.11 (with `pip` cache), `pgvector/pgvector:pg16` service container, `black --check`, `flake8`, `mypy --ignore-missing-imports`, and `pytest` with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (plus a log guard verifying zero Hugging Face model downloads). |
+| `lint-and-test` | **`Lint & Test Backend`** | Python 3.11 (with `pip` cache and CPU-only PyTorch wheels), `pgvector/pgvector:pg16` service container, `black --check`, `flake8`, `mypy --ignore-missing-imports`, and `pytest` with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (plus a log guard verifying zero Hugging Face model downloads). |
 | `frontend` | **`frontend`** | Node.js 20 LTS (with `npm` and build caches), `npm ci`, `npm run lint` (ESLint), and `npm run build` (production bundle). |
 
 ### Running CI Checks Locally

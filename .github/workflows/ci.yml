@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, test]
   pull_request:
-    branches: [main, test, DevOps-track]
+    branches: [main, test]
 
 permissions:
   contents: read
@@ -48,7 +48,7 @@ jobs:
 
       - name: Install backend dependencies
         run: |
-          pip install -r backend/requirements.txt
+          pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
 
       - name: "Step 1 Quality Gate: Check code formatting (black)"
         run: |
