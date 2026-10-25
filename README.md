@@ -29,3 +29,30 @@ Smart Campus is an integrated operating system designed to centralize academic s
 
 ### Note on Removed Services
 The computer-vision (parking) service was removed from the repository on 2026-10-22. It can be restored from commit `5a648c31f3e1626c0fcd12809bc9649447efdb43` (`git checkout 5a648c31f3e1626c0fcd12809bc9649447efdb43 -- cv_service/`).
+
+## Continuous Integration (CI)
+
+GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two parallel jobs on pushes to `main` and `test` and on pull requests targeting `main`, `test`, and `DevOps-track`:
+
+| Job ID | Required Status Check Name | What It Checks |
+| :--- | :--- | :--- |
+| `lint-and-test` | **`Lint & Test Backend`** | Python 3.11 (with `pip` cache), `pgvector/pgvector:pg16` service container, `black --check`, `flake8`, `mypy --ignore-missing-imports`, and `pytest` with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (plus a log guard verifying zero Hugging Face model downloads). |
+| `frontend` | **`frontend`** | Node.js 20 LTS (with `npm` and build caches), `npm ci`, `npm run lint` (ESLint), and `npm run build` (production bundle). |
+
+### Running CI Checks Locally
+
+**Backend (from repository root):**
+```bash
+black --check backend/
+flake8 backend/ --max-line-length=88 --extend-ignore=E203,W503
+mypy backend/app/ --ignore-missing-imports
+PYTHONPATH=backend HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 pytest backend/
+```
+
+**Frontend (from `frontend/`):**
+```bash
+cd frontend
+npm ci
+npm run lint
+VITE_API_BASE_URL=http://localhost:8000 NEXT_PUBLIC_API_URL=http://localhost:8000 npm run build
+```
