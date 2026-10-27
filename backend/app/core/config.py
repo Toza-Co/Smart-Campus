@@ -106,6 +106,14 @@ class Settings(BaseSettings):
         repr=False,  # contains the password; keep it out of repr()/logs
         description="Async DSN. Auto-built from POSTGRES_* when omitted or empty.",
     )
+    DB_POOL_SIZE: int = Field(
+        5, ge=1, description="Connections kept open in the shared database pool."
+    )
+    DB_MAX_OVERFLOW: int = Field(
+        10,
+        ge=0,
+        description="Extra connections allowed above DB_POOL_SIZE under load.",
+    )
 
     # ------------------------------------------------------------------ #
     # AI & LLM services
