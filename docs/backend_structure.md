@@ -15,13 +15,14 @@ backend/app/
 │   └── v1/
 │       ├── __init__.py
 │       ├── router.py       # Exposes `api_router` mounted at `/api/v1`
-│       └── health.py       # GET /api/v1/health liveness probe
+│       └── health.py       # GET /api/v1/health: runs SELECT 1, 503 if DB is down
 ├── core/
 │   ├── __init__.py
 │   ├── config.py           # Fail-fast Pydantic Settings singleton (`settings`)
 │   └── errors.py           # `AppError` hierarchy and global exception handlers
 ├── db/
-│   └── __init__.py         # Database access layer (connection pool in Task 7.4)
+│   ├── __init__.py
+│   └── session.py          # Shared asyncpg pool (lifespan) and `get_db` dependency
 ├── ingestion/              # RAG chunking, embedding, and pgvector store pipeline
 ├── schemas/
 │   ├── __init__.py
