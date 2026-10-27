@@ -209,7 +209,12 @@ class Settings(BaseSettings):
         if not origins:
             raise ValueError("must contain at least one origin")
         for origin in origins:
-            if origin != "*" and not origin.startswith(("http://", "https://")):
+            if origin == "*":
+                raise ValueError(
+                    "wildcard '*' is not allowed in ALLOWED_ORIGINS when credentials "
+                    "are enabled; specify explicit http:// or https:// origins"
+                )
+            if not origin.startswith(("http://", "https://")):
                 raise ValueError(
                     f"invalid origin {origin!r}: must start with http:// or https://"
                 )
