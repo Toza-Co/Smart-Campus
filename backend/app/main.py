@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from typing import List
+from contextlib import asynccontextmanager
+from typing import AsyncIterator, List
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
+from app.db.session import close_db_pool, create_db_pool
 
 logging.basicConfig(
     level=settings.LOG_LEVEL,
@@ -37,6 +39,17 @@ CORS_ALLOWED_HEADERS: List[str] = [
 ]
 
 
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Create the shared database pool on startup and close it on shutdown."""
+    application.state.db_pool = await create_db_pool()
+    try:
+        yield
+    finally:
+        await close_db_pool(application.state.db_pool)
+        application.state.db_pool = None
+
+
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application instance."""
     if CORS_ALLOW_CREDENTIALS and "*" in settings.ALLOWED_ORIGINS:
@@ -56,6 +69,7 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
         docs_url="/docs",
         redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     application.add_middleware(
