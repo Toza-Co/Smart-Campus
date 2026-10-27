@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useEffect, useRef } from "react";
 import { Bot, Plus, MessageCircle } from "lucide-react";
 

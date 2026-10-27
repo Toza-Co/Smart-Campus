@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import asyncpg
 import pytest
 import pytest_asyncio
 
@@ -18,12 +19,41 @@ from app.ingestion.chunker import TokenCounter
 from app.ingestion.embedder import FakeEmbedder, assert_embedding_dim
 from app.ingestion.run import dry_run, ingest
 from app.ingestion.store import (
+    _MIGRATIONS_DIR,
     KnowledgeStore,
-    apply_migration,
+    _candidate_dsns,
+    _split_statements,
     chunk_id,
     content_hash,
     create_pool,
 )
+
+
+async def _prepare_test_database(dsn: str) -> None:
+    """Ensure pgvector and all SQL migrations are applied before pool creation."""
+    last_err: Exception | None = None
+    conn: asyncpg.Connection | None = None
+    for cand in _candidate_dsns(dsn):
+        try:
+            conn = await asyncpg.connect(cand, timeout=3.0)
+            break
+        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as err:
+            last_err = err
+            continue
+
+    if conn is None:
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError(f"Could not connect to any candidate DSN for {dsn}")
+
+    try:
+        await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        for migration_file in sorted(_MIGRATIONS_DIR.glob("*.sql")):
+            script = migration_file.read_text(encoding="utf-8")
+            for statement in _split_statements(script):
+                await conn.execute(statement)
+    finally:
+        await conn.close()
 
 
 @pytest.fixture
@@ -37,11 +67,14 @@ def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
 async def store() -> AsyncIterator[KnowledgeStore]:
     dsn = settings.DATABASE_URL
     assert dsn is not None
+    await _prepare_test_database(dsn)
     pool = await create_pool(dsn)
-    await apply_migration(pool)
-    await pool.execute("TRUNCATE campus_knowledge")
-    yield KnowledgeStore(pool)
-    await pool.close()
+    try:
+        await pool.execute("TRUNCATE campus_knowledge")
+        yield KnowledgeStore(pool)
+    finally:
+        await pool.execute("TRUNCATE campus_knowledge")
+        await pool.close()
 
 
 def _make_file(directory: Path, name: str, n_sentences: int) -> Path:

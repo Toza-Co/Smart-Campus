@@ -23,7 +23,11 @@ COPY requirements.txt .
 # NOTE: --no-deps is intentionally NOT used: the full dependency tree must be
 # wheeled here so the runner stage can install fully offline (--no-index)
 # without needing compilers or network access.
-RUN pip wheel --no-cache-dir -r requirements.txt -w /install
+# Use the PyTorch CPU index so sentence-transformers resolves CPU-only torch
+# (~180 MB) instead of pulling 3+ GB of unused CUDA/NVIDIA wheels.
+RUN pip wheel --no-cache-dir \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    -r requirements.txt -w /install
 
 # -----------------------------------------------------------------------------
 # Stage 2: Runner - minimal runtime image, non-root
