@@ -1,17 +1,20 @@
-import { useState } from "react";
-import { useEffect, useRef } from "react";
-import { Bot, Plus, MessageCircle } from "lucide-react";
 
+import { useEffect, useRef } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import {
+  Bot,
+  Plus,
+  MessageCircle,
+  Sparkles,
+  ShieldCheck,
+  PanelLeft,
+} from "lucide-react";
+
+import AssistantExperience from "./AssistantExperience";
 import ChatMessage from "./ChatMessage";
 import ChatInput from "./ChatInput";
+import TypingIndicator from "./TypingIndicator";
 import useAssistant from "../hooks/useAssistant";
-
-const suggestions = [
-  "Which courses should I take next semester?",
-  "How can I improve my GPA?",
-  "What internship forms do I need?",
-  "Can I change my course section?",
-];
 
 export default function AssistantChat({ initialQuestion }) {
   const {
@@ -21,111 +24,224 @@ export default function AssistantChat({ initialQuestion }) {
     sendMessage,
     newChat,
     openConversation,
-  } = useAssistant()
-  const initialQuestionSent = useRef(false);
-
-useEffect(() => {
-  if (!initialQuestion || initialQuestionSent.current) return;
-
-  initialQuestionSent.current = true;
-  sendMessage(initialQuestion);
-}, [initialQuestion, sendMessage]);
+  } = useAssistant();
 
   const bottomRef = useRef(null);
+  const initialQuestionSent = useRef(false);
+  const reduceMotion = useReducedMotion();
 
+  // Handle a suggested question coming from the dashboard.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages, loading]);
+    if (!initialQuestion || initialQuestionSent.current) return;
+
+    initialQuestionSent.current = true;
+    sendMessage(initialQuestion);
+  }, [initialQuestion, sendMessage]);
+
+  // Scroll to the latest message.
+  useEffect(() => {
+    if (messages.length > 1 || loading) {
+      bottomRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "end",
+      });
+    }
+  }, [messages, loading, reduceMotion]);
+
+  const showWelcome = messages.length <= 1;
 
   return (
-    <div className="assistant-workspace">
-      <aside className="conversation-sidebar">
-        <button className="new-chat-button" onClick={newChat}>
+    <div className="assistant-workspace xp-chat-workspace">
+      {/* Conversation history */}
+      <aside className="conversation-sidebar xp-chat-sidebar">
+        <div className="xp-chat-sidebar__heading">
+          <div className="xp-chat-sidebar__brand">
+            <span className="xp-chat-sidebar__brand-icon">
+              <BrainIcon />
+            </span>
+
+            <div>
+              <strong>Academic AI</strong>
+              <br/>
+              <small>Your study companion</small>
+            </div>
+          </div>
+        </div>
+        <br/>
+        <button
+          type="button"
+          className="new-chat-button xp-new-chat"
+          onClick={newChat}
+        >
           <Plus size={18} />
           New Conversation
         </button>
+        <br/>
+        <div className="xp-history-heading">
+          <h4>Recent Conversations</h4>
+        </div>
 
-        <h4>Recent Conversations</h4>
+        <div className="xp-history-list">
+          {history.length === 0 && (
+            <div className="xp-empty-history">
+              <MessageCircle size={22} />
 
-        {history.length === 0 && (
-          <p className="muted small-text">
-            Your previous demo conversations will appear here.
-          </p>
-        )}
+              <p>No previous conversations yet.</p>
 
-        {history.map((conversation) => (
-          <button
-            key={conversation.id}
-            className="history-item"
-            onClick={() => openConversation(conversation)}
-          >
-            <MessageCircle size={16} />
-            <span>{conversation.title}</span>
-          </button>
-        ))}
-      </aside>
+              <small>
+                Start asking questions to explore your
+                academic journey.
+              </small>
+            </div>
+          )}
 
-      <section className="chat-panel">
-        <header className="chat-header">
-          <div className="assistant-avatar">
-            <Bot size={25} />
-          </div>
+          {history.map((conversation) => (
+            <button
+              type="button"
+              key={conversation.id}
+              className="history-item xp-history-item"
+              onClick={() => openConversation(conversation)}
+            >
+              <MessageCircle size={16} />
+
+              <span>{conversation.title}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="xp-chat-sidebar__footer">
+          <Sparkles size={17} />
 
           <div>
-            <h2>NU Virtual Assistant</h2>
-            <p>Academic guidance · Interactive demo</p>
+            <strong>Smarter academic planning</strong>
+            <br/>
+            <small>Powered by your future AI integration</small>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main chat content */}
+      <section className="chat-panel xp-chat-panel">
+        <header className="chat-header xp-chat-header">
+          <div className="xp-chat-header__identity">
+            <div className="assistant-avatar xp-assistant-avatar">
+              <Bot size={25} />
+            </div>
+
+            <div>
+              <h2>NU Virtual Assistant</h2>
+              <p>Personalized academic guidance</p>
+            </div>
           </div>
 
-          <span className="status-indicator">Demo Mode</span>
+          <span className="xp-chat-demo-status">
+            <span className="xp-chat-demo-dot" />
+            Demo Mode
+          </span>
         </header>
 
-        <div className="chat-messages">
-          {messages.map((message) => (
-            <ChatMessage key={message.id} message={message} />
-          ))}
+        {/* Show the visual welcome section only
+            when the conversation has not started. */}
+        <div className="chat-messages xp-chat-messages">
+          <AnimatePresence initial={false} mode="popLayout">
+            {showWelcome && (
+              <motion.div
+                key="assistant-welcome"
+                className="xp-chat-welcome"
+                initial={
+                  reduceMotion
+                    ? false
+                    : { opacity: 0, y: 20 }
+                }
+                animate={{ opacity: 1, y: 0 }}
+                exit={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, y: -12 }
+                }
+                transition={{ duration: 0.35 }}
+              >
+                <AssistantExperience
+                  onAsk={loading ? undefined : sendMessage}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {messages.length === 1 && (
-            <div className="suggestion-section">
-              <h3>What can I help you with?</h3>
+          {/* Existing message rendering, now animated */}
+          <div className="xp-message-list">
+            <AnimatePresence initial={false}>
+              {messages.map((message) => (
+                <motion.div
+                  key={message.id}
+                  layout={!reduceMotion}
+                  className="xp-message-entry"
+                  initial={
+                    reduceMotion
+                      ? false
+                      : { opacity: 0, y: 14, scale: 0.985 }
+                  }
+                  animate={{
+                    opacity: 1,
+                    y: 0,
+                    scale: 1,
+                  }}
+                  exit={{ opacity: 0 }}
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.28,
+                    ease: "easeOut",
+                  }}
+                >
+                  <ChatMessage message={message} />
+                </motion.div>
+              ))}
+            </AnimatePresence>
 
-              <div className="suggestion-grid">
-                {suggestions.map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    onClick={() => sendMessage(suggestion)}
-                    disabled={loading}
-                    className="suggestion-card"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {loading && (
-            <div className="typing-indicator">
-              <span />
-              <span />
-              <span />
-              <small>Assistant is responding...</small>
-            </div>
-          )}
+            {/* Animated thinking indicator */}
+            <AnimatePresence>
+              {loading && (
+                <motion.div
+                  key="assistant-typing"
+                  initial={
+                    reduceMotion
+                      ? false
+                      : { opacity: 0, y: 8 }
+                  }
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="xp-message-entry"
+                >
+                  <TypingIndicator />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
           <div ref={bottomRef} />
         </div>
 
-        <div className="chat-bottom">
-          <ChatInput onSend={sendMessage} disabled={loading} />
+        {/* Message input remains functional */}
+        <div className="chat-bottom xp-chat-bottom">
+          <div className="xp-chat-input-shell">
+            <ChatInput
+              onSend={sendMessage}
+              disabled={loading}
+            />
+          </div>
 
-          <p className="chat-disclaimer">
-            Prototype responses are simulated. Verify academic decisions
-            using official university sources.
+          <p className="chat-disclaimer xp-chat-disclaimer">
+            <ShieldCheck size={14} />
+            Prototype responses are simulated. Verify
+            academic decisions using official university sources.
           </p>
         </div>
       </section>
     </div>
   );
+}
+
+// Small reusable sidebar brand icon.
+function BrainIcon() {
+  return <Sparkles size={21} />;
 }

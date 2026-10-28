@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 
 import App from "./app/App";
 import { AuthProvider } from "./context/AuthContext";
-
+import "./features/academic-companion/styles/experience.scss";
 import "./styles/global.scss";
 import "./styles/layout.scss";
 import "./features/academic-companion/styles/academic.scss";

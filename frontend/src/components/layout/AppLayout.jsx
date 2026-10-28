@@ -1,25 +1,18 @@
-import { Outlet } from "react-router-dom";
 
+import { Outlet } from "react-router-dom";
 import Navbar from "./Navbar";
-import Sidebar from "./Sidebar";
 import Footer from "./Footer";
 
 export default function AppLayout() {
   return (
-    <div className="app-shell">
+    <div className="app-shell top-nav-layout">
       <Navbar />
 
-      <div className="app-body">
-        <Sidebar />
+      <main className="main-content">
+        <Outlet />
+      </main>
 
-        <div className="main-area">
-          <main className="page-content">
-            <Outlet />
-          </main>
-
-          <Footer />
-        </div>
-      </div>
+      <Footer />
     </div>
   );
 }
