@@ -1,1 +1,1 @@
-"""Database access layer. Connection pool arrives in Task 7.4."""
+"""Database access layer: shared asyncpg pool and the ``get_db`` dependency."""
