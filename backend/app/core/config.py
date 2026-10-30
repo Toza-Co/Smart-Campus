@@ -106,6 +106,14 @@ class Settings(BaseSettings):
         repr=False,  # contains the password; keep it out of repr()/logs
         description="Async DSN. Auto-built from POSTGRES_* when omitted or empty.",
     )
+    DB_POOL_SIZE: int = Field(
+        5, ge=1, description="Connections kept open in the shared database pool."
+    )
+    DB_MAX_OVERFLOW: int = Field(
+        10,
+        ge=0,
+        description="Extra connections allowed above DB_POOL_SIZE under load.",
+    )
 
     # ------------------------------------------------------------------ #
     # AI & LLM services
@@ -160,18 +168,12 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
-    # Smart parking / computer vision
+    # Smart parking
     # ------------------------------------------------------------------ #
     PARKING_STREAM_SOURCE: str = Field(
         "test_footage.mp4",
         min_length=1,
         description="Video file, stream URL or camera index.",
-    )
-    CV_CONFIDENCE_THRESHOLD: float = Field(
-        0.5, ge=0.0, le=1.0, description="Minimum detection confidence [0, 1]."
-    )
-    CV_DATABASE_SYNC_INTERVAL_SEC: float = Field(
-        2.0, gt=0, description="Seconds between occupancy syncs to the DB."
     )
 
     # ================================================================== #
@@ -215,7 +217,12 @@ class Settings(BaseSettings):
         if not origins:
             raise ValueError("must contain at least one origin")
         for origin in origins:
-            if origin != "*" and not origin.startswith(("http://", "https://")):
+            if origin == "*":
+                raise ValueError(
+                    "wildcard '*' is not allowed in ALLOWED_ORIGINS when credentials "
+                    "are enabled; specify explicit http:// or https:// origins"
+                )
+            if not origin.startswith(("http://", "https://")):
                 raise ValueError(
                     f"invalid origin {origin!r}: must start with http:// or https://"
                 )

@@ -51,7 +51,11 @@ class BgeM3Embedder:
         )
         # bge-m3 needs long-context support for ~500-token chunks.
         model.max_seq_length = 600
-        actual_dim = int(model.get_sentence_embedding_dimension())
+        actual_dim = model.get_sentence_embedding_dimension()
+        if actual_dim is None:
+            raise RuntimeError(
+                "Could not determine the embedding dimension from the model"
+            )
         if actual_dim != settings.EMBEDDING_DIM:
             raise RuntimeError(
                 f"embedding model {settings.EMBEDDING_MODEL!r} produced "
