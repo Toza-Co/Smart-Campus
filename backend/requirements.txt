@@ -8,6 +8,14 @@ pdfplumber>=0.11.0
 pyyaml>=6.0
 arabic-reshaper>=3.0.0
 python-bidi>=0.6.0
+pytest
+pytest-asyncio
+httpx
+pdfplumber
+pyyaml
+python-bidi
+reportlab
+openpyxl
 
 # --- RAG ingestion: chunking + embedding (BAAI/bge-m3) ---
 # sentence-transformers / transformers are imported *lazily* by the ingestion

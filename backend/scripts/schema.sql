@@ -134,7 +134,7 @@ ORDER BY t.term_order, c.course_code;
 -- Compute term and cumulative GPA directly from enrollments.
 CREATE VIEW v_term_gpa AS
 WITH term_stats AS (
-    SELECTd
+    SELECT
         e.student_id,
         e.term_id,
         t.term_order,
