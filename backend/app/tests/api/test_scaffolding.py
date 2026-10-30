@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import AsyncIterator
+
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
@@ -9,6 +11,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.core.config import Settings, settings
 from app.core.errors import AppError
+from app.db.session import get_db
 from app.main import app as main_app
 from app.main import create_app
 
@@ -204,8 +207,20 @@ def test_cors_rejects_wildcard_with_credentials(
 
 def test_health_route_unchanged() -> None:
     """GET /api/v1/health returns the exact status and payload expected by probes."""
-    client = TestClient(main_app)
-    response = client.get("/api/v1/health")
+
+    class _HealthyConn:
+        async def fetchval(self, query: str, timeout: float | None = None) -> int:
+            return 1
+
+    async def _healthy_db() -> AsyncIterator[_HealthyConn]:
+        yield _HealthyConn()
+
+    main_app.dependency_overrides[get_db] = _healthy_db
+    try:
+        client = TestClient(main_app)
+        response = client.get("/api/v1/health")
+    finally:
+        main_app.dependency_overrides.clear()
 
     assert response.status_code == 200
     assert response.json() == {
