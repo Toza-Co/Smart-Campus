@@ -16,6 +16,10 @@ Examples (from the repository root)::
     python -m backend.scripts.extract_documents \\
         -i backend/data/raw/advising/ -d advising -o backend/data/extracted/
 
+    # Force Arabic text order if auto-detection guesses wrong
+    python -m backend.scripts.extract_documents \\
+        -i backend/data/raw/old_bylaws.pdf -d bylaws --bidi-mode visual
+
     # Page range (e.g., pages 1 to 20 of a 100+ page bylaws document)
     python -m backend.scripts.extract_documents \\
         -i backend/data/raw/academic_bylaws.pdf -d bylaws \\
@@ -57,7 +61,24 @@ from app.services.document_parser import (  # noqa: E402
     parse_pdf,
     render_markdown,
 )
+from app.services.document_parser import (  # noqa: E402
+    DocumentParserError,
+    ExtractionConfig,
+    StudentRecordError,
+    parse_pdf,
+    parse_student_records_yaml,
+    render_markdown,
+)
 
+try:  # NEW
+    import openpyxl  # noqa: F401
+
+    _OPENPYXL_AVAILABLE = True
+except ImportError:
+    _OPENPYXL_AVAILABLE = False
+
+_WORKBOOK_SUFFIXES = frozenset({".xlsx", ".xlsm"})
+_DOCUMENT_SUFFIXES = frozenset({".pdf"}) | _WORKBOOK_SUFFIXES
 logger = logging.getLogger("smartcampus.extract")
 
 EXIT_OK = 0
@@ -166,7 +187,8 @@ def build_parser() -> argparse.ArgumentParser:
         "-r",
         "--recursive",
         action="store_true",
-        help="Recurse into sub-directories (output mirrors the folder structure).",
+        help="Recurse into sub-directories (output mirrors the folder structure). "
+        "Note: the ingestion CLI only reads the top level of its input folder.",
     )
     parser.add_argument(
         "--password",
@@ -174,10 +196,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="Password for encrypted PDFs (default: $PDF_PASSWORD if set).",
     )
     parser.add_argument(
+        "--bidi-mode",
+        choices=("auto", "visual", "logical"),
+        default="auto",
+        help="Arabic text order: auto-detect from the document (default), or "
+        "force 'visual' (reversed legacy PDFs) / 'logical'.",
+    )
+    parser.add_argument(
         "--no-tables", action="store_true", help="Disable Markdown table detection."
     )
     parser.add_argument(
         "--no-headings", action="store_true", help="Disable heading detection."
+    )
+    parser.add_argument(
+        "--sheet",
+        default=None,
+        metavar="NAME",
+        help="Worksheet name for .xlsx/.xlsm inputs "
+        "(default: 'ActiveStudentsAllProg' if present, else the first sheet).",
     )
     verbosity = parser.add_mutually_exclusive_group()
     verbosity.add_argument(
@@ -192,35 +228,70 @@ def build_parser() -> argparse.ArgumentParser:
 # =============================================================================
 # File handling
 # =============================================================================
-def discover_pdfs(input_path: Path, recursive: bool = False) -> list[Path]:
-    """Return the PDFs to process, sorted for deterministic output.
+def _classify(path: Path) -> str | None:
+    ext = path.suffix.lower()
+    if ext == ".pdf":
+        return "pdf"
+    if ext in _WORKBOOK_SUFFIXES:
+        return "workbook"
+    return None
+
+
+def discover_documents(
+    input_path: Path, recursive: bool = False
+) -> list[tuple[Path, str]]:
+    """Return ``[(path, kind)]`` where kind is ``'pdf'`` or ``'workbook'``.
 
     Raises:
         FileNotFoundError: ``input_path`` does not exist.
-        ValueError: ``input_path`` is a file without a ``.pdf`` extension.
+        ValueError: ``input_path`` is a single file of an unsupported type.
     """
     if not input_path.exists():
         raise FileNotFoundError(f"input path does not exist: {input_path}")
     if input_path.is_file():
-        if input_path.suffix.lower() != ".pdf":
-            raise ValueError(f"not a PDF file: {input_path}")
-        return [input_path]
+        kind = _classify(input_path)
+        if kind is None:
+            raise ValueError(
+                f"unsupported file type: {input_path} "
+                f"(expected one of {sorted(_DOCUMENT_SUFFIXES)})"
+            )
+        return [(input_path, kind)]
+
     candidates = input_path.rglob("*") if recursive else input_path.iterdir()
-    return sorted(p for p in candidates if p.is_file() and p.suffix.lower() == ".pdf")
+    out: list[tuple[Path, str]] = []
+    for p in sorted(candidates):
+        if not p.is_file():
+            continue
+        kind = _classify(p)
+        if kind is not None:
+            out.append((p, kind))
+    return out
 
 
 def output_path_for(
-    pdf: Path, input_root: Path, output_dir: Path, recursive: bool
+    source: Path,
+    input_root: Path,
+    output_dir: Path,
+    recursive: bool,
+    extension: str,
 ) -> Path:
-    """Map a source PDF to its ``.md`` destination.
-
-    In recursive mode the sub-folder structure is mirrored so identically named
-    files in different folders never overwrite each other.
-    """
+    """Map a source file to its destination, mirroring folder structure
+    when ``recursive`` is on."""
+    if not extension.startswith("."):
+        extension = "." + extension
     if recursive and input_root.is_dir():
-        relative = pdf.relative_to(input_root).with_suffix(".md")
+        relative = source.relative_to(input_root).with_suffix(extension)
         return output_dir / relative
-    return output_dir / f"{pdf.stem}.md"
+    return output_dir / f"{source.stem}{extension}"
+
+
+def ensure_writable_dir(path: Path) -> None:
+    """Create ``path`` and prove we can write to it (``os.access`` lies on some
+    mounts), so permission problems surface before any PDF is parsed."""
+    path.mkdir(parents=True, exist_ok=True)
+    fd, probe = tempfile.mkstemp(dir=path, prefix=".write-test.")
+    os.close(fd)
+    Path(probe).unlink(missing_ok=True)
 
 
 def write_atomic(path: Path, content: str) -> None:
@@ -235,6 +306,7 @@ def write_atomic(path: Path, content: str) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(content)
+        os.chmod(tmp_name, 0o644)  # mkstemp creates 0600; host users must read it
         os.replace(tmp_name, path)
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
@@ -281,78 +353,150 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE_ERROR
 
     try:
-        pdfs = discover_pdfs(input_path, args.recursive)
+        documents = discover_documents(input_path, args.recursive)
     except (FileNotFoundError, ValueError) as exc:
         logger.error("%s", exc)
         return EXIT_USAGE_ERROR
-    if not pdfs:
-        logger.error("No PDF files found in %s", input_path)
+    if not documents:
+        logger.error(
+            "No supported files found in %s (looked for %s)",
+            input_path,
+            sorted(_DOCUMENT_SUFFIXES),
+        )
+        return EXIT_USAGE_ERROR
+
+    if any(kind == "workbook" for _, kind in documents) and not _OPENPYXL_AVAILABLE:
+        logger.error(
+            "Workbook inputs detected but openpyxl is not installed. "
+            "Install it with: pip install openpyxl"
+        )
         return EXIT_USAGE_ERROR
 
     try:
-        output_dir.mkdir(parents=True, exist_ok=True)
+        ensure_writable_dir(output_dir)
     except OSError as exc:
-        logger.error("Cannot create output directory %s: %s", output_dir, exc)
+        uid = os.getuid() if hasattr(os, "getuid") else "?"
+        logger.error(
+            "Output directory %s is not writable (running as uid=%s): %s\n"
+            "  In Docker, the container uid must be able to write to the mounted "
+            "folder: chmod the folder, match the uid, or use a named volume.",
+            output_dir,
+            uid,
+            exc,
+        )
         return EXIT_USAGE_ERROR
 
     try:
         config = ExtractionConfig(
             header_margin=args.header_margin,
             footer_margin=args.footer_margin,
-            password=args.password,
+            password=args.password or None,
             detect_tables=not args.no_tables,
             detect_headings=not args.no_headings,
             start_page=args.start_page,
             end_page=args.end_page,
+            bidi_mode=args.bidi_mode,
         )
     except ValueError as exc:
         logger.error("Invalid configuration: %s", exc)
         return EXIT_USAGE_ERROR
 
+    n_pdf = sum(1 for _, k in documents if k == "pdf")
+    n_wb = sum(1 for _, k in documents if k == "workbook")
     logger.info(
-        "Processing %d PDF(s) | domain=%s | margins top=%gpt bottom=%gpt | out=%s",
-        len(pdfs),
+        "Processing %d document(s) (%d pdf, %d workbook) | domain=%s | out=%s",
+        len(documents),
+        n_pdf,
+        n_wb,
         args.domain,
-        config.header_margin,
-        config.footer_margin,
         output_dir,
     )
 
     started = time.perf_counter()
     failures: list[tuple[Path, str]] = []
     total_pages = 0
-    for index, pdf in enumerate(pdfs, start=1):
-        logger.info("[%d/%d] %s", index, len(pdfs), pdf.name)
+
+    for index, (source, kind) in enumerate(documents, start=1):
+        logger.info("[%d/%d] %s (%s)", index, len(documents), source.name, kind)
+
+        # ------------------------------------------------------------------
+        # Workbook path
+        # ------------------------------------------------------------------
+        if kind == "workbook":
+            try:
+                yaml_text = parse_student_records_yaml(
+                    source,
+                    sheet_name=args.sheet,
+                    domain=args.domain,
+                )
+                destination = output_path_for(
+                    source, input_path, output_dir, args.recursive, ".yaml"
+                )
+                write_atomic(destination, yaml_text)
+            except StudentRecordError as exc:
+                logger.error("FAILED %s: %s", source.name, exc)
+                failures.append((source, str(exc)))
+                continue
+            except DocumentParserError as exc:
+                logger.error("FAILED %s: %s", source.name, exc)
+                failures.append((source, str(exc)))
+                continue
+            except OSError as exc:
+                logger.error("FAILED %s: I/O error: %s", source.name, exc)
+                failures.append((source, str(exc)))
+                continue
+            except Exception as exc:
+                logger.exception("FAILED %s: unexpected error: %s", source.name, exc)
+                failures.append((source, str(exc)))
+                continue
+
+            logger.info("Wrote %s", destination)
+            continue
+
+        # ------------------------------------------------------------------
+        # PDF path (unchanged behaviour)
+        # ------------------------------------------------------------------
         try:
-            result = parse_pdf(pdf, config)
+            result = parse_pdf(source, config)
             markdown = render_markdown(result, domain=args.domain)
-            destination = output_path_for(pdf, input_path, output_dir, args.recursive)
+            destination = output_path_for(
+                source, input_path, output_dir, args.recursive, ".md"
+            )
             write_atomic(destination, markdown)
         except DocumentParserError as exc:
-            logger.error("FAILED %s: %s (%s)", pdf.name, exc, type(exc).__name__)
-            failures.append((pdf, str(exc)))
+            logger.error("FAILED %s: %s (%s)", source.name, exc, type(exc).__name__)
+            failures.append((source, str(exc)))
             continue
         except OSError as exc:
-            logger.error("FAILED %s: I/O error: %s", pdf.name, exc)
-            failures.append((pdf, str(exc)))
+            logger.error("FAILED %s: I/O error: %s", source.name, exc)
+            failures.append((source, str(exc)))
             continue
-        except Exception as exc:  # never let one bad file abort a batch
-            logger.exception("FAILED %s: unexpected error: %s", pdf.name, exc)
-            failures.append((pdf, str(exc)))
+        except ValueError as exc:
+            logger.error("FAILED %s: %s", source.name, exc)
+            failures.append((source, str(exc)))
+            continue
+        except Exception as exc:
+            logger.exception("FAILED %s: unexpected error: %s", source.name, exc)
+            failures.append((source, str(exc)))
             continue
 
         total_pages += result.total_pages_extracted
         if result.empty_pages or result.failed_pages:
             logger.warning(
                 "%s: pages without text=%s, failed pages=%s",
-                pdf.name,
+                source.name,
                 result.empty_pages,
                 result.failed_pages,
             )
-        logger.info("Wrote %s (lang=%s)", destination, result.lang)
+        logger.info(
+            "Wrote %s (lang=%s, bidi_mode=%s)",
+            destination,
+            result.lang,
+            result.bidi_mode,
+        )
 
     elapsed = time.perf_counter() - started
-    succeeded = len(pdfs) - len(failures)
+    succeeded = len(documents) - len(failures)
     logger.info(
         "Done in %.2fs: %d succeeded, %d failed, %d pages extracted",
         elapsed,
@@ -360,8 +504,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         len(failures),
         total_pages,
     )
-    for pdf, reason in failures:
-        logger.error("  - %s: %s", pdf, reason)
+    for source, reason in failures:
+        logger.error("  - %s: %s", source, reason)
     return EXIT_DOCUMENT_FAILURE if failures else EXIT_OK
 
 

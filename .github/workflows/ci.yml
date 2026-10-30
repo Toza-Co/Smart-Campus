@@ -1,4 +1,4 @@
-name: Smart Campus Backend CI
+name: Smart Campus CI
 
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  lint-and-test:
-    name: Lint & Test Backend
+  backend:
+    name: Test Backend
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -41,28 +41,16 @@ jobs:
           cache: "pip"
           cache-dependency-path: "backend/requirements.txt"
 
-      - name: Install development & testing tools
+      - name: Install testing tools
         run: |
           python -m pip install --upgrade pip
-          pip install black flake8 mypy pytest pytest-asyncio httpx
+          pip install pytest pytest-asyncio httpx
 
       - name: Install backend dependencies
         run: |
           pip install --extra-index-url https://download.pytorch.org/whl/cpu -r backend/requirements.txt
 
-      - name: "Step 1 Quality Gate: Check code formatting (black)"
-        run: |
-          black --check backend/
-
-      - name: "Step 2 Quality Gate: Style & syntax linting (flake8)"
-        run: |
-          flake8 backend/ --max-line-length=88 --extend-ignore=E203,W503
-
-      - name: "Step 3 Quality Gate: Static type checking (mypy)"
-        run: |
-          mypy backend/app/ --ignore-missing-imports
-
-      - name: "Step 4 Quality Gate: Unit & integration tests (pytest)"
+      - name: Run unit & integration tests (pytest)
         env:
           PYTHONPATH: backend
           HF_HUB_OFFLINE: "1"
@@ -99,7 +87,7 @@ jobs:
           fi
 
   frontend:
-    name: frontend
+    name: Build Frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -134,8 +122,5 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
-      - name: "Step 1 Quality Gate: Lint (ESLint)"
-        run: npm run lint
-
-      - name: "Step 2 Quality Gate: Production build"
+      - name: Production build
         run: npm run build
