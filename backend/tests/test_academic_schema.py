@@ -83,18 +83,19 @@ async def pool() -> AsyncIterator[asyncpg.Pool]:
     assert settings.DATABASE_URL is not None
     p = await create_pool(settings.DATABASE_URL)
     await apply_migration(p)
-    await p.execute(
-        "TRUNCATE grade_scale, courses, programs RESTART IDENTITY CASCADE"
-    )
+    await p.execute("TRUNCATE grade_scale, courses, programs RESTART IDENTITY CASCADE")
     for code, title, credits in COURSES:
         await p.execute(
             "INSERT INTO courses (course_code, title, default_credits) VALUES ($1, $2, $3)",
-            code, title, Decimal(credits),
+            code,
+            title,
+            Decimal(credits),
         )
     for grade, qp in GRADES:
         await p.execute(
             "INSERT INTO grade_scale (grade, quality_points) VALUES ($1, $2)",
-            grade, None if qp is None else Decimal(qp),
+            grade,
+            None if qp is None else Decimal(qp),
         )
     yield p
     await p.close()
@@ -112,7 +113,11 @@ async def add_rule(pool: asyncpg.Pool, course: str, groups: list[list[tuple]]) -
                 "INSERT INTO course_prerequisites "
                 "(group_id, course_code, requires_course_code, type, min_grade) "
                 "VALUES ($1, $2, $3, $4, $5)",
-                gid, course, requires, kind, min_grade,
+                gid,
+                course,
+                requires,
+                kind,
+                min_grade,
             )
 
 
@@ -126,10 +131,14 @@ async def check(pool, course, completed, concurrent=()):
 # AND fixture: CSCI 310 requires CSCI 201 AND MATH 201 (two groups)
 # --------------------------------------------------------------------------- #
 async def test_and_requires_every_group(pool) -> None:
-    await add_rule(pool, "CSCI 310", [
-        [("CSCI 201", "prerequisite", None)],
-        [("MATH 201", "prerequisite", None)],
-    ])
+    await add_rule(
+        pool,
+        "CSCI 310",
+        [
+            [("CSCI 201", "prerequisite", None)],
+            [("MATH 201", "prerequisite", None)],
+        ],
+    )
     assert not (await check(pool, "CSCI 310", {})).eligible
     one = await check(pool, "CSCI 310", {"CSCI 201": "A"})
     assert not one.eligible and len(one.unmet_groups) == 1
@@ -140,10 +149,16 @@ async def test_and_requires_every_group(pool) -> None:
 # OR fixture: CSCI 320 requires CSCI 201 OR CSCI 202 (one group, two edges)
 # --------------------------------------------------------------------------- #
 async def test_or_accepts_any_alternative(pool) -> None:
-    await add_rule(pool, "CSCI 320", [[
-        ("CSCI 201", "prerequisite", None),
-        ("CSCI 202", "prerequisite", None),
-    ]])
+    await add_rule(
+        pool,
+        "CSCI 320",
+        [
+            [
+                ("CSCI 201", "prerequisite", None),
+                ("CSCI 202", "prerequisite", None),
+            ]
+        ],
+    )
     assert not (await check(pool, "CSCI 320", {})).eligible
     assert (await check(pool, "CSCI 320", {"CSCI 201": "C"})).eligible
     assert (await check(pool, "CSCI 320", {"CSCI 202": "C"})).eligible
@@ -153,10 +168,14 @@ async def test_or_accepts_any_alternative(pool) -> None:
 # Mixed fixture: CSCI 410 requires CSCI 310 AND (CSCI 320 OR CSCI 330)
 # --------------------------------------------------------------------------- #
 async def test_mixed_and_of_or(pool) -> None:
-    await add_rule(pool, "CSCI 410", [
-        [("CSCI 310", "prerequisite", None)],
-        [("CSCI 320", "prerequisite", None), ("CSCI 330", "prerequisite", None)],
-    ])
+    await add_rule(
+        pool,
+        "CSCI 410",
+        [
+            [("CSCI 310", "prerequisite", None)],
+            [("CSCI 320", "prerequisite", None), ("CSCI 330", "prerequisite", None)],
+        ],
+    )
     assert not (await check(pool, "CSCI 410", {"CSCI 310": "A"})).eligible
     assert not (await check(pool, "CSCI 410", {"CSCI 320": "A"})).eligible
     assert (await check(pool, "CSCI 410", {"CSCI 310": "A", "CSCI 330": "D"})).eligible
@@ -216,12 +235,19 @@ async def _make_plan(pool) -> int:
     )
 
 
-async def _requirement(pool, plan_id, category, name, rule_type, credits, choose_n=None) -> int:
+async def _requirement(
+    pool, plan_id, category, name, rule_type, credits, choose_n=None
+) -> int:
     return await pool.fetchval(
         "INSERT INTO degree_requirements "
         "(plan_id, category, name, rule_type, min_credits, choose_n) "
         "VALUES ($1, $2, $3, $4, $5, $6) RETURNING requirement_id",
-        plan_id, category, name, rule_type, Decimal(credits), choose_n,
+        plan_id,
+        category,
+        name,
+        rule_type,
+        Decimal(credits),
+        choose_n,
     )
 
 
@@ -232,7 +258,9 @@ async def test_core_elective_free_are_representable(pool) -> None:
         await pool.execute(
             "INSERT INTO degree_requirement_courses VALUES ($1, $2)", core, code
         )
-    elective = await _requirement(pool, plan, "elective", "Track electives", "choose_credits", 6)
+    elective = await _requirement(
+        pool, plan, "elective", "Track electives", "choose_credits", 6
+    )
     for code in ("CSCI 451", "CSCI 452"):
         await pool.execute(
             "INSERT INTO degree_requirement_courses VALUES ($1, $2)", elective, code
@@ -245,7 +273,9 @@ async def test_core_elective_free_are_representable(pool) -> None:
         plan,
     )
     assert {r["category"]: r["credits"] for r in rows} == {
-        "core": 9, "elective": 6, "free": 3,
+        "core": 9,
+        "elective": 6,
+        "free": 3,
     }
     total = await pool.fetchval(
         "SELECT sum(min_credits) FROM degree_requirements WHERE plan_id = $1", plan
@@ -254,9 +284,13 @@ async def test_core_elective_free_are_representable(pool) -> None:
         "SELECT total_credits FROM degree_plans WHERE plan_id = $1", plan
     )
     # Free electives carry no course list and no patterns.
-    assert await pool.fetchval(
-        "SELECT count(*) FROM degree_requirement_courses WHERE requirement_id = $1", free
-    ) == 0
+    assert (
+        await pool.fetchval(
+            "SELECT count(*) FROM degree_requirement_courses WHERE requirement_id = $1",
+            free,
+        )
+        == 0
+    )
 
 
 async def test_pattern_rule_for_placeholder_electives(pool) -> None:
@@ -267,9 +301,13 @@ async def test_pattern_rule_for_placeholder_electives(pool) -> None:
         "VALUES ($1, 'CSCI', 400, 499)",
         req,
     )
-    assert await pool.fetchval(
-        "SELECT count(*) FROM degree_requirement_patterns WHERE requirement_id = $1", req
-    ) == 1
+    assert (
+        await pool.fetchval(
+            "SELECT count(*) FROM degree_requirement_patterns WHERE requirement_id = $1",
+            req,
+        )
+        == 1
+    )
 
 
 async def test_requirement_constraints(pool) -> None:

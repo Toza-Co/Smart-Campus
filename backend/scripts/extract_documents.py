@@ -48,7 +48,6 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-
 # Make the `app` package importable whether this file is run as
 # `python -m backend.scripts.extract_documents` (repo root),
 # `python -m scripts.extract_documents` (backend dir / container) or directly.
@@ -71,8 +70,9 @@ from app.services.document_parser import (  # noqa: E402
     render_markdown,
 )
 
-try:                                          # NEW
+try:  # NEW
     import openpyxl  # noqa: F401
+
     _OPENPYXL_AVAILABLE = True
 except ImportError:
     _OPENPYXL_AVAILABLE = False
@@ -213,7 +213,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="NAME",
         help="Worksheet name for .xlsx/.xlsm inputs "
-             "(default: 'ActiveStudentsAllProg' if present, else the first sheet).",
+        "(default: 'ActiveStudentsAllProg' if present, else the first sheet).",
     )
     verbosity = parser.add_mutually_exclusive_group()
     verbosity.add_argument(
@@ -360,7 +360,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not documents:
         logger.error(
             "No supported files found in %s (looked for %s)",
-            input_path, sorted(_DOCUMENT_SUFFIXES),
+            input_path,
+            sorted(_DOCUMENT_SUFFIXES),
         )
         return EXIT_USAGE_ERROR
 
@@ -379,7 +380,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "Output directory %s is not writable (running as uid=%s): %s\n"
             "  In Docker, the container uid must be able to write to the mounted "
             "folder: chmod the folder, match the uid, or use a named volume.",
-            output_dir, uid, exc,
+            output_dir,
+            uid,
+            exc,
         )
         return EXIT_USAGE_ERROR
 
@@ -402,7 +405,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     n_wb = sum(1 for _, k in documents if k == "workbook")
     logger.info(
         "Processing %d document(s) (%d pdf, %d workbook) | domain=%s | out=%s",
-        len(documents), n_pdf, n_wb, args.domain, output_dir,
+        len(documents),
+        n_pdf,
+        n_wb,
+        args.domain,
+        output_dir,
     )
 
     started = time.perf_counter()
@@ -477,18 +484,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         if result.empty_pages or result.failed_pages:
             logger.warning(
                 "%s: pages without text=%s, failed pages=%s",
-                source.name, result.empty_pages, result.failed_pages,
+                source.name,
+                result.empty_pages,
+                result.failed_pages,
             )
         logger.info(
             "Wrote %s (lang=%s, bidi_mode=%s)",
-            destination, result.lang, result.bidi_mode,
+            destination,
+            result.lang,
+            result.bidi_mode,
         )
 
     elapsed = time.perf_counter() - started
     succeeded = len(documents) - len(failures)
     logger.info(
         "Done in %.2fs: %d succeeded, %d failed, %d pages extracted",
-        elapsed, succeeded, len(failures), total_pages,
+        elapsed,
+        succeeded,
+        len(failures),
+        total_pages,
     )
     for source, reason in failures:
         logger.error("  - %s: %s", source, reason)

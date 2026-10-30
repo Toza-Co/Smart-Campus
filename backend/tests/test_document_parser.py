@@ -121,6 +121,7 @@ except ModuleNotFoundError:  # package layout
 # --- Optional python-bidi -----------------------------------------------------
 try:
     from bidi.algorithm import get_display  # type: ignore[import-not-found]
+
     HAS_BIDI = True
 except ImportError:  # pragma: no cover
     get_display = None  # type: ignore[assignment]
@@ -129,6 +130,7 @@ except ImportError:  # pragma: no cover
 # --- Optional pdfplumber (needed for integration tests) -----------------------
 try:
     import pdfplumber  # noqa: F401
+
     HAS_PDFPLUMBER = True
 except ImportError:  # pragma: no cover
     HAS_PDFPLUMBER = False
@@ -249,6 +251,8 @@ def make_pdf(tmp_path, font_name):
         return path
 
     return _make
+
+
 @pytest.fixture
 def stub_pdf(tmp_path):
     """A real file on disk so parse_pdf's sha256 step succeeds before
@@ -256,6 +260,7 @@ def stub_pdf(tmp_path):
     p = tmp_path / "x.pdf"
     p.write_bytes(b"%PDF-1.4\n")
     return p
+
 
 def body_pages(n, prefix="Body of page"):
     """n pages each with one unique body line (nothing recurring)."""
@@ -359,8 +364,8 @@ class TestDetectLanguage:
         assert detect_language(text) == expected
 
     def test_threshold_is_80_percent_arabic(self):
-        assert detect_language("ابتثجحخد" + "ab") == "ar"       # 8 / 10 = 80 %
-        assert detect_language("ابتثجحخ" + "abc") == "mixed"    # 7 / 10
+        assert detect_language("ابتثجحخد" + "ab") == "ar"  # 8 / 10 = 80 %
+        assert detect_language("ابتثجحخ" + "abc") == "mixed"  # 7 / 10
 
     def test_threshold_is_80_percent_latin(self):
         assert detect_language("abcdefgh" + "اب") == "en"
@@ -379,7 +384,10 @@ class TestDetectLanguage:
 # =============================================================================
 class TestNormalizeUnicode:
     def test_strips_zero_width_and_soft_hyphen(self):
-        assert dp._normalize_unicode("a\u200bb\u200cc\u200dd\u2060e\ufefff\u00adg") == "abcdefg"
+        assert (
+            dp._normalize_unicode("a\u200bb\u200cc\u200dd\u2060e\ufefff\u00adg")
+            == "abcdefg"
+        )
 
     def test_strips_c0_c1_controls(self):
         assert dp._normalize_unicode("x\x00y\x07z\x1fw\x7fv") == "xyzwv"
@@ -414,7 +422,9 @@ class TestLooksVisualOrder:
         assert looks_visual_order("just some english words here") is False
 
     def test_diacritics_and_tatweel_ignored(self):
-        with_marks = "يَجِبُ عَلَى الطَّالِبِ فِي الجَامِعَةِ أَنْ يَحْضُرَ المُحَاضَرَاتِ"
+        with_marks = (
+            "يَجِبُ عَلَى الطَّالِبِ فِي الجَامِعَةِ أَنْ يَحْضُرَ المُحَاضَرَاتِ"
+        )
         assert looks_visual_order(with_marks) is False
 
     def test_visual_with_embedded_latin_and_digits(self):
@@ -496,12 +506,25 @@ class TestCleanPageLines:
     @pytest.mark.parametrize(
         "marker",
         [
-            "Page 3", "page 3", "PAGE 3", "Page 3 of 10", "page 3/10",
-            "Pg. 4", "pg 4", "p. 5", "P. 5",
-            "صفحة 6", "صفحة 6 من 10",
-            "7 of 10", "7/10", "8 من 9",
-            "- 3 -", "\u2013 3 \u2013", "\u2014 3 \u2014",
-            "[3]", "[ 3 ]",
+            "Page 3",
+            "page 3",
+            "PAGE 3",
+            "Page 3 of 10",
+            "page 3/10",
+            "Pg. 4",
+            "pg 4",
+            "p. 5",
+            "P. 5",
+            "صفحة 6",
+            "صفحة 6 من 10",
+            "7 of 10",
+            "7/10",
+            "8 من 9",
+            "- 3 -",
+            "\u2013 3 \u2013",
+            "\u2014 3 \u2014",
+            "[3]",
+            "[ 3 ]",
         ],
     )
     def test_page_markers_removed(self, marker):
@@ -542,7 +565,9 @@ class TestCleanPageLines:
         assert clean_page_lines(lines) == ["نص"]
 
     def test_zero_width_and_soft_hyphen_stripped(self):
-        assert clean_page_lines(["a\u200bb\u200cc\u200dd\u2060e\ufefff\u00adg"]) == ["abcdefg"]
+        assert clean_page_lines(["a\u200bb\u200cc\u200dd\u2060e\ufefff\u00adg"]) == [
+            "abcdefg"
+        ]
 
     def test_control_chars_stripped(self):
         assert clean_page_lines(["x\x00y\x07z\x1fw\x7fv"]) == ["xyzwv"]
@@ -568,7 +593,6 @@ class TestCleanPageLines:
         clean_page_lines(lines)
         assert lines == snapshot
 
-
     @pytest.mark.parametrize("word", ["Civil", "Civic"])
     def test_real_words_made_of_roman_letters_are_not_page_numbers(self, word):
         assert word in clean_page_lines([word, "body text", "more body"])
@@ -582,19 +606,36 @@ class TestHeadingLevel:
     @pytest.mark.parametrize(
         "line, level",
         [
-            ("Chapter 1", 1), ("Chapter 12 Introduction", 1), ("chapter IV", 1),
-            ("Part II", 1), ("Part 3", 1),
-            ("Article 5", 2), ("Section IV", 2), ("section 3", 2),
-            ("1. Introduction", 2), ("1) Overview", 2),
-            ("1.2 Scope", 3), ("1.2. Scope", 3),
-            ("1.2.3 Detail", 4), ("1.2.3. Detail", 4),
-            ("I. Introduction", 1), ("IV) Overview", 1), ("XII. Appendix", 1),
+            ("Chapter 1", 1),
+            ("Chapter 12 Introduction", 1),
+            ("chapter IV", 1),
+            ("Part II", 1),
+            ("Part 3", 1),
+            ("Article 5", 2),
+            ("Section IV", 2),
+            ("section 3", 2),
+            ("1. Introduction", 2),
+            ("1) Overview", 2),
+            ("1.2 Scope", 3),
+            ("1.2. Scope", 3),
+            ("1.2.3 Detail", 4),
+            ("1.2.3. Detail", 4),
+            ("I. Introduction", 1),
+            ("IV) Overview", 1),
+            ("XII. Appendix", 1),
             ("X. Next", 1),
-            ("INTRODUCTION", 2), ("TABLE OF CONTENTS", 2),
-            ("الباب الأول", 1), ("الفصل 3", 1), ("الفصل الثاني", 1),
-            ("المادة 5", 2), ("المادة الخامسة", 2),
-            ("اللائحة 2", 2), ("القسم 4", 2),
-            ("أولاً: التعريفات", 3), ("ثانياً: الأهداف", 3), ("عاشراً：ختام", 3),
+            ("INTRODUCTION", 2),
+            ("TABLE OF CONTENTS", 2),
+            ("الباب الأول", 1),
+            ("الفصل 3", 1),
+            ("الفصل الثاني", 1),
+            ("المادة 5", 2),
+            ("المادة الخامسة", 2),
+            ("اللائحة 2", 2),
+            ("القسم 4", 2),
+            ("أولاً: التعريفات", 3),
+            ("ثانياً: الأهداف", 3),
+            ("عاشراً：ختام", 3),
             ("بند 4", 3),
         ],
     )
@@ -614,7 +655,10 @@ class TestHeadingLevel:
             "Article",
             "1. lowercase start",
             "1.2 lowercase start",
-            "C. Foo", "D. Test", "L. Name", "M. Name",
+            "C. Foo",
+            "D. Test",
+            "L. Name",
+            "M. Name",
             "AB",
             "| A | B |",
             "A" * 121,
@@ -642,7 +686,6 @@ class TestHeadingLevel:
     def test_article_heading_without_definite_article(self, line):
         assert dp._heading_level(line) == 2
 
-
     @pytest.mark.parametrize(
         "line",
         [
@@ -653,7 +696,6 @@ class TestHeadingLevel:
     )
     def test_numbered_arabic_list_items_are_not_headings(self, line):
         assert dp._heading_level(line) is None
-
 
     def test_semester_references_are_not_headings(self):
         assert dp._heading_level("الفصل الدراسي الأول") is None
@@ -669,7 +711,9 @@ class TestLinesToMarkdown:
         assert lines_to_markdown(["", "   "]) == ""
 
     def test_heading_prefix_and_blank_lines(self):
-        assert lines_to_markdown(["Chapter 1", "body text"]) == "# Chapter 1\n\nbody text"
+        assert (
+            lines_to_markdown(["Chapter 1", "body text"]) == "# Chapter 1\n\nbody text"
+        )
 
     def test_heading_levels_map_to_hash_count(self):
         md = lines_to_markdown(["Chapter 1", "Article 2", "1.2 Scope", "1.2.3 Detail"])
@@ -696,8 +740,19 @@ class TestLinesToMarkdown:
 
     @pytest.mark.parametrize(
         "bullet",
-        ["\u2022", "\u25cf", "\u25aa", "\u25e6", "\u2023", "\u2219",
-         "\u00b7", "\u25a0", "\u2013", "\u2014", "*"],
+        [
+            "\u2022",
+            "\u25cf",
+            "\u25aa",
+            "\u25e6",
+            "\u2023",
+            "\u2219",
+            "\u00b7",
+            "\u25a0",
+            "\u2013",
+            "\u2014",
+            "*",
+        ],
     )
     def test_bullets_normalised_to_dash(self, bullet):
         assert lines_to_markdown([f"{bullet} item"]) == "- item"
@@ -926,25 +981,29 @@ class TestDedupeNestedCells:
             self.rows = rows
 
     def test_merged_cell_and_nested_duplicate_deduped(self):
-        table = self._Table([
-            self._Row([(0, 0, 100, 20), (10, 0, 90, 10), None]),
-        ])
+        table = self._Table(
+            [
+                self._Row([(0, 0, 100, 20), (10, 0, 90, 10), None]),
+            ]
+        )
         data = [["Prerequisite:", "Prerequisite:", None]]
-        assert dp._dedupe_nested_cells(table, data) == [
-            ["Prerequisite:", None, None]
-        ]
+        assert dp._dedupe_nested_cells(table, data) == [["Prerequisite:", None, None]]
 
     def test_same_text_in_non_overlapping_cells_kept(self):
-        table = self._Table([
-            self._Row([(0, 0, 40, 20), (60, 0, 100, 20)]),
-        ])
+        table = self._Table(
+            [
+                self._Row([(0, 0, 40, 20), (60, 0, 100, 20)]),
+            ]
+        )
         data = [["3", "3"]]
         assert dp._dedupe_nested_cells(table, data) == [["3", "3"]]
 
     def test_different_text_in_nested_cells_kept(self):
-        table = self._Table([
-            self._Row([(0, 0, 100, 20), (10, 0, 90, 10)]),
-        ])
+        table = self._Table(
+            [
+                self._Row([(0, 0, 100, 20), (10, 0, 90, 10)]),
+            ]
+        )
         data = [["Prerequisite: CSC 101", "CSC 101"]]
         assert dp._dedupe_nested_cells(table, data) == [
             ["Prerequisite: CSC 101", "CSC 101"]
@@ -1019,13 +1078,17 @@ class TestRemoveRecurringLines:
         assert remove_recurring_lines(pages) == pages
 
     def test_short_pages_treat_all_lines_as_edges(self):
-        pages = [[f"a{p}", f"b{p}", "Mid Recurring", f"c{p}", f"d{p}"] for p in range(5)]
+        pages = [
+            [f"a{p}", f"b{p}", "Mid Recurring", f"c{p}", f"d{p}"] for p in range(5)
+        ]
         out = remove_recurring_lines(pages)
         assert all("Mid Recurring" not in lines for lines in out)
         assert all(len(lines) == 4 for lines in out)
 
     def test_edge_window_size_follows_config(self):
-        pages = [[f"a{p}", f"b{p}", "Mid Recurring", f"c{p}", f"d{p}"] for p in range(5)]
+        pages = [
+            [f"a{p}", f"b{p}", "Mid Recurring", f"c{p}", f"d{p}"] for p in range(5)
+        ]
         narrow = ExtractionConfig(recurring_edge_lines=1)
         assert remove_recurring_lines(pages, narrow) == pages
 
@@ -1050,7 +1113,9 @@ class TestRemoveRecurringLines:
 
     def test_ratio_one_requires_every_page(self):
         cfg = ExtractionConfig(recurring_min_pages=2, recurring_page_ratio=1.0)
-        pages = [["Mixed Case Banner"] + [f"x{p}{i}" for i in range(7)] for p in range(3)]
+        pages = [
+            ["Mixed Case Banner"] + [f"x{p}{i}" for i in range(7)] for p in range(3)
+        ]
         pages.append([f"y{i}" for i in range(8)])
         assert remove_recurring_lines(pages, cfg) == pages
 
@@ -1076,15 +1141,26 @@ class TestRemoveRecurringLines:
 
     def test_blank_lines_ignored_when_finding_edges(self):
         pages = [
-            ["", "Faculty of Engineering", f"b{p}0", f"b{p}1", f"b{p}2",
-             f"b{p}3", f"b{p}4", f"b{p}5", ""]
+            [
+                "",
+                "Faculty of Engineering",
+                f"b{p}0",
+                f"b{p}1",
+                f"b{p}2",
+                f"b{p}3",
+                f"b{p}4",
+                f"b{p}5",
+                "",
+            ]
             for p in range(5)
         ]
         out = remove_recurring_lines(pages)
         assert all("Faculty of Engineering" not in l for l in out)
 
     def test_distinct_text_kept(self):
-        pages = [[f"Page header {p}"] + [f"b{p}{i}" for i in range(6)] for p in range(5)]
+        pages = [
+            [f"Page header {p}"] + [f"b{p}{i}" for i in range(6)] for p in range(5)
+        ]
         assert remove_recurring_lines(pages) == pages
 
     def test_max_heading_length_propagated(self):
@@ -1094,6 +1170,7 @@ class TestRemoveRecurringLines:
         pages = [[long_line, f"a{p}", f"b{p}"] for p in range(5)]
         out = remove_recurring_lines(pages, cfg)
         assert all(long_line not in l for l in out)
+
 
 # =============================================================================
 # 11. PageResult / DocumentResult / render_markdown
@@ -1175,11 +1252,23 @@ class TestRenderMarkdown:
         assert text.endswith("\n") and not text.endswith("\n\n")
 
     def test_expected_keys_in_order(self):
-        meta, _ = _split_frontmatter(render_markdown(_result(), extracted_at=self.FIXED))
+        meta, _ = _split_frontmatter(
+            render_markdown(_result(), extracted_at=self.FIXED)
+        )
         assert list(meta) == [
-            "source_file", "domain", "title", "total_pages", "total_pages_extracted",
-            "extracted_at", "lang", "char_count", "empty_pages", "failed_pages",
-            "source_sha256", "extractor", "bidi_mode",
+            "source_file",
+            "domain",
+            "title",
+            "total_pages",
+            "total_pages_extracted",
+            "extracted_at",
+            "lang",
+            "char_count",
+            "empty_pages",
+            "failed_pages",
+            "source_sha256",
+            "extractor",
+            "bidi_mode",
         ]
 
     def test_values(self):
@@ -1202,7 +1291,9 @@ class TestRenderMarkdown:
         assert meta["extractor"].startswith("pdfplumber ")
 
     def test_default_domain_is_general(self):
-        meta, _ = _split_frontmatter(render_markdown(_result(), extracted_at=self.FIXED))
+        meta, _ = _split_frontmatter(
+            render_markdown(_result(), extracted_at=self.FIXED)
+        )
         assert meta["domain"] == "general"
 
     def test_title_falls_back_to_prettified_filename(self):
@@ -1212,7 +1303,9 @@ class TestRenderMarkdown:
         assert meta["title"] == "My File v2"
 
     def test_explicit_timestamp_used_verbatim(self):
-        meta, _ = _split_frontmatter(render_markdown(_result(), extracted_at=self.FIXED))
+        meta, _ = _split_frontmatter(
+            render_markdown(_result(), extracted_at=self.FIXED)
+        )
         assert meta["extracted_at"] == "2026-01-02T03:04:05+00:00"
 
     def test_default_timestamp_is_recent_utc(self):
@@ -1229,12 +1322,16 @@ class TestRenderMarkdown:
 
     def test_yaml_special_chars_in_title_roundtrip(self):
         nasty = 'Rules: "2024" # draft - [v2] {x}'
-        meta, _ = _split_frontmatter(render_markdown(_result(title=nasty), extracted_at=self.FIXED))
+        meta, _ = _split_frontmatter(
+            render_markdown(_result(title=nasty), extracted_at=self.FIXED)
+        )
         assert meta["title"] == nasty
 
     def test_body_with_hrule_does_not_break_frontmatter(self):
         page = PageResult(1, PageStatus.OK, ["x"], markdown="before\n\n---\n\nafter")
-        meta, body = _split_frontmatter(render_markdown(_result([page]), extracted_at=self.FIXED))
+        meta, body = _split_frontmatter(
+            render_markdown(_result([page]), extracted_at=self.FIXED)
+        )
         assert meta["source_file"] == "My_File_v2.pdf"
         assert "---" in body
 
@@ -1248,7 +1345,10 @@ class TestParsePdfBasics:
         pdf = make_pdf(
             "simple.pdf",
             [
-                [(72, Y_UPPER, "Chapter 1"), (72, Y_UPPER - 30, "Some body text here.")],
+                [
+                    (72, Y_UPPER, "Chapter 1"),
+                    (72, Y_UPPER - 30, "Some body text here."),
+                ],
                 [(72, Y_UPPER, "More body text.")],
             ],
             title="My Title",
@@ -1301,12 +1401,21 @@ class TestParsePdfBasics:
         assert parse_pdf(pdf).pages[0].markdown == "final flow"
 
     def test_bullets_extracted_as_list(self, make_pdf):
-        pdf = make_pdf("b.pdf", [[(72, Y_UPPER, "\u2022 first item"),
-                                  (72, Y_UPPER - 14, "\u2022 second item")]])
+        pdf = make_pdf(
+            "b.pdf",
+            [
+                [
+                    (72, Y_UPPER, "\u2022 first item"),
+                    (72, Y_UPPER - 14, "\u2022 second item"),
+                ]
+            ],
+        )
         assert parse_pdf(pdf).pages[0].markdown == "- first item\n- second item"
 
     def test_headings_toggle(self, make_pdf):
-        pdf = make_pdf("h.pdf", [[(72, Y_UPPER, "Chapter 1"), (72, Y_UPPER - 20, "text body")]])
+        pdf = make_pdf(
+            "h.pdf", [[(72, Y_UPPER, "Chapter 1"), (72, Y_UPPER - 20, "text body")]]
+        )
         assert parse_pdf(pdf).pages[0].markdown.startswith("# Chapter 1")
         r = parse_pdf(pdf, ExtractionConfig(detect_headings=False))
         assert r.pages[0].markdown == "Chapter 1\ntext body"
@@ -1321,10 +1430,14 @@ class TestParsePdfLayout:
     def zoned_pdf(self, make_pdf):
         return make_pdf(
             "zoned.pdf",
-            [[(72, Y_HEADER, "TOP STAMP text"),
-              (72, Y_UPPER, "Upper body text"),
-              (72, Y_MIDDLE, "Middle body text"),
-              (72, Y_FOOTER, "bottom footer text")]],
+            [
+                [
+                    (72, Y_HEADER, "TOP STAMP text"),
+                    (72, Y_UPPER, "Upper body text"),
+                    (72, Y_MIDDLE, "Middle body text"),
+                    (72, Y_FOOTER, "bottom footer text"),
+                ]
+            ],
         )
 
     def test_default_margins_strip_header_and_footer(self, zoned_pdf):
@@ -1333,23 +1446,31 @@ class TestParsePdfLayout:
         assert "Upper body text" in md and "Middle body text" in md
 
     def test_zero_margins_keep_everything(self, zoned_pdf):
-        md = parse_pdf(
-            zoned_pdf, ExtractionConfig(header_margin=0, footer_margin=0)
-        ).pages[0].markdown
+        md = (
+            parse_pdf(zoned_pdf, ExtractionConfig(header_margin=0, footer_margin=0))
+            .pages[0]
+            .markdown
+        )
         for needle in ("TOP STAMP", "Upper body", "Middle body", "bottom footer"):
             assert needle in md
 
     def test_header_and_footer_margins_independent(self, zoned_pdf):
-        md = parse_pdf(
-            zoned_pdf, ExtractionConfig(header_margin=100, footer_margin=0)
-        ).pages[0].markdown
+        md = (
+            parse_pdf(zoned_pdf, ExtractionConfig(header_margin=100, footer_margin=0))
+            .pages[0]
+            .markdown
+        )
         assert "TOP STAMP" not in md
         assert "bottom footer" in md
 
     def test_huge_margins_capped_at_one_third(self, zoned_pdf):
-        md = parse_pdf(
-            zoned_pdf, ExtractionConfig(header_margin=10_000, footer_margin=10_000)
-        ).pages[0].markdown
+        md = (
+            parse_pdf(
+                zoned_pdf, ExtractionConfig(header_margin=10_000, footer_margin=10_000)
+            )
+            .pages[0]
+            .markdown
+        )
         assert md == "Middle body text"
 
     def test_all_content_cropped_means_empty_document(self, make_pdf):
@@ -1364,6 +1485,7 @@ class TestParsePdfLayout:
             c.drawString(72, 700, "Intro paragraph before table.")
             _grid(c, 72, 650, [["Course", "Credits"], ["CS101", "3"], ["MA201", "4"]])
             c.drawString(72, 520, "Closing paragraph after table.")
+
         return make_pdf("table.pdf", [page])
 
     def test_ruled_table_becomes_pipe_between_prose(self, table_pdf):
@@ -1378,7 +1500,11 @@ class TestParsePdfLayout:
         assert md.count("CS101") == 1 and md.count("MA201") == 1
 
     def test_detect_tables_off_gives_plain_lines(self, table_pdf):
-        md = parse_pdf(table_pdf, ExtractionConfig(detect_tables=False)).pages[0].markdown
+        md = (
+            parse_pdf(table_pdf, ExtractionConfig(detect_tables=False))
+            .pages[0]
+            .markdown
+        )
         assert "|" not in md
         assert "CS101 3" in md
 
@@ -1387,10 +1513,12 @@ class TestParsePdfLayout:
             c.drawString(72, 700, "Above table.")
             _grid(c, 72, 660, [["A", "B"], ["1", "2"], ["3", "4"]])
             c.drawString(72, 70, "Below table should appear.")
+
         pdf = make_pdf("below.pdf", [page])
         md = parse_pdf(pdf).pages[0].markdown
         assert "Above table." in md
         assert "Below table should appear." in md
+
     # ---- recurring content ----------------------------------------------
     def test_recurring_letterhead_and_footer_removed_across_pages(self, make_pdf):
         def page(i):
@@ -1400,6 +1528,7 @@ class TestParsePdfLayout:
                 (72, Y_UPPER - 20, f"Second body line {i}"),
                 (72, 100, "Confidential bylaws draft"),
             ]
+
         pdf = make_pdf("rec.pdf", [page(i) for i in range(5)])
         r = parse_pdf(pdf, ExtractionConfig(header_margin=0, footer_margin=0))
         for i, p in enumerate(r.pages):
@@ -1408,7 +1537,9 @@ class TestParsePdfLayout:
 
     def test_page_with_only_recurring_content_is_empty(self, make_pdf):
         banner = [(72, Y_UPPER, "Faculty of Engineering Office")]
-        pdf = make_pdf("onlyrec.pdf", [banner, banner, banner, body_pages(1, "Real")[0]])
+        pdf = make_pdf(
+            "onlyrec.pdf", [banner, banner, banner, body_pages(1, "Real")[0]]
+        )
         r = parse_pdf(pdf, ExtractionConfig(header_margin=0, footer_margin=0))
         assert r.empty_pages == [1, 2, 3]
         assert r.pages[0].message == "only recurring header/footer content"
@@ -1420,7 +1551,9 @@ class TestParsePdfLayout:
         with caplog.at_level(logging.WARNING, logger=dp.logger.name):
             r = parse_pdf(pdf)
         assert [p.status for p in r.pages] == [
-            PageStatus.OK, PageStatus.EMPTY, PageStatus.OK
+            PageStatus.OK,
+            PageStatus.EMPTY,
+            PageStatus.OK,
         ]
         assert r.empty_pages == [2]
         assert r.pages[1].message and "scanned" in r.pages[1].message
@@ -1513,8 +1646,12 @@ class TestParsePdfBilingual:
     def test_mixed_language_document(self, make_pdf):
         pdf = make_pdf(
             "mixed.pdf",
-            [[(72, Y_UPPER, "Student handbook rules apply"),
-              (72, Y_UPPER - 20, "يجب على الطالب في الجامعة")]],
+            [
+                [
+                    (72, Y_UPPER, "Student handbook rules apply"),
+                    (72, Y_UPPER - 20, "يجب على الطالب في الجامعة"),
+                ]
+            ],
         )
         r = parse_pdf(pdf)
         assert r.lang == "mixed"
@@ -1531,7 +1668,6 @@ class TestParsePdfBilingual:
             ExtractionConfig(bidi_mode="logical"),
         )
 
-
     def test_bidi_sampling_capped_at_five_pages(self, make_pdf, monkeypatch):
         seen = []
         real = dp.detect_bidi_mode
@@ -1541,7 +1677,6 @@ class TestParsePdfBilingual:
         pages = [[(72, Y_UPPER, f"{AR_LOGICAL} {i}")] for i in range(10)]
         parse_pdf(make_pdf("ar10.pdf", pages))
         assert len(seen) == 1 and len(seen[0]) == 5
-
 
     def test_english_only_skips_bidi_sampling(self, make_pdf, monkeypatch):
         calls = []
@@ -1591,7 +1726,6 @@ class TestPlanTreeDetection:
         )
         assert dp._is_plan_tree_page(text) is False
 
-
     def test_course_description_page_not_plan_tree(self):
         text = (
             "COMPUTER SCIENCE CORE REQUIREMENTS\n"
@@ -1612,7 +1746,9 @@ class TestExtractPlanTree:
         def draw(c):
             c.drawString(72, 780, "Year 4 - Media Informatics Track")
             _grid(
-                c, 72, 740,
+                c,
+                72,
+                740,
                 [
                     ["CODE", "COURSE TITLE", "PREREQ", "C.H."],
                     ["CSCI 451", "Digital Image Processing", "CSCI 304", "3"],
@@ -1622,6 +1758,7 @@ class TestExtractPlanTree:
                 ],
                 col_w=[80, 190, 80, 50],
             )
+
         return make_pdf("plan.pdf", [draw])
 
     def test_ruled_table_extracted(self, plan_pdf):
@@ -1639,7 +1776,9 @@ class TestExtractPlanTree:
         def draw(c):
             c.drawString(72, 780, "Year 4 - Media Informatics Track")
             _grid(
-                c, 72, 740,
+                c,
+                72,
+                740,
                 [
                     ["CODE", "COURSE TITLE", "PREREQ", "C.H."],
                     ["CSCI 451", "Digital Image Processing", "CSCI 304", "3"],
@@ -1651,13 +1790,16 @@ class TestExtractPlanTree:
             )
             c.drawString(72, 600, "Humanities and Social Sciences")
             _grid(
-                c, 72, 560,
+                c,
+                72,
+                560,
                 [
                     ["CODE", "COURSE TITLE", "PREREQ", "C.H."],
                     ["HUMA 111", "Introduction to Logic", "", "3"],
                 ],
                 col_w=[80, 190, 80, 50],
             )
+
         md = parse_pdf(make_pdf("plan3.pdf", [draw])).pages[0].markdown
         assert "Humanities and Social Sciences" in md
         assert md.index("Humanities and Social Sciences") > md.index("CSCI 456")
@@ -1670,13 +1812,15 @@ class TestExtractPlanTree:
             c.drawString(72, 730, "CSCI 452 3D Computer Graphics")
             c.drawString(72, 710, "CSCI 455 Computer Vision")
             c.drawString(72, 690, "CSCI 456 Multimedia Systems")
+
         md = parse_pdf(make_pdf("plan2.pdf", [draw])).pages[0].markdown
         for code in ("CSCI 451", "CSCI 452", "CSCI 455", "CSCI 456"):
             assert code in md
 
     def test_returns_none_when_no_codes(self):
         body = SimpleNamespace(
-            height=800, width=600,
+            height=800,
+            width=600,
             find_tables=lambda: [],
             extract_words=lambda **k: [
                 {"text": "no", "top": 0},
@@ -1731,8 +1875,12 @@ class TestParsePdfErrors:
         class FakePdf:
             pages: list = []
             metadata: dict = {}
-            def __enter__(self): return self
-            def __exit__(self, *exc): return False
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
 
         monkeypatch.setattr(dp.pdfplumber, "open", lambda *a, **k: FakePdf())
         with pytest.raises(EmptyDocumentError, match="no pages"):
@@ -1771,10 +1919,10 @@ class TestParsePdfErrors:
     def test_exception_classification(self, monkeypatch, stub_pdf, raised, expected):
         def boom(*a, **k):
             raise raised
+
         monkeypatch.setattr(dp.pdfplumber, "open", boom)
         with pytest.raises(expected):
             parse_pdf(stub_pdf)
-
 
     def test_encryption_fallback_bug(self, monkeypatch, stub_pdf):
         # Simulate pdfminer being absent: both sentinels become Exception.
@@ -1783,6 +1931,7 @@ class TestParsePdfErrors:
 
         def boom(*a, **k):
             raise ValueError("xref table is malformed")
+
         monkeypatch.setattr(dp.pdfplumber, "open", boom)
         with pytest.raises(CorruptedDocumentError):
             parse_pdf(stub_pdf)
@@ -1804,7 +1953,11 @@ class TestParsePdfErrors:
             r = parse_pdf(pdf)
 
         assert [p.status for p in r.pages] == [
-            PageStatus.OK, PageStatus.ERROR, PageStatus.OK, PageStatus.OK, PageStatus.OK
+            PageStatus.OK,
+            PageStatus.ERROR,
+            PageStatus.OK,
+            PageStatus.OK,
+            PageStatus.OK,
         ]
         assert r.failed_pages == [2]
         assert r.pages[1].message == "kaboom" and r.pages[1].lines == []
@@ -1813,6 +1966,7 @@ class TestParsePdfErrors:
     def test_all_pages_failing_raises_empty_document(self, make_pdf, monkeypatch):
         def always(page, cfg):
             raise RuntimeError("nope")
+
         monkeypatch.setattr(dp, "_extract_page", always)
         with pytest.raises(EmptyDocumentError):
             parse_pdf(make_pdf("five.pdf", body_pages(3)))
@@ -1861,6 +2015,7 @@ class TestGracefulDegradation:
             c.drawString(72, 700, "Intro paragraph before table.")
             _grid(c, 72, 650, [["Course", "Credits"], ["CS101", "3"], ["MA201", "4"]])
             c.drawString(72, 520, "Closing paragraph after table.")
+
         return make_pdf("table.pdf", [page])
 
     def test_table_finder_crash_falls_back_to_text(self, table_pdf, monkeypatch):
@@ -1933,7 +2088,9 @@ class TestEndToEnd:
         )
         result = parse_pdf(pdf)
         text = render_markdown(
-            result, domain="advising", extracted_at=datetime(2026, 5, 6, tzinfo=timezone.utc)
+            result,
+            domain="advising",
+            extracted_at=datetime(2026, 5, 6, tzinfo=timezone.utc),
         )
         meta, body = _split_frontmatter(text)
 
@@ -1981,13 +2138,16 @@ class TestRealisticHandbook:
                 c.drawString(72, 815, self.HEADER)
                 body(c)
                 c.drawString(250, 30, f"Page {n} of 2")
+
             return draw
 
         def page1(c):
             c.drawString(72, 700, "ARTICLE 1: SCOPE")
             c.drawString(72, 680, "These rules apply to all students.")
             _grid(
-                c, 72, 650,
+                c,
+                72,
+                650,
                 [
                     ["Course", "Credits", "Prerequisite"],
                     ["CSCI101", "3", "None"],
@@ -2042,13 +2202,13 @@ class TestRealisticHandbook:
 class TestKnownBugs:
     """Each test is xfail(strict=True) — remove the marker when the bug is fixed."""
 
-
     def test_all_caps_recurring_letterhead_removed(self, make_pdf):
         def page(i):
             return [
                 (72, 780, "NILE UNIVERSITY"),
                 (72, Y_UPPER, f"Body line {i}"),
             ]
+
         pdf = make_pdf("caps.pdf", [page(i) for i in range(5)])
         r = parse_pdf(pdf, ExtractionConfig(header_margin=0, footer_margin=0))
         for p in r.pages:
@@ -2071,16 +2231,27 @@ class TestLigatureChars:
         return SimpleNamespace(chars=[{"text": t} for t in texts])
 
     def test_two_char_ligatures_are_reversed_in_place(self):
-        page = self._page("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622")
+        page = self._page(
+            "\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622"
+        )
         assert prepare_ligature_chars(page) == 4
         assert [c["text"] for c in page.chars] == [
-            "\u0627\u0644", "\u0623\u0644", "\u0625\u0644", "\u0622\u0644",
+            "\u0627\u0644",
+            "\u0623\u0644",
+            "\u0625\u0644",
+            "\u0622\u0644",
         ]
 
     def test_ordinary_chars_and_real_definite_article_untouched(self):
         page = self._page("\u0627", "\u0644", "\u0627\u0644", "a", "fi")
         assert prepare_ligature_chars(page) == 0
-        assert [c["text"] for c in page.chars] == ["\u0627", "\u0644", "\u0627\u0644", "a", "fi"]
+        assert [c["text"] for c in page.chars] == [
+            "\u0627",
+            "\u0644",
+            "\u0627\u0644",
+            "a",
+            "fi",
+        ]
 
     def test_page_without_chars_is_skipped(self):
         assert prepare_ligature_chars(SimpleNamespace()) == 0
@@ -2102,7 +2273,9 @@ class TestLigatureChars:
     def test_only_visual_mode_prepares_chars(self, make_pdf, monkeypatch):
         calls = []
         real = dp.prepare_ligature_chars
-        monkeypatch.setattr(dp, "prepare_ligature_chars", lambda p: calls.append(1) or real(p))
+        monkeypatch.setattr(
+            dp, "prepare_ligature_chars", lambda p: calls.append(1) or real(p)
+        )
         pdf = make_pdf("lig.pdf", [[(72, Y_UPPER, AR_LOGICAL)]])
         parse_pdf(pdf, ExtractionConfig(bidi_mode="logical"))
         assert calls == []

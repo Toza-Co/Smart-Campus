@@ -41,21 +41,32 @@ from app.services.prereq_parser import (
     "cell, expected",
     [
         ("CSC 103 Fundamentals of Computing II", [["CSC 103"]]),
-        ("CSC 204 Data Structures and Algorithms, MATH 202 Probability and Statistics",
-         [["CSC 204"], ["MATH 202"]]),
-        ("CSC 221 Database Systems and CSC 331 Introduction to Data Science",
-         [["CSC 221"], ["CSC 331"]]),
+        (
+            "CSC 204 Data Structures and Algorithms, MATH 202 Probability and Statistics",
+            [["CSC 204"], ["MATH 202"]],
+        ),
+        (
+            "CSC 221 Database Systems and CSC 331 Introduction to Data Science",
+            [["CSC 221"], ["CSC 331"]],
+        ),
         # "and" inside both titles must not create extra pieces
-        ("CSC 101 Introduction to Computational Thinking and Problem Solving and "
-         "CSC 204 Data Structures and Algorithms", [["CSC 101"], ["CSC 204"]]),
+        (
+            "CSC 101 Introduction to Computational Thinking and Problem Solving and "
+            "CSC 204 Data Structures and Algorithms",
+            [["CSC 101"], ["CSC 204"]],
+        ),
         ("MATH 121 - Calculus I and Analytical Geometry", [["MATH 121"]]),
         ("AIS 201 - Introduction to Artificial Intelligence", [["AIS 201"]]),
         ("AIS 201 \u2013 Introduction to Artificial Intelligence", [["AIS 201"]]),
-        ("CSC 221 Database systems, CSC 341 Introduction to Computer Networks",
-         [["CSC 221"], ["CSC 341"]]),
+        (
+            "CSC 221 Database systems, CSC 341 Introduction to Computer Networks",
+            [["CSC 221"], ["CSC 341"]],
+        ),
         ("CSC103", [["CSC 103"]]),
-        ("MATH 113 Discrete Mathematics and CSC 231 Analysis and Design of Algorithms",
-         [["MATH 113"], ["CSC 231"]]),
+        (
+            "MATH 113 Discrete Mathematics and CSC 231 Analysis and Design of Algorithms",
+            [["MATH 113"], ["CSC 231"]],
+        ),
     ],
 )
 def test_and_shapes(cell, expected):
@@ -103,8 +114,12 @@ def test_concurrent_does_not_act_as_or_connector():
 
 
 @pytest.mark.parametrize(
-    "cell, standing", [("Junior Standing", "Junior"), ("Junior Level", "Junior"),
-                       ("Senior Standing", "Senior")],
+    "cell, standing",
+    [
+        ("Junior Standing", "Junior"),
+        ("Junior Level", "Junior"),
+        ("Senior Standing", "Senior"),
+    ],
 )
 def test_standing(cell, standing):
     p = parse_prerequisites(cell)
@@ -117,7 +132,9 @@ def test_credit_threshold():
 
 
 def test_standing_alongside_course():
-    p = parse_prerequisites("CSC 204 Data Structures and Algorithms and Junior Standing")
+    p = parse_prerequisites(
+        "CSC 204 Data Structures and Algorithms and Junior Standing"
+    )
     assert p.group_codes() == [["CSC 204"]] and p.min_standing == "Junior"
 
 
@@ -150,8 +167,13 @@ def test_placeholder_cell_flagged():
 
 @pytest.mark.parametrize(
     "code, expected",
-    [("CSC 3xx", True), ("HUMA 2xx", True), ("CSC/AIS 4xx", True),
-     ("CSC 331", False), ("XXXX XXX", False)],
+    [
+        ("CSC 3xx", True),
+        ("HUMA 2xx", True),
+        ("CSC/AIS 4xx", True),
+        ("CSC 331", False),
+        ("XXXX XXX", False),
+    ],
 )
 def test_is_placeholder_code(code, expected):
     assert is_placeholder_code(code) is expected

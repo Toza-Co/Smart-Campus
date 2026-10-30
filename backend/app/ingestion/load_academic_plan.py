@@ -164,7 +164,12 @@ EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
 
-_REVIEW_NOTES = {"mixed-and-or", "implicit-and", "non-course-alternative", "placeholder"}
+_REVIEW_NOTES = {
+    "mixed-and-or",
+    "implicit-and",
+    "non-course-alternative",
+    "placeholder",
+}
 
 _FRONTMATTER_RE = re.compile(r"\A---\n.*?\n---\n\n?", re.DOTALL)
 _SOURCE_FILE_RE = re.compile(r"^source_file:\s*(.+)$", re.MULTILINE)
@@ -212,7 +217,9 @@ _COMP_RE = re.compile(rf"^compulsory\s*[:\-]?\s*{_N}\s*credit", re.IGNORECASE)
 _COMP2_RE = re.compile(
     rf"^(?P<name>.+?)\s*[-:]\s*compulsory\s*{_N}\s*credit", re.IGNORECASE
 )
-_ELEC_RE = re.compile(rf"^elective\s*[:\-]\s*(?:select\s+)?{_N}\s*credit", re.IGNORECASE)
+_ELEC_RE = re.compile(
+    rf"^elective\s*[:\-]\s*(?:select\s+)?{_N}\s*credit", re.IGNORECASE
+)
 _SELECT_RE = re.compile(
     rf"^(?:(?P<name>.+?)\s*[-:]\s*)?select\s+{_N}\s*credit", re.IGNORECASE
 )
@@ -450,7 +457,8 @@ class _Scan:
             else:
                 if re.search(r"\btrack\b", text, re.IGNORECASE) and len(text) <= 100:
                     self.plan.issue(
-                        "review", f"page {self.page}",
+                        "review",
+                        f"page {self.page}",
                         f"possible track title not in the track map: {text!r}",
                     )
         self.context = text
@@ -461,7 +469,9 @@ class _Scan:
         return None
 
 
-def _is_header_leftover(text: str, track_map: list[tuple[re.Pattern[str], str]]) -> bool:
+def _is_header_leftover(
+    text: str, track_map: list[tuple[re.Pattern[str], str]]
+) -> bool:
     """A single header cell that markdown left on a row of its own."""
     if len(text.split()) > 3 or not _HEADER_WORDS_RE.search(text):
         return False
@@ -494,23 +504,33 @@ class _Builder:
             return
         if kind == "compulsory":
             self.parent = None
-            req = Req(name=name or text, rule="all_of", category="core", header_credits=n)
+            req = Req(
+                name=name or text, rule="all_of", category="core", header_credits=n
+            )
             self._add_top(req)
         elif kind == "titled":
             self.parent = None
             if not self.title:
                 self.title = name or text
             req = Req(
-                name=name or text, rule="all_of", category="core",
-                header_credits=n, labeled=False,
+                name=name or text,
+                rule="all_of",
+                category="core",
+                header_credits=n,
+                labeled=False,
             )
             self._add_top(req)
         else:  # select
             assert n is not None
             if self.pool_name is not None:
                 child = Req(
-                    name=self.pool_name, rule="choose_credits", category="elective",
-                    credits=n, header_credits=n, page=st.page, track=st.table_track(),
+                    name=self.pool_name,
+                    rule="choose_credits",
+                    category="elective",
+                    credits=n,
+                    header_credits=n,
+                    page=st.page,
+                    track=st.table_track(),
                     section=self.title,
                 )
                 if self.parent is not None and not self.parent.courses:
@@ -522,8 +542,11 @@ class _Builder:
                 self.pool_name = None
             else:
                 req = Req(
-                    name=name or self.title or text, rule="choose_credits",
-                    category="elective", credits=n, header_credits=n,
+                    name=name or self.title or text,
+                    rule="choose_credits",
+                    category="elective",
+                    credits=n,
+                    header_credits=n,
                 )
                 self._add_top(req)
                 self.parent = req
@@ -540,12 +563,11 @@ class _Builder:
         if self.active is None:
             name = self.title or self.st.context or "Unlabeled table"
             self.st.plan.issue(
-                "review", self.st.where(name),
+                "review",
+                self.st.where(name),
                 "table has no Compulsory/Select label: loaded as all_of",
             )
-            self._add_top(
-                Req(name=name, rule="all_of", category="core", labeled=False)
-            )
+            self._add_top(Req(name=name, rule="all_of", category="core", labeled=False))
         req = self.active
         assert req is not None
         if code not in req.courses:
@@ -556,10 +578,14 @@ class _Builder:
 
     def add_slot(self, slot: Slot) -> None:
         req = Req(
-            name=(slot.title or slot.label), rule="any_course",
+            name=(slot.title or slot.label),
+            rule="any_course",
             category="free" if slot.kind == "free" else "elective",
-            credits=slot.credits, pattern=slot, page=self.st.page,
-            track=self.st.table_track(), section=self.title,
+            credits=slot.credits,
+            pattern=slot,
+            page=self.st.page,
+            track=self.st.table_track(),
+            section=self.title,
         )
         self.reqs.append(req)
 
@@ -568,7 +594,8 @@ class _Builder:
         # Section headers such as "Basic Computing Sciences (38 credit hours)" own no
         # rows: they only name what the next label opens, so they are not requirements.
         self.reqs = [
-            r for r in self.reqs
+            r
+            for r in self.reqs
             if r.labeled or r.courses or r.children or r.pattern is not None
         ]
         for req in self.reqs:
@@ -590,20 +617,23 @@ class _Builder:
             pool_sum = sum((c.credits for c in req.children), Decimal(0))
             if pool_sum != req.credits:
                 plan.issue(
-                    "review", where,
+                    "review",
+                    where,
                     f"pools add up to {pool_sum} credits but the parent asks for {req.credits}",
                 )
         if req.rule == "all_of":
             row_sum = sum(req.credit_of.values(), Decimal(0))
             if req.header_credits is not None and req.header_credits != row_sum:
                 plan.issue(
-                    "review", where,
+                    "review",
+                    where,
                     f"header says {req.header_credits} credits but the rows add up to "
                     f"{row_sum}: using the rows",
                 )
             if not req.labeled:
                 plan.issue(
-                    "review", where,
+                    "review",
+                    where,
                     "label has no Compulsory/Select keyword: loaded as all_of "
                     f"({row_sum} credits), confirm this is not an elective table",
                 )
@@ -614,13 +644,15 @@ class _Builder:
                 plan.issue("warning", where, "select requirement lists no courses")
             elif available < req.credits:
                 plan.issue(
-                    "error", where,
+                    "error",
+                    where,
                     f"unsatisfiable pool: asks for {req.credits} credits but the listed "
                     f"courses only add up to {available}",
                 )
         if req.placement_gated:
             plan.issue(
-                "review", where,
+                "review",
+                where,
                 "zero-credit courses kept and marked placement_gated: "
                 + ", ".join(sorted(req.placement_gated)),
             )
@@ -667,14 +699,17 @@ def _course_shape(cells: list[str]) -> tuple[str, str, Decimal | None, str] | No
     if ci is None:
         return None
     after = [
-        (i, re.sub(r"\s+", " ", c).strip()) for i, c in enumerate(cells) if i > ci and c.strip()
+        (i, re.sub(r"\s+", " ", c).strip())
+        for i, c in enumerate(cells)
+        if i > ci and c.strip()
     ]
     title_at = next((i for i, t in after if not _NUM_ONLY_RE.match(t)), None)
     rest = [(i, t) for i, t in after if title_at is None or i > title_at]
     prereq_at = next((i for i, t in reversed(rest) if not _NUM_ONLY_RE.match(t)), None)
     texts = dict(after)
     nums = [
-        t for i, t in rest
+        t
+        for i, t in rest
         if _NUM_ONLY_RE.match(t) and (prereq_at is None or i < prereq_at)
     ]
     return (
@@ -717,7 +752,7 @@ def _text_course_shape(line: str) -> tuple[str, str, Decimal | None, str] | None
     credits = Decimal(tokens[last_num])
     if credits > 30:  # a code suffix, not a credit value
         return None
-    prereq = " ".join(tokens[last_num + 1:]).strip()
+    prereq = " ".join(tokens[last_num + 1 :]).strip()
     return re.sub(r"\s+", " ", m.group(1)).strip(), title, credits, prereq
 
 
@@ -734,9 +769,24 @@ def _is_header_only_row(cells: list[str]) -> bool:
 
 
 _HEADER_WORDS = (
-    "course", "code", "title", "credit", "credits", "hour", "hours",
-    "lecture", "tutorial", "lab", "prerequisite", "prerequisites",
-    "contact", "weekly", "student", "workload", "number", "weeks",
+    "course",
+    "code",
+    "title",
+    "credit",
+    "credits",
+    "hour",
+    "hours",
+    "lecture",
+    "tutorial",
+    "lab",
+    "prerequisite",
+    "prerequisites",
+    "contact",
+    "weekly",
+    "student",
+    "workload",
+    "number",
+    "weeks",
 )
 
 
@@ -794,9 +844,7 @@ def _process_table(lines: list[str], st: _Scan) -> None:
 
     first = next((r for r in rows if any(c.strip() for c in r)), None)
     carry_page = (
-        st.records[-1][2]
-        if st.records and st.records[-1][0] is st.carry
-        else None
+        st.records[-1][2] if st.records and st.records[-1][0] is st.carry else None
     )
     header_fragment = (
         carry_page is not None
@@ -815,7 +863,8 @@ def _process_table(lines: list[str], st: _Scan) -> None:
         and any(_course_shape(r) is not None for r in rows)
     )
     continues = (
-        st.carry is not None and not st.pending_labels
+        st.carry is not None
+        and not st.pending_labels
         and (
             (first is not None and _course_shape(first) is not None)
             or header_fragment
@@ -826,7 +875,8 @@ def _process_table(lines: list[str], st: _Scan) -> None:
         b = st.carry
         if b.active is not None:
             plan.issue(
-                "review", st.where(b.title),
+                "review",
+                st.where(b.title),
                 f"table has no label: rows continue '{b.active.name[:60]}' from the previous page",
             )
     else:
@@ -840,7 +890,7 @@ def _process_table(lines: list[str], st: _Scan) -> None:
         # The extractor left the tail of the previous page's last cell on its
         # own row (a wrapped prerequisite such as "CSC 313 Operating Systems").
         # It carries no row data, so drop it instead of reading it as a label.
-        rows = rows[rows.index(first) + 1:]
+        rows = rows[rows.index(first) + 1 :]
 
     for cells in rows:
         nonempty = [c for c in cells if c.strip()]
@@ -854,12 +904,14 @@ def _process_table(lines: list[str], st: _Scan) -> None:
                 b.label(nonempty[0])
             elif _WILDCARD_RE.search(cells[0]):
                 plan.issue(
-                    "warning", st.where(b.title),
+                    "warning",
+                    st.where(b.title),
                     f"wildcard row not loaded: {cells[0].strip()!r}",
                 )
             elif not _HEADER_WORDS_RE.search(" ".join(nonempty)):
                 plan.issue(
-                    "warning", st.where(b.title),
+                    "warning",
+                    st.where(b.title),
                     f"unrecognised row skipped: {nonempty[0]!r}",
                 )
             continue
@@ -870,15 +922,29 @@ def _process_table(lines: list[str], st: _Scan) -> None:
         if slot_m or _FREE_SLOT_RE.match(code_cell):
             if slot_m:
                 level = int(slot_m.group(2)) * 100
-                b.add_slot(Slot(code_cell, "prefix", tuple(slot_m.group(1).split("/")),
-                                level, level + 99, credits or Decimal(0), title))
+                b.add_slot(
+                    Slot(
+                        code_cell,
+                        "prefix",
+                        tuple(slot_m.group(1).split("/")),
+                        level,
+                        level + 99,
+                        credits or Decimal(0),
+                        title,
+                    )
+                )
             else:
-                b.add_slot(Slot(code_cell, "free", (), None, None,
-                                credits or Decimal(0), title))
+                b.add_slot(
+                    Slot(
+                        code_cell, "free", (), None, None, credits or Decimal(0), title
+                    )
+                )
             continue
 
         if not _COURSE_CODE_CELL_RE.match(code_cell):
-            plan.issue("warning", where, f"unrecognised code cell {code_cell!r}, row skipped")
+            plan.issue(
+                "warning", where, f"unrecognised code cell {code_cell!r}, row skipped"
+            )
             continue
         code = normalize_code(code_cell)
         if credits is None:
@@ -911,7 +977,8 @@ def _process_text_row(line: str, st: _Scan) -> bool:
     _register_prereq(st.plan, st, code, prereq, where)
     b.add_course(code, credits)
     st.plan.issue(
-        "review", where,
+        "review",
+        where,
         f"row read from plain text at the top of page {st.page}: {code}",
     )
     return True
@@ -927,7 +994,8 @@ def _register_course(
         plan.courses[code] = CourseRow(code, title, credits, st.page)
     elif (old.title.lower(), old.credits) != (title.lower(), credits):
         plan.issue(
-            "warning", where,
+            "warning",
+            where,
             f"{code} appears again with different title/credits "
             f"({old.title!r}/{old.credits} vs {title!r}/{credits}), keeping first",
         )
@@ -940,12 +1008,18 @@ def _register_prereq(
     old = plan.prereqs.get(code)
     if old is not None:
         if old.parsed.group_codes() != parsed.group_codes():
-            plan.issue("warning", where, f"{code}: conflicting prerequisite cells, keeping first")
+            plan.issue(
+                "warning",
+                where,
+                f"{code}: conflicting prerequisite cells, keeping first",
+            )
         return
     plan.prereqs[code] = PrereqCell(parsed, st.page)
     for note in parsed.notes:
         if note in _REVIEW_NOTES:
-            plan.issue("review", where, f"{code}: {note} in prerequisite cell {parsed.raw!r}")
+            plan.issue(
+                "review", where, f"{code}: {note} in prerequisite cell {parsed.raw!r}"
+            )
 
 
 def _finalize_scan(st: _Scan) -> None:
@@ -956,8 +1030,10 @@ def _finalize_scan(st: _Scan) -> None:
             reqs = list(grp)
             st.plan.tables.append(
                 PlanTable(
-                    track=track, name=reqs[0].section or reqs[0].name,
-                    page=reqs[0].page or page, reqs=reqs,
+                    track=track,
+                    name=reqs[0].section or reqs[0].name,
+                    page=reqs[0].page or page,
+                    reqs=reqs,
                 )
             )
 
@@ -1020,7 +1096,9 @@ def merge_split_rows(
             if not _is_separator(cells):
                 nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
                 if (
-                    last_row is not None and crossed and nxt.startswith("|")
+                    last_row is not None
+                    and crossed
+                    and nxt.startswith("|")
                     and (pages is None or (page in pages and last_page in pages))
                     and _is_separator(_split_row(nxt))
                     and _is_row_fragment(cells, _split_row(out[last_row]))
@@ -1054,15 +1132,19 @@ def parse_plan_markdown(
     plan = ParsedPlan(source_file=source_file)
     st = _Scan(
         plan=plan,
-        track_map=[(re.compile(rx, re.IGNORECASE), slug)
-                   for rx, slug in (track_map or []) + list(DEFAULT_TRACK_MAP)],
+        track_map=[
+            (re.compile(rx, re.IGNORECASE), slug)
+            for rx, slug in (track_map or []) + list(DEFAULT_TRACK_MAP)
+        ],
         shared_pages=set(shared_pages or ()),
     )
 
     lines, rejoined = merge_split_rows(body.splitlines(), pages)
     for pg, row in rejoined:
         plan.split_rows_merged += 1
-        plan.issue("review", f"page {pg}", f"row split across a page break was rejoined: {row}")
+        plan.issue(
+            "review", f"page {pg}", f"row split across a page break was rejoined: {row}"
+        )
     i = 0
     while i < len(lines):
         s = lines[i].strip()
@@ -1148,7 +1230,8 @@ def merge_catalog_courses(plan: ParsedPlan, catalog: ParsedPlan) -> list[str]:
             added.append(code)
     if added:
         plan.issue(
-            "review", "catalog pages",
+            "review",
+            "catalog pages",
             "prerequisite course(s) loaded from catalog pages only: "
             + ", ".join(added),
         )
@@ -1166,7 +1249,8 @@ def resolve_prereqs(plan: ParsedPlan, missing: str) -> Resolved:
     if absent:
         level = "error" if missing == "fail" else "warning"
         plan.issue(
-            level, "prerequisites",
+            level,
+            "prerequisites",
             f"{len(absent)} referenced course(s) not in the catalog: {', '.join(absent)} "
             f"(policy: {missing})",
         )
@@ -1178,19 +1262,25 @@ def resolve_prereqs(plan: ParsedPlan, missing: str) -> Resolved:
         kept: list[tuple[PrereqRef, ...]] = []
         for group in cell.parsed.groups:
             refs = tuple(
-                r for r in group
+                r
+                for r in group
                 if r.code != code and (missing != "skip" or r.code in plan.courses)
             )
             if len(refs) != len(group):
                 plan.issue(
-                    "warning", f"prerequisites of {code}",
+                    "warning",
+                    f"prerequisites of {code}",
                     f"edges removed from group {[r.code for r in group]} "
                     "(self reference or course not in catalog)",
                 )
             if refs:
                 kept.append(refs)
             elif group:
-                plan.issue("warning", f"prerequisites of {code}", "group dropped (no usable edges)")
+                plan.issue(
+                    "warning",
+                    f"prerequisites of {code}",
+                    "group dropped (no usable edges)",
+                )
         groups[code] = kept
     return Resolved(groups, absent if missing == "stub" else [])
 
@@ -1210,7 +1300,7 @@ def find_cycles(groups: dict[str, list[tuple[PrereqRef, ...]]]) -> list[list[str
         path.append(node)
         for nxt in sorted(graph.get(node, ())):
             if state.get(nxt) == 1:
-                cycles.append(path[path.index(nxt):] + [nxt])
+                cycles.append(path[path.index(nxt) :] + [nxt])
             elif nxt not in state:
                 visit(nxt, path)
         path.pop()
@@ -1222,7 +1312,9 @@ def find_cycles(groups: dict[str, list[tuple[PrereqRef, ...]]]) -> list[list[str
     return cycles
 
 
-def check_requirements(plan: ParsedPlan, resolved: Resolved, default_track: str) -> None:
+def check_requirements(
+    plan: ParsedPlan, resolved: Resolved, default_track: str
+) -> None:
     """Cross-requirement checks per track plan (review level, never blocking)."""
     for track, reqs in plans_by_track(plan, default_track).items():
         where = f"track {track}"
@@ -1233,7 +1325,8 @@ def check_requirements(plan: ParsedPlan, resolved: Resolved, default_track: str)
         for code, ks in sorted(kinds.items()):
             if len(ks) > 1:
                 plan.issue(
-                    "review", where,
+                    "review",
+                    where,
                     f"{code} is both compulsory and elective in the same plan",
                 )
         in_plan = set(kinds)
@@ -1243,9 +1336,12 @@ def check_requirements(plan: ParsedPlan, resolved: Resolved, default_track: str)
                 if not any(r.code in in_plan for r in group):
                     gaps.append(f"{code} needs {' or '.join(r.code for r in group)}")
         if gaps:
-            shown = "; ".join(gaps[:15]) + (f"; +{len(gaps) - 15} more" if len(gaps) > 15 else "")
+            shown = "; ".join(gaps[:15]) + (
+                f"; +{len(gaps) - 15} more" if len(gaps) > 15 else ""
+            )
             plan.issue(
-                "review", where,
+                "review",
+                where,
                 "prerequisites outside this plan (fine if students may take them from "
                 f"another program): {shown}",
             )
@@ -1254,14 +1350,24 @@ def check_requirements(plan: ParsedPlan, resolved: Resolved, default_track: str)
 def table_summaries(plan: ParsedPlan) -> list[dict[str, Any]]:
     def describe(r: Req) -> dict[str, Any]:
         return {
-            "name": r.name, "rule": r.rule, "credits": str(r.credits),
-            "header_credits": None if r.header_credits is None else str(r.header_credits),
-            "courses": len(r.courses), "labeled": r.labeled,
+            "name": r.name,
+            "rule": r.rule,
+            "credits": str(r.credits),
+            "header_credits": (
+                None if r.header_credits is None else str(r.header_credits)
+            ),
+            "courses": len(r.courses),
+            "labeled": r.labeled,
             "children": [describe(c) for c in r.children],
         }
+
     return [
-        {"page": t.page, "track": t.track or "(shared)", "title": t.name,
-         "requirements": [describe(r) for r in t.reqs]}
+        {
+            "page": t.page,
+            "track": t.track or "(shared)",
+            "title": t.name,
+            "requirements": [describe(r) for r in t.reqs],
+        }
         for t in plan.tables
     ]
 
@@ -1278,12 +1384,23 @@ _REQ_SQL = (
 
 
 async def _write_req(
-    conn: Any, plan_id: int, req: Req, parent_id: int | None, source_file: str | None,
+    conn: Any,
+    plan_id: int,
+    req: Req,
+    parent_id: int | None,
+    source_file: str | None,
     counts: dict[str, int],
 ) -> None:
     rid = await conn.fetchval(
-        _REQ_SQL, plan_id, req.category, req.name[:200], req.rule, req.credits,
-        parent_id, source_file, req.page,
+        _REQ_SQL,
+        plan_id,
+        req.category,
+        req.name[:200],
+        req.rule,
+        req.credits,
+        parent_id,
+        source_file,
+        req.page,
     )
     counts["requirements"] += 1
     if req.courses:
@@ -1296,7 +1413,10 @@ async def _write_req(
         await conn.executemany(
             "INSERT INTO degree_requirement_patterns "
             "(requirement_id, subject_prefix, min_level, max_level) VALUES ($1, $2, $3, $4)",
-            [(rid, p, req.pattern.min_level, req.pattern.max_level) for p in req.pattern.prefixes],
+            [
+                (rid, p, req.pattern.min_level, req.pattern.max_level)
+                for p in req.pattern.prefixes
+            ],
         )
     for child in req.children:
         await _write_req(conn, plan_id, child, rid, source_file, counts)
@@ -1313,8 +1433,15 @@ async def load_into_db(
     default_track: str,
     total_credits_override: Decimal | None,
 ) -> dict[str, int]:
-    counts = {"courses": 0, "stubs": 0, "groups": 0, "edges": 0, "conditions": 0,
-              "plans": 0, "requirements": 0}
+    counts = {
+        "courses": 0,
+        "stubs": 0,
+        "groups": 0,
+        "edges": 0,
+        "conditions": 0,
+        "plans": 0,
+        "requirements": 0,
+    }
     by_track = plans_by_track(plan, default_track)
     source = plan.source_file or None
 
@@ -1332,20 +1459,28 @@ async def load_into_db(
                 await conn.executemany(
                     "INSERT INTO courses (course_code, title, default_credits) "
                     "VALUES ($1, $2, 3.00) ON CONFLICT (course_code) DO NOTHING",
-                    [(c, f"{c} (referenced as prerequisite, not in catalog)") for c in resolved.stubs],
+                    [
+                        (c, f"{c} (referenced as prerequisite, not in catalog)")
+                        for c in resolved.stubs
+                    ],
                 )
                 counts["stubs"] = len(resolved.stubs)
 
             # 2. Prerequisite rules: replace per course so re-runs never duplicate groups.
             for code, groups in resolved.groups.items():
                 cell = plan.prereqs[code]
-                await conn.execute("DELETE FROM prerequisite_groups WHERE course_code = $1", code)
+                await conn.execute(
+                    "DELETE FROM prerequisite_groups WHERE course_code = $1", code
+                )
                 note = ", ".join(cell.parsed.notes) or None
                 for group in groups:
                     gid = await conn.fetchval(
                         "INSERT INTO prerequisite_groups (course_code, note, source_file, source_page) "
                         "VALUES ($1, $2, $3, $4) RETURNING group_id",
-                        code, note, source, cell.page,
+                        code,
+                        note,
+                        source,
+                        cell.page,
                     )
                     await conn.executemany(
                         "INSERT INTO course_prerequisites "
@@ -1356,7 +1491,12 @@ async def load_into_db(
                     counts["edges"] += len(group)
 
                 p = cell.parsed
-                if p.min_standing or p.min_credits or p.non_course_alternative or p.non_course_text:
+                if (
+                    p.min_standing
+                    or p.min_credits
+                    or p.non_course_alternative
+                    or p.non_course_text
+                ):
                     await conn.execute(
                         "INSERT INTO course_prerequisite_conditions "
                         "(course_code, min_standing, min_credits, non_course_alternative, "
@@ -1367,34 +1507,52 @@ async def load_into_db(
                         "non_course_alternative = EXCLUDED.non_course_alternative, "
                         "non_course_text = EXCLUDED.non_course_text, raw_text = EXCLUDED.raw_text, "
                         "source_file = EXCLUDED.source_file, source_page = EXCLUDED.source_page",
-                        code, p.min_standing, p.min_credits, p.non_course_alternative,
-                        p.non_course_text, p.raw or None, source, cell.page,
+                        code,
+                        p.min_standing,
+                        p.min_credits,
+                        p.non_course_alternative,
+                        p.non_course_text,
+                        p.raw or None,
+                        source,
+                        cell.page,
                     )
                     counts["conditions"] += 1
                 else:
                     await conn.execute(
-                        "DELETE FROM course_prerequisite_conditions WHERE course_code = $1", code
+                        "DELETE FROM course_prerequisite_conditions WHERE course_code = $1",
+                        code,
                     )
 
             # 3. Program, plans and requirements: replace per (program, track, year).
             program_id = await conn.fetchval(
                 "INSERT INTO programs (code, name) VALUES ($1, $2) "
                 "ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name RETURNING program_id",
-                program_code, program_name,
+                program_code,
+                program_name,
             )
             for track, reqs in by_track.items():
-                total = total_credits_override or sum((r.credits for r in reqs), Decimal(0))
+                total = total_credits_override or sum(
+                    (r.credits for r in reqs), Decimal(0)
+                )
                 if total <= 0:
-                    plan.issue("error", f"track {track}", "total credits is 0, plan skipped")
+                    plan.issue(
+                        "error", f"track {track}", "total credits is 0, plan skipped"
+                    )
                     continue
                 await conn.execute(
                     "DELETE FROM degree_plans WHERE program_id = $1 AND track = $2 AND catalog_year = $3",
-                    program_id, track, catalog_year,
+                    program_id,
+                    track,
+                    catalog_year,
                 )
                 plan_id = await conn.fetchval(
                     "INSERT INTO degree_plans (program_id, track, catalog_year, total_credits, source_file) "
                     "VALUES ($1, $2, $3, $4, $5) RETURNING plan_id",
-                    program_id, track, catalog_year, total, source,
+                    program_id,
+                    track,
+                    catalog_year,
+                    total,
+                    source,
                 )
                 counts["plans"] += 1
                 for req in reqs:
@@ -1410,31 +1568,69 @@ def build_parser() -> argparse.ArgumentParser:
         prog="app.ingestion.load_academic_plan",
         description="Load courses, prerequisites and degree plans from extracted bylaws markdown.",
     )
-    p.add_argument("-i", "--input", required=True, type=Path, help="Extracted .md file.")
+    p.add_argument(
+        "-i", "--input", required=True, type=Path, help="Extracted .md file."
+    )
     p.add_argument("--program", required=True, help="Program code, e.g. CS.")
-    p.add_argument("--program-name", default=None, help="Program display name (default: code).")
+    p.add_argument(
+        "--program-name", default=None, help="Program display name (default: code)."
+    )
     p.add_argument("--catalog-year", required=True, help="e.g. 2025-2026.")
-    p.add_argument("--pages", default=None,
-                   help="Only read these pages, e.g. 24-34. Use one run per program.")
-    p.add_argument("--shared-pages", default=None,
-                   help="Pages whose tables are shared by all tracks, e.g. 24-25,28.")
-    p.add_argument("--catalog-pages", default=None,
-                   help="Extra pages read only for course catalog rows, e.g. 24-26. "
-                        "Their requirement tables are ignored.")
-    p.add_argument("--track-map", action="append", default=[], metavar="REGEX=SLUG",
-                   help="Extra track title pattern (checked before the defaults).")
-    p.add_argument("--default-track", default="general",
-                   help="Track slug when the document has no track titles.")
-    p.add_argument("--total-credits", type=Decimal, default=None, help="Override computed plan total.")
-    p.add_argument("--missing", choices=("stub", "skip", "fail"), default="stub",
-                   help="Policy for prerequisite codes absent from the catalog.")
-    p.add_argument("--dry-run", action="store_true", help="Parse and validate only, no DB access.")
-    p.add_argument("--report", type=Path, default=None, help="Write a JSON report here.")
+    p.add_argument(
+        "--pages",
+        default=None,
+        help="Only read these pages, e.g. 24-34. Use one run per program.",
+    )
+    p.add_argument(
+        "--shared-pages",
+        default=None,
+        help="Pages whose tables are shared by all tracks, e.g. 24-25,28.",
+    )
+    p.add_argument(
+        "--catalog-pages",
+        default=None,
+        help="Extra pages read only for course catalog rows, e.g. 24-26. "
+        "Their requirement tables are ignored.",
+    )
+    p.add_argument(
+        "--track-map",
+        action="append",
+        default=[],
+        metavar="REGEX=SLUG",
+        help="Extra track title pattern (checked before the defaults).",
+    )
+    p.add_argument(
+        "--default-track",
+        default="general",
+        help="Track slug when the document has no track titles.",
+    )
+    p.add_argument(
+        "--total-credits",
+        type=Decimal,
+        default=None,
+        help="Override computed plan total.",
+    )
+    p.add_argument(
+        "--missing",
+        choices=("stub", "skip", "fail"),
+        default="stub",
+        help="Policy for prerequisite codes absent from the catalog.",
+    )
+    p.add_argument(
+        "--dry-run", action="store_true", help="Parse and validate only, no DB access."
+    )
+    p.add_argument(
+        "--report", type=Path, default=None, help="Write a JSON report here."
+    )
     return p
 
 
-def _summary(plan: ParsedPlan, resolved: Resolved, cycles: list[list[str]],
-             db_counts: dict[str, int] | None) -> dict[str, Any]:
+def _summary(
+    plan: ParsedPlan,
+    resolved: Resolved,
+    cycles: list[list[str]],
+    db_counts: dict[str, int] | None,
+) -> dict[str, Any]:
     return {
         "source_file": plan.source_file,
         "courses": len(plan.courses),
@@ -1469,8 +1665,11 @@ async def _run(args: argparse.Namespace) -> int:
 
     text = args.input.read_text(encoding="utf-8")
     plan = parse_plan_markdown(
-        text, source_file=args.input.name, pages=pages,
-        shared_pages=shared, track_map=track_map,
+        text,
+        source_file=args.input.name,
+        pages=pages,
+        shared_pages=shared,
+        track_map=track_map,
     )
     if not plan.courses:
         logger.error("no course rows found in %s", args.input)
@@ -1478,7 +1677,9 @@ async def _run(args: argparse.Namespace) -> int:
 
     if catalog_pages:
         catalog = parse_plan_markdown(
-            text, source_file=args.input.name, pages=catalog_pages,
+            text,
+            source_file=args.input.name,
+            pages=catalog_pages,
         )
         merge_catalog_courses(plan, catalog)
 
@@ -1504,7 +1705,9 @@ async def _run(args: argparse.Namespace) -> int:
         try:
             await apply_migration(pool)
             db_counts = await load_into_db(
-                pool, plan, resolved,
+                pool,
+                plan,
+                resolved,
                 program_code=args.program,
                 program_name=args.program_name or args.program,
                 catalog_year=args.catalog_year,
@@ -1516,12 +1719,20 @@ async def _run(args: argparse.Namespace) -> int:
 
     summary = _summary(plan, resolved, cycles, db_counts)
     if args.report:
-        args.report.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+        args.report.write_text(
+            json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
     print(f"\n=== ACADEMIC LOAD {'(DRY RUN) ' if args.dry_run else ''}===")
-    for key in ("courses", "requirement_tables", "study_plan_tables_skipped",
-                "summary_tables_skipped", "study_plan_slots_ignored",
-                "split_rows_merged", "courses_with_prereq_rules"):
+    for key in (
+        "courses",
+        "requirement_tables",
+        "study_plan_tables_skipped",
+        "summary_tables_skipped",
+        "study_plan_slots_ignored",
+        "split_rows_merged",
+        "courses_with_prereq_rules",
+    ):
         print(f"  {key:<27}: {summary[key]}")
     print(f"  stub courses               : {len(resolved.stubs)}")
     if db_counts:

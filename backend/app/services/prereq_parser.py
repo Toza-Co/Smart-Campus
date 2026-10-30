@@ -88,6 +88,7 @@ LIMITS
   treated as plain text.
 * "or concurrent" applies to the code whose text contains it.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -127,9 +128,13 @@ class ParsedPrereq:
     groups: tuple[tuple[PrereqRef, ...], ...] = ()  # AND of OR groups
     min_standing: str | None = None  # Freshman | Sophomore | Junior | Senior
     min_credits: int | None = None
-    non_course_alternative: str | None = None  # e.g. "High School certificate or equivalent"
+    non_course_alternative: str | None = (
+        None  # e.g. "High School certificate or equivalent"
+    )
     non_course_text: str | None = None  # whole cell when it holds no course code
-    notes: tuple[str, ...] = ()  # implicit-and, mixed-and-or, or-concurrent, placeholder
+    notes: tuple[
+        str, ...
+    ] = ()  # implicit-and, mixed-and-or, or-concurrent, placeholder
 
     def group_codes(self) -> list[list[str]]:
         return [[r.code for r in g] for g in self.groups]
@@ -167,7 +172,8 @@ def _to_cnf(terms: list[list[PrereqRef]]) -> tuple[tuple[PrereqRef, ...], ...]:
     kept = []
     for i, g in enumerate(groups):
         redundant = any(
-            sets[j] < sets[i] or (sets[j] == sets[i] and j < i) for j in range(len(groups))
+            sets[j] < sets[i] or (sets[j] == sets[i] and j < i)
+            for j in range(len(groups))
         )
         if not redundant:
             kept.append(g)

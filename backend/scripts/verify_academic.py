@@ -133,23 +133,29 @@ def description_blocks(lines: list[str]) -> dict[str, tuple[str, str, int]]:
         if not code:
             continue
         k = next((j for j, c in enumerate(cells) if c.startswith("Course Title")), None)
-        title = [c for c in cells[k + 1:] if c] if k is not None else []
+        title = [c for c in cells[k + 1 :] if c] if k is not None else []
         prereq: list[str] = []
         seen_prereq = False
         j = i + 1
         while j < len(lines) and lines[j].startswith("|"):
             row = _cells(lines[j])
-            if row and row[0].startswith(("Course Aim", "Course contents", "Course Contents")):
+            if row and row[0].startswith(
+                ("Course Aim", "Course contents", "Course Contents")
+            ):
                 break
             if not _is_separator(row):
-                head = next((n for n, c in enumerate(row) if c.startswith("Prerequisite")), None)
+                head = next(
+                    (n for n, c in enumerate(row) if c.startswith("Prerequisite")), None
+                )
                 if head is not None:
                     seen_prereq = True
-                    prereq += [c for c in row[head + 1:] if c]
+                    prereq += [c for c in row[head + 1 :] if c]
                 else:
                     (prereq if seen_prereq else title).extend(c for c in row if c)
             j += 1
-        out.setdefault(normalize_code(code), (" ".join(title), " ".join(prereq).strip(), i + 1))
+        out.setdefault(
+            normalize_code(code), (" ".join(title), " ".join(prereq).strip(), i + 1)
+        )
     return out
 
 
@@ -198,12 +204,15 @@ def study_plan_codes(lines: list[str], pages: set[int] | None) -> dict[str, int]
         cells = _split_row(s)
         if _is_separator(cells):
             continue
-        if re.search(r"credit\s+hours|compulsory|select\s+\d", " ".join(cells), re.IGNORECASE) \
-                and not re.search(r"semester|year", " ".join(cells), re.IGNORECASE):
+        if re.search(
+            r"credit\s+hours|compulsory|select\s+\d", " ".join(cells), re.IGNORECASE
+        ) and not re.search(r"semester|year", " ".join(cells), re.IGNORECASE):
             in_plan = False
         if in_plan:
             for c in cells:
-                for m in re.finditer(r"(?<![A-Za-z0-9/])([A-Z]{2,5})\s?(\d{3,4})(?!\d)", c):
+                for m in re.finditer(
+                    r"(?<![A-Za-z0-9/])([A-Z]{2,5})\s?(\d{3,4})(?!\d)", c
+                ):
                     found.setdefault(f"{m.group(1)} {m.group(2)}", page or 0)
     return found
 
@@ -212,11 +221,20 @@ def study_plan_codes(lines: list[str], pages: set[int] | None) -> dict[str, int]
 # Report
 # --------------------------------------------------------------------------- #
 def _prereq_text(p) -> str:
-    parts = [" or ".join(r.code + ("*" if r.type == "corequisite" else "") for r in g) for g in p.groups]
-    extra = [x for x in (p.min_standing and f"{p.min_standing} standing",
-                         p.min_credits and f"{p.min_credits} credit hours",
-                         p.non_course_alternative and f"or {p.non_course_alternative}",
-                         p.non_course_text) if x]
+    parts = [
+        " or ".join(r.code + ("*" if r.type == "corequisite" else "") for r in g)
+        for g in p.groups
+    ]
+    extra = [
+        x
+        for x in (
+            p.min_standing and f"{p.min_standing} standing",
+            p.min_credits and f"{p.min_credits} credit hours",
+            p.non_course_alternative and f"or {p.non_course_alternative}",
+            p.non_course_text,
+        )
+        if x
+    ]
     return "; ".join([" AND ".join(parts)] * bool(parts) + extra) or "-"
 
 
@@ -225,7 +243,9 @@ def run(args: argparse.Namespace) -> int:
     shared = parse_ranges(args.shared_pages)
     text = args.input.read_text(encoding="utf-8")
     lines = text.splitlines()
-    plan = parse_plan_markdown(text, source_file=args.input.name, pages=pages, shared_pages=shared)
+    plan = parse_plan_markdown(
+        text, source_file=args.input.name, pages=pages, shared_pages=shared
+    )
     problems = 0
 
     # -- listing -------------------------------------------------------------- #
@@ -235,15 +255,23 @@ def run(args: argparse.Namespace) -> int:
                 continue
             print(f"\n##### page {t.page} | {t.track or 'ALL TRACKS'} | {t.name}")
             for r in t.reqs:
-                gated = f"  [placement-gated: {', '.join(sorted(r.placement_gated))}]" if r.placement_gated else ""
+                gated = (
+                    f"  [placement-gated: {', '.join(sorted(r.placement_gated))}]"
+                    if r.placement_gated
+                    else ""
+                )
                 print(f"\n  [{r.rule}] {r.name} - {r.credits} credits{gated}")
                 for code in r.courses:
                     cr = r.credit_of.get(code)
-                    print(f"    {code:<9} {cr!s:>2}  {plan.courses[code].title[:52]:<52}  <- {_prereq_text(plan.prereqs[code].parsed)}")
+                    print(
+                        f"    {code:<9} {cr!s:>2}  {plan.courses[code].title[:52]:<52}  <- {_prereq_text(plan.prereqs[code].parsed)}"
+                    )
         for track, reqs in plans_by_track(plan, "general").items():
             if not args.track or track == args.track:
                 n = len({c for r in reqs for c in r.courses})
-                print(f"\n===== {track}: {sum(r.credits for r in reqs)} credits, {len(reqs)} requirements, {n} distinct courses")
+                print(
+                    f"\n===== {track}: {sum(r.credits for r in reqs)} credits, {len(reqs)} requirements, {n} distinct courses"
+                )
         if not args.check:
             return 0
 
@@ -251,10 +279,19 @@ def run(args: argparse.Namespace) -> int:
     loaded = set(plan.courses)
     raw = raw_row_codes(lines, pages)
     plan_pages = study_plan_codes(lines, pages)
-    in_req = {c for _t, rs in plans_by_track(plan, "general").items() for r in rs for c in r.courses}
-    print("\n== 1. coverage (every row-leading course code on the selected pages is loaded)")
+    in_req = {
+        c
+        for _t, rs in plans_by_track(plan, "general").items()
+        for r in rs
+        for c in r.courses
+    }
+    print(
+        "\n== 1. coverage (every row-leading course code on the selected pages is loaded)"
+    )
     miss = {c: p for c, p in raw.items() if c not in loaded and c not in plan_pages}
-    print(f"   row codes found: {len(raw)} | loaded: {len(loaded)} | missing: {len(miss)}")
+    print(
+        f"   row codes found: {len(raw)} | loaded: {len(loaded)} | missing: {len(miss)}"
+    )
     for c, p in sorted(miss.items()):
         print(f"   MISSING {c} (page {p})")
     problems += len(miss)
@@ -265,7 +302,9 @@ def run(args: argparse.Namespace) -> int:
     desc = description_blocks(lines)
     print("\n== 2. course description blocks (title and prerequisite)")
     no_desc = sorted(c for c in loaded if c not in desc)
-    print(f"   courses without a description block (nothing to compare): {no_desc or 'none'}")
+    print(
+        f"   courses without a description block (nothing to compare): {no_desc or 'none'}"
+    )
     tdiff, pdiff = [], []
     for code, c in plan.courses.items():
         if code not in desc:
@@ -275,7 +314,12 @@ def run(args: argparse.Namespace) -> int:
         if a and b and a != b and not a.startswith(b) and not b.startswith(a):
             tdiff.append((code, c.title, d_title, ln))
         mine = {tuple(sorted(g)) for g in plan.prereqs[code].parsed.group_codes()}
-        theirs = {tuple(sorted(g)) for g in parse_prerequisites(re.sub(r"([A-Z]{2,5})(\d{3})", r"\1 \2", d_pre)).group_codes()}
+        theirs = {
+            tuple(sorted(g))
+            for g in parse_prerequisites(
+                re.sub(r"([A-Z]{2,5})(\d{3})", r"\1 \2", d_pre)
+            ).group_codes()
+        }
         if mine != theirs:
             pdiff.append((code, sorted(mine), sorted(theirs), d_pre, ln))
     print(f"   title differences (prefix matches ignored): {len(tdiff)}")
@@ -283,26 +327,42 @@ def run(args: argparse.Namespace) -> int:
         print(f"   TITLE {code}: table {mine!r} vs description {theirs!r} (line {ln})")
     print(f"   prerequisite differences: {len(pdiff)}")
     for code, mine, theirs, raw_pre, ln in pdiff:
-        print(f"   PREREQ {code}: table {mine} vs description {theirs} (line {ln}) {raw_pre!r}")
+        print(
+            f"   PREREQ {code}: table {mine} vs description {theirs} (line {ln}) {raw_pre!r}"
+        )
 
     # -- 3. study plan ---------------------------------------------------------- #
-    print("\n== 3. suggested study plan (codes listed there that the requirements do not contain)")
+    print(
+        "\n== 3. suggested study plan (codes listed there that the requirements do not contain)"
+    )
     only_plan = {c: p for c, p in plan_pages.items() if c not in in_req}
-    print(f"   study plan codes: {len(plan_pages)} | not in any loaded requirement: {len(only_plan)}")
+    print(
+        f"   study plan codes: {len(plan_pages)} | not in any loaded requirement: {len(only_plan)}"
+    )
     for c, p in sorted(only_plan.items()):
         print(f"   PLAN-ONLY {c} (page {p})")
-    print("\nRead the listing against the PDF for credits and pool membership: "
-          "this script cannot see a course that is in the wrong table.")
+    print(
+        "\nRead the listing against the PDF for credits and pool membership: "
+        "this script cannot see a course that is in the wrong table."
+    )
     return 1 if problems else 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="verify_academic", description=__doc__.split("\n")[0])
+    p = argparse.ArgumentParser(
+        prog="verify_academic", description=__doc__.split("\n")[0]
+    )
     p.add_argument("-i", "--input", required=True, type=Path)
     p.add_argument("--pages", default=None)
     p.add_argument("--shared-pages", default=None)
-    p.add_argument("--list", action="store_true", help="Print every table with its courses and prerequisites, then stop.")
-    p.add_argument("--check", action="store_true", help="With --list, also run the cross-checks.")
+    p.add_argument(
+        "--list",
+        action="store_true",
+        help="Print every table with its courses and prerequisites, then stop.",
+    )
+    p.add_argument(
+        "--check", action="store_true", help="With --list, also run the cross-checks."
+    )
     p.add_argument("--track", default=None, help="Limit --list to one track slug.")
     args = p.parse_args(argv)
     if not args.input.is_file():

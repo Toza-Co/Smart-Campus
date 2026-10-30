@@ -42,9 +42,13 @@ EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
 _FRONTMATTER_RE = re.compile(r"\A---\nsource_file:.*?\n---\n\n?", re.DOTALL)
+
+
 def read_source_text(path: Path) -> str:
     """Read a source file, dropping the extractor's YAML frontmatter."""
     return _FRONTMATTER_RE.sub("", path.read_text(encoding="utf-8"), count=1)
+
+
 @dataclass
 class FileMetadata:
     """Resolved metadata for one source file."""

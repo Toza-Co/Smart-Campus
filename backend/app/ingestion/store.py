@@ -22,8 +22,11 @@ from app.core.config import settings
 from app.ingestion.embedder import assert_embedding_dim
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "migrations"
+
+
 def _migration_files() -> list[Path]:
     return sorted(_MIGRATIONS_DIR.glob("*.sql"))
+
 
 _TABLE = "campus_knowledge"
 _COLUMNS = (

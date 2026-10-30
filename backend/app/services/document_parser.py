@@ -117,8 +117,9 @@ DEPENDENCIES
 Required: pdfplumber, PyYAML. Optional: python-bidi (visual-order repair),
 pdfminer (precise encryption errors).
 """
+
 from __future__ import annotations
- 
+
 import hashlib
 import logging
 import math
@@ -130,7 +131,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
- 
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -162,68 +163,81 @@ __all__ = [
 ]
 
 _BIDI_SAMPLE_PAGES = 5
- 
+
 # ---------------------------------------------------------------------------
 # Optional / third-party imports exposed at module level for monkeypatching
 # ---------------------------------------------------------------------------
 try:
     import pdfplumber
+
     _PDFPLUMBER_VERSION = getattr(pdfplumber, "__version__", "unknown")
-except ImportError:                      # pragma: no cover
-    pdfplumber = None                    # type: ignore[assignment]
+except ImportError:  # pragma: no cover
+    pdfplumber = None  # type: ignore[assignment]
     _PDFPLUMBER_VERSION = "unknown"
- 
+
 try:
     from pdfminer.pdfdocument import PDFPasswordIncorrect, PDFEncryptionError
-except ImportError:                      # pragma: no cover
-    class PDFPasswordIncorrect(Exception):   # type: ignore[no-redef]
+except ImportError:  # pragma: no cover
+
+    class PDFPasswordIncorrect(Exception):  # type: ignore[no-redef]
         """Stand-in when pdfminer is unavailable."""
 
-    class PDFEncryptionError(Exception):     # type: ignore[no-redef]
+    class PDFEncryptionError(Exception):  # type: ignore[no-redef]
         """Stand-in when pdfminer is unavailable."""
- 
+
+
 try:
     import yaml as _yaml
-except ImportError:                      # pragma: no cover
-    _yaml = None                         # type: ignore[assignment]
- 
+except ImportError:  # pragma: no cover
+    _yaml = None  # type: ignore[assignment]
+
 try:
     from bidi.algorithm import get_display as _bidi_get_display
-except ImportError:                      # pragma: no cover
-    _bidi_get_display = None             # type: ignore[assignment]
+except ImportError:  # pragma: no cover
+    _bidi_get_display = None  # type: ignore[assignment]
 
 try:
     import openpyxl
+
     _OPENPYXL_VERSION = getattr(openpyxl, "__version__", "unknown")
-except ImportError:                      # pragma: no cover
-    openpyxl = None                      # type: ignore[assignment]
+except ImportError:  # pragma: no cover
+    openpyxl = None  # type: ignore[assignment]
     _OPENPYXL_VERSION = "unknown"
- 
+
 # ===========================================================================
 # Exceptions
 # ===========================================================================
- 
+
+
 class DocumentParserError(Exception):
     """Base class for all document-parser errors."""
- 
+
+
 class CorruptedDocumentError(DocumentParserError):
     """Raised when a PDF cannot be opened due to structural damage."""
- 
+
+
 class EncryptedDocumentError(DocumentParserError):
     """Raised when encrypted and no/wrong password was supplied."""
- 
+
+
 class EmptyDocumentError(DocumentParserError):
     """Raised when no text could be extracted from any page."""
+
+
 class StudentRecordError(DocumentParserError):
     """Raised when a student-enrollment workbook cannot be parsed."""
- 
+
+
 # ===========================================================================
 # Configuration
 # ===========================================================================
- 
+
+
 @dataclass(frozen=True)
 class ExtractionConfig:
     """Immutable extraction settings."""
+
     header_margin: float = 50.0
     footer_margin: float = 50.0
     password: Optional[str] = None
@@ -236,7 +250,7 @@ class ExtractionConfig:
     start_page: Optional[int] = None
     end_page: Optional[int] = None
     bidi_mode: str = "auto"
- 
+
     def __post_init__(self) -> None:
         if self.header_margin < 0:
             raise ValueError("header_margin must be >= 0")
@@ -248,23 +262,27 @@ class ExtractionConfig:
             raise ValueError("start_page must be >= 1")
         if self.end_page is not None and self.end_page < 1:
             raise ValueError("end_page must be >= 1")
-        if (self.start_page is not None and self.end_page is not None
-                and self.start_page > self.end_page):
+        if (
+            self.start_page is not None
+            and self.end_page is not None
+            and self.start_page > self.end_page
+        ):
             raise ValueError("start_page must be <= end_page")
         if self.bidi_mode not in ("auto", "visual", "logical"):
             raise ValueError("bidi_mode must be 'auto', 'visual', or 'logical'")
- 
- 
+
+
 # ===========================================================================
 # Data classes
 # ===========================================================================
- 
+
+
 class PageStatus(str, Enum):
     OK = "ok"
     EMPTY = "empty"
     ERROR = "error"
- 
- 
+
+
 @dataclass
 class PageResult:
     number: int
@@ -272,8 +290,8 @@ class PageResult:
     lines: List[str] = field(default_factory=list)
     markdown: str = ""
     message: Optional[str] = None
- 
- 
+
+
 @dataclass
 class DocumentResult:
     source_path: Path
@@ -284,15 +302,15 @@ class DocumentResult:
     lang: str = "en"
     bidi_mode: str = "logical"
     title: Optional[str] = None
- 
+
     @property
     def empty_pages(self) -> List[int]:
         return [p.number for p in self.pages if p.status == PageStatus.EMPTY]
- 
+
     @property
     def failed_pages(self) -> List[int]:
         return [p.number for p in self.pages if p.status == PageStatus.ERROR]
- 
+
     @property
     def body(self) -> str:
         parts: List[str] = []
@@ -306,32 +324,62 @@ class DocumentResult:
             else:
                 parts.append(f"<!-- Page {p.number}: extraction failed -->")
         return "\n\n".join(parts).strip()
- 
- 
+
+
 # ===========================================================================
 # Unicode / BiDi helpers
 # ===========================================================================
- 
+
 _AR_RE = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
- 
+
 # Common Arabic words in logical (reading) order used to score BiDi detection.
-_COMMON_AR_WORDS = frozenset({
-    "في", "من", "على", "إلى", "الى", "عن", "مع", "أو", "التي", "الذي",
-    "الذين", "هذا", "هذه", "كل", "غير", "بعد", "قبل", "عند", "حتى",
-    "يجب", "يجوز", "المادة", "الباب", "الفصل", "القسم", "اللائحة",
-    "الطالب", "الجامعة", "الكلية", "الدراسة", "البرنامج", "مجلس",
-})
- 
- 
+_COMMON_AR_WORDS = frozenset(
+    {
+        "في",
+        "من",
+        "على",
+        "إلى",
+        "الى",
+        "عن",
+        "مع",
+        "أو",
+        "التي",
+        "الذي",
+        "الذين",
+        "هذا",
+        "هذه",
+        "كل",
+        "غير",
+        "بعد",
+        "قبل",
+        "عند",
+        "حتى",
+        "يجب",
+        "يجوز",
+        "المادة",
+        "الباب",
+        "الفصل",
+        "القسم",
+        "اللائحة",
+        "الطالب",
+        "الجامعة",
+        "الكلية",
+        "الدراسة",
+        "البرنامج",
+        "مجلس",
+    }
+)
+
+
 def _normalize_unicode(text: str) -> str:
     """NFKC + strip zero-width / soft-hyphen / BOM / C0-C1 controls."""
     text = unicodedata.normalize("NFKC", text)
     text = re.sub("[\u200b-\u200d\u2060\ufeff\u00ad\u0640]", "", text)
     text = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]", "", text)
     return text
-  
- 
+
+
 def detect_language(text: str) -> str:
     """Return 'ar', 'en', or 'mixed'.  Threshold: >= 80 % one script."""
     ar = len(_AR_RE.findall(text))
@@ -345,8 +393,8 @@ def detect_language(text: str) -> str:
     if ratio <= 0.20:
         return "en"
     return "mixed"
- 
- 
+
+
 def _ar_logical_score(words: List[str]) -> int:
     """Score Arabic words for logical (reading) order.  Higher = more logical."""
     score = 0
@@ -362,14 +410,19 @@ def _ar_logical_score(words: List[str]) -> int:
         elif len(w) > 3 and w.endswith("لا"):
             score -= 1
     return score
+
+
 _WS_RE = re.compile(r"\s+")
+
+
 def _compact(text: str) -> str:
     """Whitespace-free text used for layout-insensitive line comparison."""
     return _WS_RE.sub("", unicodedata.normalize("NFKC", text))
- 
+
+
 def looks_visual_order(text: str) -> bool:
     """True when Arabic text appears to be stored in visual (reversed) order.
- 
+
     Uses two complementary checks:
     1. Word-scoring against a vocabulary of common logical-order words
        (fast, works without bidi library).
@@ -382,16 +435,16 @@ def looks_visual_order(text: str) -> bool:
     words = [w for w in clean.split() if len(_AR_RE.findall(w)) >= 2]
     if len(words) < 3:
         return False
- 
+
     as_is = _ar_logical_score(words)
     flipped = _ar_logical_score([w[::-1] for w in words])
- 
+
     # Strong word-score signal — trust it directly.
     if flipped > 0 and (flipped - as_is) >= max(4, len(words) // 10):
         return True
     if as_is > 0 and (as_is - flipped) >= max(4, len(words) // 10):
         return False
- 
+
     # Weak signal — use bidi round-trip as tie-breaker.
     if _bidi_get_display is not None:
         pooled = " ".join(words)
@@ -401,10 +454,10 @@ def looks_visual_order(text: str) -> bool:
         stripped_in = re.sub(r"[‎‏‪-‮⁦-⁩]", "", pooled)
         stripped_out = re.sub(r"[‎‏‪-‮⁦-⁩]", "", displayed)
         return stripped_out != stripped_in
- 
+
     return False
- 
- 
+
+
 # Lam-alef ligatures (لا لأ لإ لآ) are single glyphs whose extracted text is TWO
 # characters, already in logical order. Reversing a visual-order line char by char
 # would flip that pair too (لا -> ال, لأ -> أل), so in visual mode the pair must be
@@ -445,20 +498,20 @@ def fix_arabic_bidi(text: str, mode: str = "auto") -> str:
     if mode == "visual" or (mode == "auto" and looks_visual_order(text)):
         return _bidi_get_display(text)
     return text
- 
- 
+
+
 def detect_bidi_mode(samples: Iterable[str]) -> str:
     """Pool evidence across samples; return 'visual' or 'logical'."""
     pooled = " ".join(samples)
     if not pooled:
         return "logical"
     return "visual" if looks_visual_order(pooled) else "logical"
- 
- 
+
+
 # ===========================================================================
 # Page-marker / noise cleaning
 # ===========================================================================
- 
+
 _PAGE_MARKER_RE = re.compile(
     r"""
     (?:
@@ -479,11 +532,11 @@ _ROMAN_RE = re.compile(
     r"^(?=[MDCLXVI])M{0,3}(?:CM|CD|D?C{0,3})(?:XC|XL|L?X{0,3})(?:IX|IV|V?I{0,3})$",
     re.IGNORECASE,
 )
- 
+
 _BULLET_CHARS = "•●▪◦‣∙·■–—*"
 _BULLET_RE = re.compile(rf"^[{re.escape(_BULLET_CHARS)}]\s+")
- 
- 
+
+
 def clean_page_lines(lines: List[str], bidi_mode: str = "auto") -> List[str]:
     """Clean raw text lines from one PDF page (normalise → BiDi → strip markers)."""
     result: List[str] = []
@@ -493,10 +546,10 @@ def clean_page_lines(lines: List[str], bidi_mode: str = "auto") -> List[str]:
         if _AR_RE.search(line):
             line = fix_arabic_bidi(line, bidi_mode)
         result.append(line)
- 
+
     # Remove page-marker lines (full-line match only)
     result = [l for l in result if not _PAGE_MARKER_RE.fullmatch(l.strip())]
- 
+
     # Remove standalone numbers / roman numerals at first/last non-blank position
     nb = [i for i, l in enumerate(result) if l.strip()]
     if not nb:
@@ -508,32 +561,30 @@ def clean_page_lines(lines: List[str], bidi_mode: str = "auto") -> List[str]:
             s = line.strip()
             if _STANDALONE_NUM_RE.fullmatch(s):
                 continue
-            if (_ROMAN_RE.fullmatch(s) and len(s) <= 6
-                    and (s.isupper() or s.islower())):
+            if _ROMAN_RE.fullmatch(s) and len(s) <= 6 and (s.isupper() or s.islower()):
                 continue
         out.append(line)
     return out
- 
- 
+
+
 # ===========================================================================
 # Heading detection
 # ===========================================================================
- 
-_EN_KW_L1 = re.compile(
-    r"^(chapter|part)\s+(\d+|[IVXLCDM]+)(?:\s|$)", re.IGNORECASE)
-_EN_KW_L2 = re.compile(
-    r"^(article|section)\s+(\d+|[IVXLCDM]+)(?:\s|$)", re.IGNORECASE)
- 
+
+_EN_KW_L1 = re.compile(r"^(chapter|part)\s+(\d+|[IVXLCDM]+)(?:\s|$)", re.IGNORECASE)
+_EN_KW_L2 = re.compile(r"^(article|section)\s+(\d+|[IVXLCDM]+)(?:\s|$)", re.IGNORECASE)
+
 # Roman numeral outline: I. Title  IV) Overview  XII. Appendix
 # Only unambiguous multi-char Romans or the clear single-chars I, V, X.
 _ROMAN_OUTLINE_RE = re.compile(
-    r"^(X{0,3}(?:IX|IV|V?I{0,3}))[.)]\s+(.+)$", re.IGNORECASE)
- 
+    r"^(X{0,3}(?:IX|IV|V?I{0,3}))[.)]\s+(.+)$", re.IGNORECASE
+)
+
 # Numbered outlines (require uppercase or Arabic start after number)
 _NUM1_RE = re.compile(r"^(\d+)[.)]\s+([A-Z].+)$")
 _NUM2_RE = re.compile(r"^(\d+\.\d+)\.?\s+([A-Z؀-ۿ].+)$")
 _NUM3_RE = re.compile(r"^(\d+\.\d+\.\d+)\.?\s+([A-Z؀-ۿ].+)$")
- 
+
 _AR_ORD = (
     r"(?:(?:الحادي|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع)\s+عشر"
     r"|ال[أا]ول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر)"
@@ -550,13 +601,14 @@ _AR_ARTICLE_RE = re.compile(
 _AR_L2 = re.compile(r"^(المادة|اللائحة|القسم)\s+")
 _AR_L3 = re.compile(
     r"^(أولاً|ثانياً|ثالثاً|رابعاً|خامساً|سادساً|سابعاً|"
-    r"ثامناً|تاسعاً|عاشراً|بند)\s*[:：]?\s*")
- 
+    r"ثامناً|تاسعاً|عاشراً|بند)\s*[:：]?\s*"
+)
+
 _ALL_CAPS_RE = re.compile(r"^[A-Z][A-Z0-9 /\-&:،,.()\']+$")
 _BAD_ENDINGS = re.compile(r"[.,;:،؛]$")
 _TABLE_ROW_RE = re.compile(r"^\|.+\|$")
- 
- 
+
+
 def _heading_level(
     line: str, max_length: int = 120, allow_all_caps: bool = True
 ) -> Optional[int]:
@@ -572,26 +624,26 @@ def _heading_level(
         return 2
     if _BAD_ENDINGS.search(s):
         return None
- 
+
     # English keyword headings
     m = _EN_KW_L1.match(s)
     if m and re.match(r"^(\d+|[IVXLCDM]+)$", m.group(2), re.IGNORECASE):
         return 1
- 
+
     m = _EN_KW_L2.match(s)
     if m and re.match(r"^(\d+|[IVXLCDM]+)$", m.group(2), re.IGNORECASE):
         return 2
- 
+
     # Roman numeral outlines – only multi-char or unambiguous single-chars (I, V, X)
     m = _ROMAN_OUTLINE_RE.match(s)
     if m:
         roman, rest = m.group(1), m.group(2).strip()
         if rest and rest[0].isupper():
             if len(roman) == 1 and roman.upper() not in ("I", "V", "X"):
-                pass          # single ambiguous letter (C, D, L, M…) → fall through
+                pass  # single ambiguous letter (C, D, L, M…) → fall through
             else:
                 return 1
- 
+
     # Numbered outlines (must start uppercase after the number)
     if _NUM3_RE.match(s):
         return 4
@@ -600,7 +652,7 @@ def _heading_level(
     m = _NUM1_RE.match(s)
     if m and re.search(r"[A-Za-z؀-ۿ]", m.group(2)):
         return 2
- 
+
     # Arabic keywords
     if _AR_L1.match(s):
         return 1
@@ -608,28 +660,29 @@ def _heading_level(
         return 2
     if _AR_L3.match(s):
         return 3
- 
+
     # ALL-CAPS (≥ 3 chars, ≤ 12 words)
     if allow_all_caps and _ALL_CAPS_RE.match(s) and len(s) >= 3:
         if len(s.split()) <= 12:
             return 2
- 
+
     return None
- 
- 
+
+
 # ===========================================================================
 # Whitespace-column table helpers
 # ===========================================================================
- 
+
+
 def _cells(line: str) -> List[str]:
     """Split on 2+ spaces → non-empty cell strings.
- 
+
     Using 2+ spaces (not single space) avoids splitting Arabic prose words
     that are naturally separated by single spaces.
     """
     return [c.strip() for c in re.split(r"  +", line.strip()) if c.strip()]
- 
- 
+
+
 def _find_table_blocks(lines: List[str]) -> List[Tuple[int, int]]:
     """Return (start, end) pairs for contiguous multi-column line runs."""
     is_multi = [len(_cells(l)) >= 2 for l in lines]
@@ -642,7 +695,7 @@ def _find_table_blocks(lines: List[str]) -> List[Tuple[int, int]]:
                 if is_multi[j]:
                     j += 1
                 elif lines[j].startswith("  ") and lines[j].strip():
-                    j += 1   # indented continuation
+                    j += 1  # indented continuation
                 else:
                     break
             if j - i >= 2:
@@ -651,8 +704,8 @@ def _find_table_blocks(lines: List[str]) -> List[Tuple[int, int]]:
         else:
             i += 1
     return blocks
- 
- 
+
+
 def _build_text_table(rows: List[List[str]]) -> Optional[str]:
     """Render whitespace-column rows as a Markdown table, or None if not table-like."""
     if not rows:
@@ -661,8 +714,8 @@ def _build_text_table(rows: List[List[str]]) -> Optional[str]:
     if multi_rows < 2 or max(len(r) for r in rows) < 2:
         return None
     return format_markdown_table(rows)
- 
- 
+
+
 def format_markdown_table(data: List[List[Any]], bidi_mode: str = "auto") -> str:
     """Render list-of-rows as a GitHub Markdown pipe table."""
     if not data:
@@ -670,7 +723,7 @@ def format_markdown_table(data: List[List[Any]], bidi_mode: str = "auto") -> str
     ncols = max(len(row) for row in data)
     if ncols < 2:
         return ""
- 
+
     def _cell(v: Any) -> str:
         if v is None:
             return ""
@@ -678,42 +731,45 @@ def format_markdown_table(data: List[List[Any]], bidi_mode: str = "auto") -> str
         if _AR_RE.search(s):
             s = fix_arabic_bidi(s, bidi_mode)
         return s.replace("|", r"\|")
- 
+
     def _pad(row: List[Any]) -> List[str]:
         cells = [_cell(v) for v in row]
         while len(cells) < ncols:
             cells.append("")
         return cells
- 
+
     out: List[str] = []
     for i, row in enumerate(data):
         out.append("| " + " | ".join(_pad(row)) + " |")
         if i == 0:
             out.append("| " + " | ".join(["---"] * ncols) + " |")
     return "\n".join(out)
- 
- 
+
+
 def is_valid_table(data: Optional[List[List[Any]]]) -> bool:
     """True when data has ≥ 2 rows each with ≥ 2 non-empty cells."""
     if not data or len(data) < 2:
         return False
+
     def _real(c: Any) -> bool:
         return c is not None and bool(str(c).strip())
+
     return sum(1 for row in data if sum(1 for c in row if _real(c)) >= 2) >= 2
- 
- 
+
+
 # ===========================================================================
 # Overlap filtering
 # ===========================================================================
- 
+
+
 def _filter_overlapping_tables(tables: List[Any]) -> List[Any]:
     if not tables:
         return []
- 
+
     def _area(t: Any) -> float:
         x0, y0, x1, y1 = t.bbox
         return max(0.0, x1 - x0) * max(0.0, y1 - y0)
- 
+
     def _overlap_ratio(a: Any, b: Any) -> float:
         ax0, ay0, ax1, ay1 = a.bbox
         bx0, by0, bx1, by1 = b.bbox
@@ -721,23 +777,24 @@ def _filter_overlapping_tables(tables: List[Any]) -> List[Any]:
         iy = max(0.0, min(ay1, by1) - max(ay0, by0))
         min_a = min(_area(a), _area(b))
         return ix * iy / min_a if min_a > 0 else 0.0
- 
+
     kept: List[Any] = []
-    for t in sorted(tables, key=_area):             # smallest first -> inner wins
+    for t in sorted(tables, key=_area):  # smallest first -> inner wins
         if not any(_overlap_ratio(t, k) > 0.3 for k in kept):
             kept.append(t)
     kept.sort(key=lambda t: t.bbox[1])
     return kept
- 
- 
+
+
 # ===========================================================================
 # Recurring-line removal
 # ===========================================================================
- 
+
+
 def _norm(line: str) -> str:
     return re.sub(r"\s+", " ", line.strip().lower())
- 
- 
+
+
 def remove_recurring_lines(
     pages: List[List[str]],
     cfg: Optional[ExtractionConfig] = None,
@@ -781,7 +838,8 @@ def remove_recurring_lines(
                 # A recurring ALL-CAPS line is a letterhead, not a heading.
                 and _heading_level(
                     line, max_length=cfg.max_heading_length, allow_all_caps=False
-                ) is None
+                )
+                is None
                 and not _TABLE_ROW_RE.match(line.strip())
             )
             if not drop:
@@ -794,14 +852,15 @@ def remove_recurring_lines(
 # ===========================================================================
 # Markdown rendering
 # ===========================================================================
- 
+
+
 def format_text_block(text: str, cfg: ExtractionConfig) -> str:
     """Format a raw text string → Markdown (heading + table detection)."""
     if not text or not text.strip():
         return ""
     return lines_to_markdown(text.splitlines(), cfg)
- 
- 
+
+
 def lines_to_markdown(
     lines: Sequence[str],
     cfg: Optional[ExtractionConfig] = None,
@@ -812,17 +871,19 @@ def lines_to_markdown(
     lines = list(lines)
     if not any(l.strip() for l in lines):
         return ""
- 
+
     max_hl = cfg.max_heading_length
     table_ranges: Dict[int, int] = {}
     table_mds: Dict[int, str] = {}
- 
+
     if cfg.detect_tables:
         for start, end in _find_table_blocks(lines):
             rows: List[List[str]] = []
             for bl in lines[start:end]:
                 if bl.startswith("  ") and bl.strip() and rows:
-                    rows[-1][-1] = (rows[-1][-1] + " " + bl.strip()) if rows[-1] else bl.strip()
+                    rows[-1][-1] = (
+                        (rows[-1][-1] + " " + bl.strip()) if rows[-1] else bl.strip()
+                    )
                 else:
                     rows.append(_cells(bl))
             md = _build_text_table(rows)
@@ -830,57 +891,58 @@ def lines_to_markdown(
                 for i in range(start, end):
                     table_ranges[i] = end
                 table_mds[start] = md
- 
+
     out: List[str] = []
     i = 0
     while i < len(lines):
         if i in table_mds:
-            out.extend(["", table_mds[i], ""])      # blank lines around tables
+            out.extend(["", table_mds[i], ""])  # blank lines around tables
             i = table_ranges[i]
             continue
         if i in table_ranges:
             i += 1
             continue
- 
+
         s = lines[i].strip()
         if not s:
             out.append("")
             i += 1
             continue
- 
+
         if cfg.detect_headings:
             level = _heading_level(s, max_length=max_hl)
             if level is not None:
                 out.extend(["", "#" * level + " " + re.sub(r"\s+", " ", s), ""])
                 i += 1
                 continue
- 
+
         m = _BULLET_RE.match(s)
         if m:
-            out.append("- " + s[m.end():])
+            out.append("- " + s[m.end() :])
             i += 1
             continue
- 
-        out.append(re.sub(r"\s+", " ", s))          # always collapse all whitespace
+
+        out.append(re.sub(r"\s+", " ", s))  # always collapse all whitespace
         i += 1
- 
+
     text = "\n".join(out)
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip()
- 
- 
+
+
 # ===========================================================================
 # Core page extraction helpers
 # ===========================================================================
- 
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
- 
- 
+
+
 def _crop_body(page: Any, cfg: ExtractionConfig) -> Any:
     """Return the page cropped to the body zone (header/footer stripped).
     Returns the original page unchanged on degenerate or failed crops."""
@@ -897,8 +959,8 @@ def _crop_body(page: Any, cfg: ExtractionConfig) -> Any:
         return page.within_bbox((0, top, w, bottom), relative=False)
     except Exception:
         return page
- 
- 
+
+
 def _chars_to_table_data(body: Any, table: Any) -> Optional[List[List[Optional[str]]]]:
     """Reconstruct table rows from body chars when t.extract() fails."""
     try:
@@ -915,8 +977,11 @@ def _chars_to_table_data(body: Any, table: Any) -> Optional[List[List[Optional[s
                 continue
             x0, top, x1, bottom = cell
             cell_chars = sorted(
-                [c for c in chars
-                 if x0 <= c.get("x0", 0) < x1 and top <= c.get("top", 0) < bottom],
+                [
+                    c
+                    for c in chars
+                    if x0 <= c.get("x0", 0) < x1 and top <= c.get("top", 0) < bottom
+                ],
                 key=lambda c: (c.get("top", 0), c.get("x0", 0)),
             )
             text = "".join(c.get("text", "") for c in cell_chars).strip()
@@ -968,6 +1033,7 @@ def _dedupe_nested_cells(
                     vals[i] = None
     return data
 
+
 _COURSE_CODE_PREFIX = re.compile(r"^[A-Z]{2,5}\s*\d{3,4}$")
 _HEADER_LIKE = re.compile(
     r"(Compulsory|Elective|Track|Pool|Requirements|"
@@ -1011,11 +1077,11 @@ def _merge_wrapped_prereq(data: List[List[Any]]) -> List[List[Any]]:
         if len(non_blank) != 1:
             continue
         frag_col = non_blank[0]
-        if frag_col != ncols - 1:          # only the prerequisite column
+        if frag_col != ncols - 1:  # only the prerequisite column
             continue
         frag_text = str(row[frag_col]).strip()
         if not frag_text or _HEADER_LIKE.search(frag_text):
-            continue                       # never merge section headers
+            continue  # never merge section headers
 
         # Fragment above the data row → prepend; fragment below → append.
         for k in (i + 1, i - 1):
@@ -1028,11 +1094,11 @@ def _merge_wrapped_prereq(data: List[List[Any]]) -> List[List[Any]]:
                 neighbor.append(None)
             existing = neighbor[frag_col]
             has_existing = existing is not None and str(existing).strip()
-            if k == i + 1:                 # fragment is above the data row
+            if k == i + 1:  # fragment is above the data row
                 neighbor[frag_col] = (
                     f"{frag_text} {existing}".strip() if has_existing else frag_text
                 )
-            else:                          # fragment is below the data row
+            else:  # fragment is below the data row
                 neighbor[frag_col] = (
                     f"{existing} {frag_text}".strip() if has_existing else frag_text
                 )
@@ -1040,6 +1106,7 @@ def _merge_wrapped_prereq(data: List[List[Any]]) -> List[List[Any]]:
             break
 
     return [row for i, row in enumerate(result) if not merged[i]]
+
 
 def _extract_table_data(body: Any, table: Any) -> Optional[List[List[Optional[str]]]]:
     """Extract table data and drop nested-cell duplicates."""
@@ -1068,16 +1135,14 @@ def _valid_tables(body: Any) -> List[Tuple[Any, List[List[Any]]]]:
 
     kept = _filter_overlapping_tables([table for table, _ in candidates])
     kept_ids = {id(table) for table in kept}
-    result = [
-        (table, data) for table, data in candidates if id(table) in kept_ids
-    ]
+    result = [(table, data) for table, data in candidates if id(table) in kept_ids]
     result.sort(key=lambda item: item[0].bbox[1])
     return result
 
 
 def _merge_bands_and_tables(
     body: Any,
-    sorted_tables: List[Tuple],       # [(bbox, data), ...] sorted by top-y
+    sorted_tables: List[Tuple],  # [(bbox, data), ...] sorted by top-y
     cfg: ExtractionConfig,
     bidi_mode: str = "logical",
 ) -> str:
@@ -1089,9 +1154,7 @@ def _merge_bands_and_tables(
     """
     # Table bboxes and crop() use ABSOLUTE page coordinates, so the bands must
     # be computed inside the cropped body's own bbox.
-    bx0, btop, bx1, bbottom = getattr(
-        body, "bbox", (0.0, 0.0, body.width, body.height)
-    )
+    bx0, btop, bx1, bbottom = getattr(body, "bbox", (0.0, 0.0, body.width, body.height))
 
     bands: List[Tuple[float, float]] = []
     prev_bottom: float = btop
@@ -1103,7 +1166,7 @@ def _merge_bands_and_tables(
         bands.append((prev_bottom, bbottom))
 
     # Extract text per band
-    text_items: List[Tuple[float, str, str]] = []   # (y_center, kind, content)
+    text_items: List[Tuple[float, str, str]] = []  # (y_center, kind, content)
     for band_top, band_bottom in bands:
         if band_bottom <= band_top:
             continue
@@ -1117,17 +1180,17 @@ def _merge_bands_and_tables(
             logger.debug("band crop failed (%s-%s): %s", band_top, band_bottom, exc)
 
     # Table items
-    for (bbox, data) in sorted_tables:
+    for bbox, data in sorted_tables:
         y_c = (bbox[1] + bbox[3]) / 2
         tmd = format_markdown_table(data, bidi_mode)
         if tmd:
             text_items.append((y_c, "table", tmd))
- 
+
     text_items.sort(key=lambda x: x[0])
- 
+
     parts: List[str] = []
     pending_lines: List[str] = []
- 
+
     for _, kind, content in text_items:
         if kind == "text":
             cleaned = clean_page_lines(content.splitlines(), bidi_mode)
@@ -1139,18 +1202,18 @@ def _merge_bands_and_tables(
                     parts.append(md)
                 pending_lines = []
             parts.append(content)
- 
+
     if pending_lines:
         md = lines_to_markdown(pending_lines, cfg)
         if md:
             parts.append(md)
- 
+
     return "\n\n".join(p for p in parts if p)
 
 
 def _build_page_content(
     body: Any,
-    tables: List[Tuple],       # [(bbox, data), ...]
+    tables: List[Tuple],  # [(bbox, data), ...]
     cfg: ExtractionConfig,
     bidi_mode: str = "logical",
 ) -> str:
@@ -1163,32 +1226,33 @@ def _build_page_content(
         cleaned = clean_page_lines(text.splitlines(), bidi_mode)
         return lines_to_markdown(cleaned, cfg)
 
-    sorted_tables = sorted(tables, key=lambda x: x[0][1])   # by top-y
+    sorted_tables = sorted(tables, key=lambda x: x[0][1])  # by top-y
     return _merge_bands_and_tables(body, sorted_tables, cfg, bidi_mode)
- 
- 
+
+
 # ===========================================================================
 # Single-page extractor
 # ===========================================================================
- 
+
+
 def _extract_page(page: Any, cfg: ExtractionConfig) -> Dict[str, Any]:
     """Extract raw content from one pdfplumber page.  Raises on failure."""
     body = _crop_body(page, cfg)
- 
+
     tables: List[Tuple] = []
     if cfg.detect_tables:
         try:
             tables = [(table.bbox, data) for table, data in _valid_tables(body)]
         except Exception as exc:
             logger.debug("Table detection skipped p%d: %s", page.page_number, exc)
- 
+
     return {"body": body, "tables": tables}
- 
- 
+
+
 # ===========================================================================
 # Plan-tree / academic-plan extractor
 # ===========================================================================
- 
+
 _COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,5}\s+\d{3,4}|XXXX\s+XXX)\b")
 _TRACK_TITLE_RE = re.compile(
     r"(General\s+Track|Big\s+Data\s*[&and]+\s*Data\s+Science|"
@@ -1200,22 +1264,26 @@ _PLAN_HEADER_RE = re.compile(
     r"\b(CODE|COURSE\s+TITLE|PREREQUISITE|C\.?H\.?|CREDIT)\b",
     re.IGNORECASE,
 )
- 
- 
+
+
 def _is_plan_tree_page(text: str) -> bool:
     """Heuristic: does this page look like an academic plan / prerequisite table?"""
-    score = sum([
-        bool(_TRACK_TITLE_RE.search(text)),
-        bool(re.search(r"\bElectives?\b", text, re.IGNORECASE)),
-        bool(_PLAN_HEADER_RE.search(text)),
-        len(_COURSE_CODE_RE.findall(text)) >= 4,
-    ])
+    score = sum(
+        [
+            bool(_TRACK_TITLE_RE.search(text)),
+            bool(re.search(r"\bElectives?\b", text, re.IGNORECASE)),
+            bool(_PLAN_HEADER_RE.search(text)),
+            len(_COURSE_CODE_RE.findall(text)) >= 4,
+        ]
+    )
     return score >= 2
- 
- 
-def _extract_plan_tree(body: Any, cfg: ExtractionConfig, bidi_mode: str) -> Optional[str]:
+
+
+def _extract_plan_tree(
+    body: Any, cfg: ExtractionConfig, bidi_mode: str
+) -> Optional[str]:
     """Extract an academic-plan page.
- 
+
     Strategy:
     1. Try pdfplumber ruled-table extraction first (most plan pages are
        bordered tables — CODE | COURSE TITLE | PREREQUISITE | C.H.).
@@ -1234,7 +1302,7 @@ def _extract_plan_tree(body: Any, cfg: ExtractionConfig, bidi_mode: str) -> Opti
                 return md
     except Exception as exc:
         logger.debug("Plan-tree ruled-table extraction failed: %s", exc)
- 
+
     # --- Strategy 2: word-position bucketing (fallback) ---
     try:
         words = body.extract_words(x_tolerance=5, y_tolerance=5, keep_blank_chars=False)
@@ -1242,13 +1310,13 @@ def _extract_plan_tree(body: Any, cfg: ExtractionConfig, bidi_mode: str) -> Opti
         return None
     if not words:
         return None
- 
+
     # Bucket words into rows by Y coordinate (15pt bands)
     rows_by_y: Dict[int, List[str]] = {}
     for w in words:
         y = round(w["top"] / 15) * 15
         rows_by_y.setdefault(y, []).append(w["text"])
- 
+
     codes: List[str] = []
     title_line: Optional[str] = None
     for y in sorted(rows_by_y):
@@ -1260,22 +1328,23 @@ def _extract_plan_tree(body: Any, cfg: ExtractionConfig, bidi_mode: str) -> Opti
             code = re.sub(r"\s+", " ", cm.group(0).strip())
             if code not in codes:
                 codes.append(code)
- 
+
     if not codes:
         return None
- 
+
     lines: List[str] = []
     if title_line:
         lines += [f"## {title_line}", ""]
     lines += ["**Courses (prerequisite order):**", ""]
     lines += [f"- {code}" for code in codes]
     return "\n".join(lines)
- 
- 
+
+
 # ===========================================================================
 # Main parse_pdf
 # ===========================================================================
- 
+
+
 def _is_encryption_error(exc: Exception) -> bool:
     # A bare ``Exception`` sentinel (pdfminer missing) would match everything.
     enc_types = tuple(
@@ -1297,7 +1366,7 @@ def parse_pdf(
     cfg: Optional[ExtractionConfig] = None,
 ) -> DocumentResult:
     """Parse a PDF and return a :class:`DocumentResult`.
- 
+
     Raises
     ------
     CorruptedDocumentError   – file is not a valid / readable PDF
@@ -1309,14 +1378,14 @@ def parse_pdf(
         raise ImportError("pdfplumber is required: pip install pdfplumber")
     if cfg is None:
         cfg = ExtractionConfig()
- 
+
     path = Path(path)
- 
+
     try:
         sha = _sha256(path)
     except OSError as exc:
         raise CorruptedDocumentError(f"cannot read PDF: {exc}") from exc
- 
+
     open_kw: Dict[str, Any] = {}
     if cfg.password:
         open_kw["password"] = cfg.password
@@ -1328,38 +1397,34 @@ def parse_pdf(
                 raise EncryptedDocumentError(
                     f"supply --password to open {path.name}"
                 ) from exc
-            raise EncryptedDocumentError(
-                f"wrong password for {path.name}"
-            ) from exc
+            raise EncryptedDocumentError(f"wrong password for {path.name}") from exc
         raise CorruptedDocumentError(f"cannot read PDF: {exc}") from exc
- 
+
     with pdf_obj as pdf:
         try:
             total = len(pdf.pages)
         except Exception as exc:
             raise CorruptedDocumentError(f"cannot read PDF: {exc}") from exc
- 
+
         if total == 0:
             raise EmptyDocumentError(f"no pages in {path.name}")
- 
+
         title: Optional[str] = None
         try:
             raw_t = (pdf.metadata or {}).get("Title") or ""
             title = raw_t.strip() or None
         except Exception:
             pass
- 
+
         # Validate & clamp page range
         s1 = cfg.start_page or 1
         e1 = cfg.end_page or total
         if s1 > total:
-            raise ValueError(
-                f"Invalid page range {s1}–{e1} for {total}-page document"
-            )
+            raise ValueError(f"Invalid page range {s1}–{e1} for {total}-page document")
         e1 = min(e1, total)
- 
+
         logger.info("Extracting %s (%d pages)", path.name, total)
- 
+
         # ---- BiDi sampling pre-pass ----
         if cfg.bidi_mode == "auto":
             samples: List[str] = []
@@ -1378,7 +1443,7 @@ def parse_pdf(
             resolved_bidi = cfg.bidi_mode
 
         logger.info("bidi_mode resolved to %s", resolved_bidi)
- 
+
         # ---- Per-page extraction ----
         # We collect (PageResult, raw_body, tables, raw_lines) together so that
         # the markdown pass can use body/tables without storing them on the
@@ -1389,16 +1454,16 @@ def parse_pdf(
         raw_lines_per_page: List[List[str]] = []
         # Pending data for OK pages only: (result_index, body, tables)
         pending_ok: List[Tuple[int, Any, List]] = []
- 
+
         log_every = max(10, total // 5) if total > 10 else 1
- 
+
         for idx in range(s1 - 1, e1):
             pnum = idx + 1
             ppage = pdf.pages[idx]
- 
+
             if pnum == 1 or pnum % log_every == 0 or pnum == e1:
                 logger.info("Processing %s: page %d/%d", path.name, pnum, total)
- 
+
             if resolved_bidi == "visual":
                 prepare_ligature_chars(ppage)
 
@@ -1407,7 +1472,10 @@ def parse_pdf(
             except Exception as exc:
                 logger.warning(
                     "Extraction failed for %s page %d/%d: %s",
-                    path.name, pnum, total, exc,
+                    path.name,
+                    pnum,
+                    total,
+                    exc,
                 )
                 page_results.append(
                     PageResult(pnum, PageStatus.ERROR, message=str(exc))
@@ -1415,52 +1483,55 @@ def parse_pdf(
                 raw_lines_per_page.append([])
                 ppage.flush_cache()
                 continue
- 
+
             body = raw["body"]
             tables = raw["tables"]
- 
+
             try:
                 raw_text = body.extract_text(x_tolerance=3, y_tolerance=3) or ""
             except Exception:
                 raw_text = ""
- 
+
             if not raw_text.strip() and not tables:
                 logger.warning(
                     "Empty (possibly scanned) page %d/%d in %s",
-                    pnum, total, path.name,
+                    pnum,
+                    total,
+                    path.name,
                 )
                 page_results.append(
                     PageResult(
-                        pnum, PageStatus.EMPTY,
+                        pnum,
+                        PageStatus.EMPTY,
                         message="possibly scanned image page",
                     )
                 )
                 raw_lines_per_page.append([])
                 ppage.flush_cache()
                 continue
- 
+
             result_index = len(page_results)
             page_results.append(PageResult(pnum, PageStatus.OK))
             raw_lines_per_page.append(raw_text.splitlines())
             pending_ok.append((result_index, body, tables))
             ppage.flush_cache()
- 
+
         # ---- Recurring-line removal ----
         # cleaned_lines[i] corresponds 1-to-1 with page_results[i] and
         # raw_lines_per_page[i].  No separate ok_idx needed.
         cleaned_lines = remove_recurring_lines(raw_lines_per_page, cfg)
- 
+
         # ---- Language detection ----
         all_text = " ".join(" ".join(ls) for ls in cleaned_lines)
         lang = detect_language(all_text)
- 
+
         # ---- Per-page markdown pass ----
         # pending_ok carries (result_index, body, tables) for every OK page.
         for result_index, body, tables in pending_ok:
             pr = page_results[result_index]
             page_cleaned = cleaned_lines[result_index]
             joined_raw = "\n".join(page_cleaned)
- 
+
             # Plan-tree pages: try dedicated extractor first.
             if _is_plan_tree_page(joined_raw):
                 try:
@@ -1471,50 +1542,48 @@ def parse_pdf(
                         continue
                 except Exception as exc:
                     logger.debug("Plan-tree extraction failed p%d: %s", pr.number, exc)
- 
+
             # Normal path: text + ruled-table integration.
             if tables:
                 md = _build_page_content(body, tables, cfg, resolved_bidi)
             else:
                 cleaned = clean_page_lines(page_cleaned, resolved_bidi)
                 md = lines_to_markdown(cleaned, cfg)
- 
+
             pr.markdown = md.strip()
             pr.lines = [l for l in md.splitlines() if l.strip()]
- 
+
             if not pr.markdown:
                 pr.status = PageStatus.EMPTY
                 pr.message = "only recurring header/footer content"
- 
+
         # ---- Empty-document guard ----
         has_content = any(
-            pr.status == PageStatus.OK and pr.markdown
-            for pr in page_results
+            pr.status == PageStatus.OK and pr.markdown for pr in page_results
         )
         if not has_content:
             raise EmptyDocumentError(
                 f"No extractable text found in {path.name}. "
                 "The document may be a scanned image requiring OCR."
             )
- 
+
     return DocumentResult(
         source_path=path,
         total_pages=total,
-        total_pages_extracted=sum(
-            1 for p in page_results if p.status == PageStatus.OK
-        ),
+        total_pages_extracted=sum(1 for p in page_results if p.status == PageStatus.OK),
         pages=page_results,
         sha256=sha,
         lang=lang,
         bidi_mode=resolved_bidi,
         title=title,
     )
- 
- 
+
+
 # ===========================================================================
 # render_markdown
 # ===========================================================================
- 
+
+
 def render_markdown(
     result: DocumentResult,
     domain: str = "general",
@@ -1523,17 +1592,17 @@ def render_markdown(
     """Render a DocumentResult to YAML-frontmatter + body string."""
     if _yaml is None:
         raise ImportError("PyYAML is required: pip install pyyaml")
- 
+
     if extracted_at is None:
         extracted_at = datetime.now(timezone.utc)
     ts = extracted_at.replace(microsecond=0).isoformat()
- 
+
     title = result.title
     if not title:
         title = re.sub(r"[_\-]+", " ", result.source_path.stem).strip()
- 
+
     body = result.body
- 
+
     meta = {
         "source_file": result.source_path.name,
         "domain": domain,
@@ -1549,11 +1618,12 @@ def render_markdown(
         "extractor": f"pdfplumber {_PDFPLUMBER_VERSION}",
         "bidi_mode": result.bidi_mode,
     }
- 
+
     fm = _yaml.dump(
         meta, allow_unicode=True, default_flow_style=False, sort_keys=False
     ).rstrip()
     return f"---\n{fm}\n---\n\n{body}\n"
+
 
 # ===========================================================================
 # Student-enrollment workbook parser (ActiveStudentsAllProg-style .xlsx)
@@ -1582,6 +1652,7 @@ def render_markdown(
 # a relational table.  ``render_student_records_yaml`` serialises the entire
 # result — header + provenance + rows — into a self-contained YAML document.
 
+
 class StudentRecordError(DocumentParserError):
     """Raised when a student-enrollment workbook cannot be parsed."""
 
@@ -1589,6 +1660,7 @@ class StudentRecordError(DocumentParserError):
 @dataclass
 class EnrollmentRow:
     """One (student, course, sub-type, section) enrollment attempt."""
+
     student_id: int
     academic_year: int
     term: str
@@ -1619,6 +1691,7 @@ class EnrollmentRow:
 @dataclass
 class StudentRecordResult:
     """Everything extracted from one workbook."""
+
     source_path: Path
     sha256: str
     sheet_name: str
@@ -1641,14 +1714,29 @@ class StudentRecordResult:
 _TERM_VALUES = frozenset({"FALL", "SPRG", "SUMMER"})
 _SUBTYPE_VALUES = frozenset({"LECT", "TUT", "LAB", "PRAC", "PROJ"})
 _PRIMARY_SUBTYPES = frozenset({"LECT", "PRAC", "PROJ"})
-_GRADE_VALUES = frozenset({
-    "A+", "A", "A-",
-    "B+", "B", "B-",
-    "C+", "C", "C-",
-    "D+", "D",
-    "F", "P",
-    "W", "WP", "WF", "TR", "I", "INC",
-})
+_GRADE_VALUES = frozenset(
+    {
+        "A+",
+        "A",
+        "A-",
+        "B+",
+        "B",
+        "B-",
+        "C+",
+        "C",
+        "C-",
+        "D+",
+        "D",
+        "F",
+        "P",
+        "W",
+        "WP",
+        "WF",
+        "TR",
+        "I",
+        "INC",
+    }
+)
 
 _REQUIRED_COLUMNS: Tuple[str, ...] = (
     "Student ID",
@@ -1684,15 +1772,14 @@ def _find_header_row(
     return None, {}
 
 
-def _parse_student_row(
-    row: Sequence[Any], header_map: Dict[str, int]
-) -> EnrollmentRow:
+def _parse_student_row(row: Sequence[Any], header_map: Dict[str, int]) -> EnrollmentRow:
     """Convert one worksheet row into a validated ``EnrollmentRow``.
 
     Raises ``ValueError`` with a precise reason for each rejected row so
     ``StudentRecordResult.row_errors`` is actionable without re-opening
     the workbook.
     """
+
     def get(name: str) -> Any:
         i = header_map[name]
         return row[i] if i < len(row) else None
@@ -1802,16 +1889,12 @@ def parse_student_records(
     try:
         sha = _sha256(path)
     except OSError as exc:
-        raise CorruptedDocumentError(
-            f"cannot read workbook: {exc}"
-        ) from exc
+        raise CorruptedDocumentError(f"cannot read workbook: {exc}") from exc
 
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:
-        raise CorruptedDocumentError(
-            f"cannot open workbook: {exc}"
-        ) from exc
+        raise CorruptedDocumentError(f"cannot open workbook: {exc}") from exc
 
     try:
         if sheet_name is None:
@@ -1837,8 +1920,7 @@ def parse_student_records(
         missing = [c for c in _REQUIRED_COLUMNS if c not in header_map]
         if missing:
             raise StudentRecordError(
-                f"missing required columns in {path.name}/{sheet_name}: "
-                f"{missing}"
+                f"missing required columns in {path.name}/{sheet_name}: " f"{missing}"
             )
 
         result = StudentRecordResult(
@@ -1852,8 +1934,7 @@ def parse_student_records(
             start=header_row_idx + 1,
         ):
             if not row or all(
-                v is None or (isinstance(v, str) and not v.strip())
-                for v in row
+                v is None or (isinstance(v, str) and not v.strip()) for v in row
             ):
                 continue
             result.total_rows += 1
@@ -1883,6 +1964,7 @@ def parse_student_records(
 # ---------------------------------------------------------------------------
 # YAML serialisation
 # ---------------------------------------------------------------------------
+
 
 def render_student_records_yaml(
     result: StudentRecordResult,
@@ -1930,10 +2012,7 @@ def render_student_records_yaml(
         "skipped_rows": result.skipped_rows,
         "distinct_students": result.distinct_students,
         "primary_rows": len(result.primary_rows),
-        "row_errors": [
-            {"row": idx, "error": msg}
-            for idx, msg in result.row_errors
-        ],
+        "row_errors": [{"row": idx, "error": msg} for idx, msg in result.row_errors],
         "rows": [r.as_dict() for r in result.rows],
     }
 

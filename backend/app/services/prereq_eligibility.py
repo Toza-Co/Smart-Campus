@@ -139,7 +139,9 @@ def is_eligible(
     unmet = tuple(
         gid
         for gid, members in sorted(groups.items())
-        if not any(edge_satisfied(e, completed, concurrent, points or {}) for e in members)
+        if not any(
+            edge_satisfied(e, completed, concurrent, points or {}) for e in members
+        )
     )
     return Eligibility(eligible=not unmet, unmet_groups=unmet)
 
