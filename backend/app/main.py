@@ -13,6 +13,7 @@ from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.session import close_db_pool, create_db_pool
+from app.llm.factory import build_llm_client
 
 logging.basicConfig(
     level=settings.LOG_LEVEL,
@@ -41,11 +42,19 @@ CORS_ALLOWED_HEADERS: List[str] = [
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Create the shared database pool on startup and close it on shutdown."""
+    """Create the shared DB pool and LLM client on startup; close both on shutdown."""
     application.state.db_pool = await create_db_pool()
+    application.state.llm_client = build_llm_client()
+    logger.info(
+        "LLM client ready (provider=%s, model=%s)",
+        application.state.llm_client.provider,
+        application.state.llm_client.model,
+    )
     try:
         yield
     finally:
+        await application.state.llm_client.aclose()
+        application.state.llm_client = None
         await close_db_pool(application.state.db_pool)
         application.state.db_pool = None
 
