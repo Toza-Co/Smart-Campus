@@ -12,6 +12,7 @@ from app.llm.errors import (
     LLMTimeoutError,
 )
 from app.llm.fake import FakeLLMClient
+from app.llm.openai_compatible import OpenAICompatibleClient
 from app.llm.retry import RetryPolicy, parse_retry_after
 
 __all__ = [
@@ -25,6 +26,7 @@ __all__ = [
     "LLMProviderError",
     "LLMRateLimitError",
     "LLMTimeoutError",
+    "OpenAICompatibleClient",
     "RetryPolicy",
     "build_message_list",
     "parse_retry_after",
