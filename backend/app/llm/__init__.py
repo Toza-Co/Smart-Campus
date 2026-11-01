@@ -11,10 +11,12 @@ from app.llm.errors import (
     LLMRateLimitError,
     LLMTimeoutError,
 )
+from app.llm.fake import FakeLLMClient
 
 __all__ = [
     "ChatMessage",
     "ChatRole",
+    "FakeLLMClient",
     "LLMAuthenticationError",
     "LLMClient",
     "LLMConfigurationError",
