@@ -37,6 +37,7 @@ _REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
 EnvironmentName = Literal["development", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+EmbeddingBackend = Literal["local", "fake"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -142,6 +143,30 @@ class Settings(BaseSettings):
     )
     CHUNK_OVERLAP_TOKENS: int = Field(
         50, ge=0, description="Token overlap between consecutive chunks of a file."
+    )
+
+    # ------------------------------------------------------------------ #
+    # RAG retrieval service
+    # ------------------------------------------------------------------ #
+    EMBEDDING_BACKEND: EmbeddingBackend = Field(
+        "local",
+        description="Query embedding backend: 'local' (BAAI/bge-m3 on CPU) or 'fake'.",
+    )
+    RETRIEVAL_TOP_K: int = Field(
+        10, ge=1, description="Default number of chunks returned by retrieval search."
+    )
+    RETRIEVAL_MAX_TOP_K: int = Field(
+        50, ge=1, description="Maximum allowed top_k per retrieval search request."
+    )
+    RETRIEVAL_EF_SEARCH: int = Field(
+        100,
+        ge=1,
+        description="pgvector hnsw.ef_search candidate pool size for retrieval.",
+    )
+    RETRIEVAL_MAX_QUERY_CHARS: int = Field(
+        2000,
+        ge=1,
+        description="Maximum allowed character length for a retrieval query.",
     )
 
     # ------------------------------------------------------------------ #
