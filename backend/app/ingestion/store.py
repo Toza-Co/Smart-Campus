@@ -22,7 +22,11 @@ from app.core.config import settings
 from app.ingestion.embedder import assert_embedding_dim
 
 _MIGRATIONS_DIR = Path(__file__).resolve().parents[2] / "scripts" / "migrations"
-_MIGRATION_FILE = _MIGRATIONS_DIR / "0001_campus_knowledge.sql"
+
+
+def _migration_files() -> list[Path]:
+    return sorted(_MIGRATIONS_DIR.glob("*.sql"))
+
 
 _TABLE = "campus_knowledge"
 _COLUMNS = (
@@ -200,7 +204,14 @@ async def create_pool(dsn: str) -> asyncpg.Pool:
     """
 
     async def _init(conn: asyncpg.Connection) -> None:
-        await register_vector(conn)
+        try:
+            await register_vector(conn)
+        except ValueError as err:
+            if "vector" in str(err):
+                raise RuntimeError(
+                    "pgvector extension is not installed; apply the migrations first"
+                ) from err
+            raise
 
     candidates = _candidate_dsns(dsn)
     last_err: Exception | None = None
@@ -221,11 +232,10 @@ async def create_pool(dsn: str) -> asyncpg.Pool:
 
 
 async def apply_migration(pool: asyncpg.Pool) -> None:
-    """Run the idempotent ``campus_knowledge`` migration (safe to run twice)."""
-    script = _MIGRATION_FILE.read_text(encoding="utf-8")
     async with pool.acquire() as conn:
-        for statement in _split_statements(script):
-            await conn.execute(statement)
+        for path in _migration_files():
+            for statement in _split_statements(path.read_text(encoding="utf-8")):
+                await conn.execute(statement)
 
 
 class KnowledgeStore:

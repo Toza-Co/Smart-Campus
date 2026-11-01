@@ -107,6 +107,14 @@ class Settings(BaseSettings):
         repr=False,  # contains the password; keep it out of repr()/logs
         description="Async DSN. Auto-built from POSTGRES_* when omitted or empty.",
     )
+    DB_POOL_SIZE: int = Field(
+        5, ge=1, description="Connections kept open in the shared database pool."
+    )
+    DB_MAX_OVERFLOW: int = Field(
+        10,
+        ge=0,
+        description="Extra connections allowed above DB_POOL_SIZE under load.",
+    )
 
     # ------------------------------------------------------------------ #
     # AI & LLM services
@@ -123,6 +131,43 @@ class Settings(BaseSettings):
     DEFAULT_LLM_MODEL: str = Field(
         "gpt-4o-mini", min_length=1, description="Default chat/LLM model id."
     )
+    LLM_PROVIDER: LLMProviderName = Field(
+        "fake",
+        description="LLM backend: 'fake' (deterministic, offline) or "
+        "'openai_compatible' (OpenAI, Gemini, Groq, OpenRouter, Ollama...).",
+    )
+    LLM_BASE_URL: str = Field(
+        "https://api.openai.com/v1",
+        min_length=1,
+        description="Base URL of an OpenAI-compatible API (without /chat/completions).",
+    )
+    LLM_API_KEY: SecretStr = Field(
+        SecretStr(""),
+        description="API key for LLM_BASE_URL (may be empty for local Ollama).",
+    )
+    LLM_TIMEOUT_SECONDS: float = Field(
+        30.0,
+        gt=0,
+        description="Per-request timeout (connect/read/write) for LLM calls.",
+    )
+    LLM_MAX_RETRIES: int = Field(
+        2,
+        ge=0,
+        le=10,
+        description="Retries after the first attempt on transient errors.",
+    )
+    LLM_RETRY_BACKOFF_SECONDS: float = Field(
+        0.5,
+        ge=0,
+        description="Base delay for exponential backoff between retries.",
+    )
+    LLM_RETRY_MAX_BACKOFF_SECONDS: float = Field(
+        8.0,
+        ge=0,
+        description="Upper bound for a single backoff / Retry-After wait.",
+    )
+    LLM_TEMPERATURE: float = Field(0.2, ge=0, le=2, description="Sampling temperature.")
+    LLM_MAX_TOKENS: int = Field(1024, ge=1, description="Max tokens per completion.")
 
     # ------------------------------------------------------------------ #
     # RAG ingestion: chunking & embedding
@@ -185,18 +230,12 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
-    # Smart parking / computer vision
+    # Smart parking
     # ------------------------------------------------------------------ #
     PARKING_STREAM_SOURCE: str = Field(
         "test_footage.mp4",
         min_length=1,
         description="Video file, stream URL or camera index.",
-    )
-    CV_CONFIDENCE_THRESHOLD: float = Field(
-        0.5, ge=0.0, le=1.0, description="Minimum detection confidence [0, 1]."
-    )
-    CV_DATABASE_SYNC_INTERVAL_SEC: float = Field(
-        2.0, gt=0, description="Seconds between occupancy syncs to the DB."
     )
 
     # ================================================================== #
@@ -219,6 +258,21 @@ class Settings(BaseSettings):
             raise ValueError("must not be empty")
         return value
 
+    @field_validator("LLM_PROVIDER", mode="before")
+    @classmethod
+    def _normalize_llm_provider(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("LLM_BASE_URL")
+    @classmethod
+    def _validate_llm_base_url(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        if not cleaned.startswith(("http://", "https://")):
+            raise ValueError(
+                f"invalid LLM_BASE_URL {value!r}: must start with http:// or https://"
+            )
+        return cleaned
+
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
     def _parse_allowed_origins(cls, value: Any) -> Any:
@@ -240,7 +294,12 @@ class Settings(BaseSettings):
         if not origins:
             raise ValueError("must contain at least one origin")
         for origin in origins:
-            if origin != "*" and not origin.startswith(("http://", "https://")):
+            if origin == "*":
+                raise ValueError(
+                    "wildcard '*' is not allowed in ALLOWED_ORIGINS when credentials "
+                    "are enabled; specify explicit http:// or https:// origins"
+                )
+            if not origin.startswith(("http://", "https://")):
                 raise ValueError(
                     f"invalid origin {origin!r}: must start with http:// or https://"
                 )
@@ -279,7 +338,7 @@ class Settings(BaseSettings):
             problems.append("DEBUG must be False")
         if self.POSTGRES_PASSWORD.get_secret_value() == _DEFAULT_DB_PASSWORD:
             problems.append("POSTGRES_PASSWORD must not be the .env.example default")
-        for name in ("OPENAI_API_KEY", "HUGGINGFACE_API_KEY"):
+        for name in ("OPENAI_API_KEY", "HUGGINGFACE_API_KEY", "LLM_API_KEY"):
             secret = getattr(self, name).get_secret_value().lower()
             if any(marker in secret for marker in _PLACEHOLDER_MARKERS):
                 problems.append(f"{name} is still a placeholder value")
@@ -316,6 +375,9 @@ class Settings(BaseSettings):
             "huggingface_key_set": bool(self.HUGGINGFACE_API_KEY.get_secret_value()),
             "embedding_model": self.DEFAULT_EMBEDDING_MODEL,
             "llm_model": self.DEFAULT_LLM_MODEL,
+            "llm_provider": self.LLM_PROVIDER,
+            "llm_base_url": self.LLM_BASE_URL,
+            "llm_key_set": bool(self.LLM_API_KEY.get_secret_value()),
         }
 
 

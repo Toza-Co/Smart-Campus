@@ -1,0 +1,30 @@
+# =============================================================================
+# Smart Campus Frontend - Docker build context exclusions
+# =============================================================================
+
+# Dependencies & build outputs
+node_modules
+dist
+.next
+out
+
+# Logs & caches
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.eslintcache
+
+# Environment & secrets (never bake local env files into image layers)
+.env
+.env.*
+
+# VCS & CI
+.git
+.gitignore
+.github
+
+# Docs & Docker metadata
+*.md
+Dockerfile*
+.dockerignore
