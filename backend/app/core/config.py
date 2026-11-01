@@ -37,6 +37,7 @@ _REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
 EnvironmentName = Literal["development", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
 
 # Substrings that identify template / placeholder secrets from .env.example
