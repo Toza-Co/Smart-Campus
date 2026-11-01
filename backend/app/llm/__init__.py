@@ -1,4 +1,9 @@
-"""Provider-agnostic LLM client layer (Task 7.7)."""
+"""Provider-agnostic LLM client layer (Task 7.7).
+
+Usage::
+
+    from app.llm import ChatMessage, LLMClient, build_llm_client, get_llm_client
+"""
 
 from __future__ import annotations
 
@@ -11,6 +16,7 @@ from app.llm.errors import (
     LLMRateLimitError,
     LLMTimeoutError,
 )
+from app.llm.factory import build_llm_client, get_llm_client
 from app.llm.fake import FakeLLMClient
 from app.llm.openai_compatible import OpenAICompatibleClient
 from app.llm.retry import RetryPolicy, parse_retry_after
@@ -28,6 +34,8 @@ __all__ = [
     "LLMTimeoutError",
     "OpenAICompatibleClient",
     "RetryPolicy",
+    "build_llm_client",
     "build_message_list",
+    "get_llm_client",
     "parse_retry_after",
 ]
