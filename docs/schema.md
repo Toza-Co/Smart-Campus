@@ -1,34 +1,66 @@
 # Database Schema Reference
 
-This document is the canonical reference for the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema managed by `python -m app.db.migrate` (`app.ingestion.store.migrate_database`).
+This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema managed by `python -m app.db.migrate` (`app.ingestion.store.migrate_database`). The schema contains **23 base tables** and **3 views**.
 
 ---
 
 ## Migration Runner & Rules (`schema_migrations`)
 
-1. **Checksum-Tracked Versioned Migrations (`backend/scripts/migrations/`):**
-   - Files must match `NNNN_name.sql` (`^\d{4}_[a-z0-9_]+\.sql$`) with contiguous 4-digit numbers starting at `0001`.
-   - Each versioned migration runs **once** inside a database transaction (`pg_advisory_lock(72814019)` prevents concurrent runners) and is recorded in `schema_migrations(filename TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`.
-   - **Rule — Never edit an applied migration:** `pending_migrations` verifies the SHA-256 checksum (normalized for LF/CRLF line endings) of every already-applied file against `schema_migrations`. Editing, deleting, or inserting a file before an already-applied migration raises `MigrationError`. Always add a new numbered migration (`0007_...sql`, etc.) for schema changes.
-2. **Repeatable Scripts (`backend/scripts/repeatable/`):**
-   - Files matching `R*.sql` (`R001_grade_scale.sql`, `R002_views.sql`) are re-executed in lexical order on every migration run after pending versioned migrations complete. They must be idempotent (`ON CONFLICT DO UPDATE`, `CREATE OR REPLACE VIEW`).
+1. **Checksum-tracked versioned migrations (`backend/scripts/migrations/`):**
+   - File names must match `^\d{4}_[a-z0-9_]+\.sql$` and are applied in lexical order.
+   - Each versioned migration runs **once** inside a transaction and is recorded in `schema_migrations(filename TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`.
+   - `pg_advisory_lock(726001)` serialises concurrent runners, and the lock is released in a `finally` block.
+   - The checksum is the SHA-256 of the file contents as UTF-8, with `\r\n` normalised to `\n` so LF and CRLF checkouts match.
+   - **Never edit an applied migration.** `pending_migrations` raises `MigrationError` if an applied file's checksum changes, if an applied file disappears from disk, or if a newly added file sorts before the last applied migration. Add a new numbered migration (`0007_...sql`, etc.) instead.
+2. **Repeatable scripts (`backend/scripts/repeatable/`):**
+   - Every `*.sql` file in the directory is executed in lexical order on every migration run, after the pending versioned migrations, each inside its own transaction.
+   - Repeatable scripts are not checksum-tracked and must be idempotent (`ON CONFLICT DO UPDATE`, `CREATE OR REPLACE VIEW`, etc.). The current files are `R001_grade_scale.sql` and `R002_views.sql`.
 
 ### Migration Chain Overview
 
-| File | Type | Task | Tables / Views / Objects Created |
-| --- | --- | --- | --- |
-| `schema_migrations` | Bookkeeping | Runner | `schema_migrations(filename, checksum, applied_at)` |
-| `0001_campus_knowledge.sql` | Versioned | Task 2.1 / 2.4 | `campus_knowledge` (1024-dim `BAAI/bge-m3` embeddings + HNSW cosine index) |
-| `0002_catalog.sql` | Versioned | Task 2.2 / 2.7 | `grade_scale`, `courses`, `course_codes`, `course_relations`, trigger `trg_course_code_primary` |
-| `0003_prerequisites.sql` | Versioned | Task 2.7 | `prerequisite_groups`, `course_prerequisites`, `course_prerequisite_conditions` |
-| `0004_degree_plans.sql` | Versioned | Task 2.7 | `programs`, `degree_plans`, `degree_requirements`, `degree_requirement_courses`, `degree_requirement_patterns` |
-| `0005_student_records.sql` | Versioned | Task 2.12 | `students`, `terms`, `enrollments`, `test_scores`, `term_summaries`, trigger `trg_enrollment_transfer` |
-| `0006_chat_persistence.sql` | Versioned | Task 2.6 | `users`, `chat_sessions`, `chat_messages`, `message_feedback` |
-| `R001_grade_scale.sql` | Repeatable | Task 2.2 | Seeds standard 4.0 letter grades (`A+`..`F`) and administrative grades (`P`, `NP`, `W`, `WP`, `WF`, `I`, `IP`, `AU`, `TR`, `EX`) |
-| `R002_views.sql` | Repeatable | Task 2.12 | Views `v_transcript`, `v_term_gpa`, `v_completed_courses` |
+| File | Type | Objects created or maintained |
+| --- | --- | --- |
+| `schema_migrations` | Runner | `schema_migrations(filename, checksum, applied_at)` |
+| `0001_campus_knowledge.sql` | Versioned | `campus_knowledge` (1024-dimension `BAAI/bge-m3` embeddings + HNSW cosine index) |
+| `0002_catalog.sql` | Versioned | `grade_scale`, `courses`, `course_codes`, `course_relations`, `assert_course_code_primary()` and `trg_course_code_primary` |
+| `0003_prerequisites.sql` | Versioned | `prerequisite_groups`, `course_prerequisites`, `course_prerequisite_conditions` |
+| `0004_degree_plans.sql` | Versioned | `programs`, `degree_plans`, `degree_requirements`, `degree_requirement_courses`, `degree_requirement_patterns` |
+| `0005_student_records.sql` | Versioned | `students`, `terms`, `enrollments`, `test_scores`, `term_summaries`, `sync_enrollment_transfer()` and `trg_enrollment_transfer` |
+| `0006_chat_persistence.sql` | Versioned | `users`, `chat_sessions`, `chat_messages`, `message_feedback` |
+| `R001_grade_scale.sql` | Repeatable | Seeds and maintains the `grade_scale` policy rows |
+| `R002_views.sql` | Repeatable | Views `v_transcript`, `v_term_gpa`, `v_completed_courses` |
 
-> **Note on User-to-Student Linking:**
-> Linking authenticated `users` (`0006_chat_persistence.sql`) to `students(student_id)` (`0005_student_records.sql`) is intentionally deferred to **Task 7.9 (authentication)**.
+> **Note on user-to-student linking:** linking authenticated `users` (`0006_chat_persistence.sql`) to `students(student_id)` (`0005_student_records.sql`) is intentionally deferred to authentication work. `users` deliberately has no `student_id` column yet.
+
+---
+
+## RAG Knowledge Store (`0001_campus_knowledge.sql`)
+
+### `campus_knowledge`
+
+| Column | Type | Null | Default | Constraints & Notes |
+| --- | --- | --- | --- | --- |
+| `chunk_id` | `text` | `NOT NULL` | — | `PRIMARY KEY`; stable id in the form `<source_file>#<index:04d>` |
+| `domain` | `text` | `NOT NULL` | — | `CHECK (domain IN ('advising', 'internships'))` |
+| `department` | `text` | `NULL` | `NULL` | Optional department filter |
+| `academic_year` | `text` | `NULL` | `NULL` | e.g. `'2024-2025'` |
+| `source_file` | `text` | `NOT NULL` | — | Source document name |
+| `chunk_index` | `integer` | `NOT NULL` | — | Zero-based chunk position in the source |
+| `content` | `text` | `NOT NULL` | — | Original, unmodified text |
+| `content_hash` | `text` | `NOT NULL` | — | SHA-256 of `content`, used for incremental reloads |
+| `language` | `text` | `NULL` | `NULL` | `'ar'`, `'en'`, or `'mixed'` |
+| `token_count` | `integer` | `NOT NULL` | — | Token count of `content` |
+| `embedding` | `vector(1024)` | `NOT NULL` | — | Dense `BAAI/bge-m3` embedding |
+| `created_at` | `timestamptz` | `NOT NULL` | `now()` | Insert timestamp |
+| `updated_at` | `timestamptz` | `NOT NULL` | `now()` | Last upsert timestamp |
+
+### `campus_knowledge` indexes
+
+| Index | Method | Columns / predicate | Purpose |
+| --- | --- | --- | --- |
+| `campus_knowledge_embedding_hnsw_idx` | HNSW | `embedding vector_cosine_ops` | Approximate nearest-neighbour cosine search (`m = 16`, `ef_construction = 64`) |
+| `campus_knowledge_domain_idx` | B-tree | `(domain)` | Domain-filtered knowledge retrieval |
+| `campus_knowledge_source_file_idx` | B-tree | `(source_file)` | Per-document reload and pruning |
 
 ---
 
@@ -36,30 +68,150 @@ This document is the canonical reference for the PostgreSQL 16 (`pgvector/pgvect
 
 ### Catalog Tables (`0002_catalog.sql`)
 
-- **`grade_scale`:** Maps `grade TEXT PRIMARY KEY` to `quality_points NUMERIC(3,2)`, `counts_in_gpa BOOLEAN NOT NULL`, `credits_earned BOOLEAN NOT NULL`, and `is_passing BOOLEAN NOT NULL`. Seeded by `R001_grade_scale.sql`.
-- **`courses`:** Canonical course entities with surrogate key `course_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`, `canonical_code TEXT NOT NULL UNIQUE`, `title TEXT NOT NULL`, `default_credits NUMERIC(4,2) NOT NULL DEFAULT 3.0`, `sub_type TEXT`, `department TEXT`, `attributes JSONB NOT NULL DEFAULT '{}'::jsonb`, and `is_active BOOLEAN NOT NULL DEFAULT TRUE`.
-- **`course_codes`:** Maps every observed string spelling (`code TEXT PRIMARY KEY`, e.g., `'CSCI 205'`, `'CSC 205'`) to `course_id BIGINT NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE`, with `kind TEXT NOT NULL DEFAULT 'alias'` (`'canonical'`, `'alias'`, `'old_code'`, `'cross_listed'`) and `is_primary BOOLEAN NOT NULL DEFAULT FALSE`. Trigger `trg_course_code_primary` keeps `courses.canonical_code` synchronized with the partial unique primary row (`uq_course_codes_one_primary`).
-- **`course_relations`:** Directed course relationships (`from_course_id`, `to_course_id`, `relation TEXT` in `'equivalent'`, `'cross_listed'`, `'anti_requisite'`, `'mutually_exclusive'`, `'replaces'`).
+#### `grade_scale`
+
+| Column | Type | Null | Default | Constraints & Notes |
+| --- | --- | --- | --- | --- |
+| `grade` | `text` | `NOT NULL` | — | `PRIMARY KEY` |
+| `quality_points` | `numeric(4,2)` | `NULL` | `NULL` | `NULL` for results that carry no grade points |
+| `counts_in_gpa` | `boolean` | `NOT NULL` | `TRUE` | Whether the grade enters GPA credits and quality points |
+| `is_passing` | `boolean` | `NULL` | `NULL` | Whether the grade earns credits; `NULL` means not yet decided |
+
+`R001_grade_scale.sql` seeds the following **19** grades. It inserts missing rows and only fills `is_passing` when it is still `NULL`, so manual corrections to `quality_points`, `counts_in_gpa`, or `is_passing` survive subsequent runs.
+
+| Grade | Quality points | Counts in GPA | Passing |
+| --- | --- | --- | --- |
+| `A+` | 4.00 | yes | yes |
+| `A` | 4.00 | yes | yes |
+| `A-` | 3.70 | yes | yes |
+| `B+` | 3.30 | yes | yes |
+| `B` | 3.00 | yes | yes |
+| `B-` | 2.70 | yes | yes |
+| `C+` | 2.30 | yes | yes |
+| `C` | 2.00 | yes | yes |
+| `C-` | 1.70 | yes | yes |
+| `D+` | 1.30 | yes | yes |
+| `D` | 1.00 | yes | yes |
+| `F` | 0.00 | yes | no |
+| `WF` | 0.00 | yes | no |
+| `P` | — | no | yes |
+| `TR` | — | no | yes |
+| `W` | — | no | no |
+| `WP` | — | no | no |
+| `I` | — | no | no |
+| `INC` | — | no | no |
+
+> `NP`, `IP`, `AU`, and `EX` are **not** seeded. Because `enrollments.grade` references `grade_scale(grade)`, adding one of them requires inserting the row first.
+
+#### `courses`
+
+| Column | Type | Null | Default | Constraints & Notes |
+| --- | --- | --- | --- | --- |
+| `course_id` | `bigint` | `NOT NULL` | `GENERATED ALWAYS AS IDENTITY` | `PRIMARY KEY`; stable identity used by prerequisites, degree requirements, and enrollments |
+| `canonical_code` | `text` | `NOT NULL` | — | `UNIQUE`; `CHECK` matches `^[A-Z]{2,5} [0-9]{3,4}[A-Z]?$` |
+| `title` | `text` | `NOT NULL` | — | Course title |
+| `sub_type` | `text` | `NULL` | `NULL` | `CHECK (sub_type IN ('LECT', 'TUT', 'LAB', 'PRAC', 'PROJ'))` |
+| `default_credits` | `numeric(5,2)` | `NOT NULL` | `3.00` | `CHECK (default_credits >= 0)` |
+| `is_stub` | `boolean` | `NOT NULL` | `FALSE` | True when the course was created only because a transcript or prerequisite referenced an unknown code |
+
+#### `course_codes`
+
+| Column | Type | Null | Default | Constraints & Notes |
+| --- | --- | --- | --- | --- |
+| `code` | `text` | `NOT NULL` | — | `PRIMARY KEY`; `CHECK` matches `^[A-Z]{2,5} [0-9]{3,4}[A-Z]?$` |
+| `course_id` | `bigint` | `NOT NULL` | — | `REFERENCES courses(course_id) ON DELETE CASCADE` |
+| `is_primary` | `boolean` | `NOT NULL` | `FALSE` | Exactly one primary code per course that has codes |
+| `program_code` | `text` | `NULL` | `NULL` | Program-specific variant, e.g. `'AI'`; `CHECK (program_code IS NULL OR program_code ~ '^[A-Z]{2,5}$')` |
+| `created_at` | `timestamptz` | `NOT NULL` | `now()` | Insert timestamp |
+
+- `uq_course_codes_one_primary` is a partial unique index on `(course_id) WHERE is_primary`.
+- `idx_course_codes_course` supports `course_id` lookups; `idx_course_codes_program` is a partial B-tree on `program_code` where it is not null.
+- `trg_course_code_primary` (`AFTER INSERT OR DELETE OR UPDATE`) calls `assert_course_code_primary()`. For every affected course that still has code rows, it requires exactly one primary code and requires that primary code to equal `courses.canonical_code`. A course with zero codes is allowed only as a short-lived merge state.
+
+#### `course_relations`
+
+| Column | Type | Null | Default | Constraints & Notes |
+| --- | --- | --- | --- | --- |
+| `left_code` | `text` | `NOT NULL` | — | `REFERENCES course_codes(code) ON DELETE CASCADE` |
+| `right_code` | `text` | `NOT NULL` | — | `REFERENCES course_codes(code) ON DELETE CASCADE` |
+| `kind` | `text` | `NOT NULL` | — | `CHECK (kind IN ('identity', 'program_variant', 'cross_list', 'explicit_alias'))` |
+| `source` | `text` | `NULL` | `NULL` | Provenance of the relation |
+| `created_at` | `timestamptz` | `NOT NULL` | `now()` | Insert timestamp |
+
+`PRIMARY KEY (left_code, right_code, kind)` plus `CHECK (left_code < right_code)` keep each relation undirected and unique. `idx_course_relations_right` supports reverse lookups. Shared `course_id` remains the join authority for course identity; this table records provenance.
 
 ### Prerequisite Tables (`0003_prerequisites.sql`)
 
-- **`prerequisite_groups`:** DNF (OR-of-ANDs) group numbers (`(course_id, group_no)` PK) for a target `courses(course_id)`.
-- **`course_prerequisites`:** Course edges `(course_id, group_no, req_course_id)` requiring `req_course_id` (`relation_type` in `'prerequisite'`, `'corequisite'`, `'concurrent_or_prior'`, optional `min_grade REFERENCES grade_scale(grade)`, `is_waivable`).
-- **`course_prerequisite_conditions`:** Non-course conditions (`condition_id BIGINT PK`, `course_id`, `group_no`, `kind` in `'standing'`, `'min_Earned_credits'`, `'program'`, `'major'`, `'placement'`, `'consent'`, `'gpa'`, `'other'`, `operator`, `value`, `raw_text`).
+Prerequisite rules use **conjunctive normal form**: every group of a course must be satisfied (AND between groups), while any single edge inside a group is enough (OR between edges). For example, `CSC 410 needs CSC 310 AND (CSC 320 OR CSC 330)` is stored as two groups: `[CSC 310]` and `[CSC 320, CSC 330]`.
+
+- **`prerequisite_groups`:** one row per AND-group.
+  - `group_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
+  - `course_id BIGINT NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE`
+  - `note TEXT`, `source_file TEXT`, `source_page INTEGER`
+  - `UNIQUE (group_id, course_id)` so `course_prerequisites` can use a composite foreign key.
+  - Index: `idx_prereq_groups_course (course_id)`.
+- **`course_prerequisites`:** one course edge in a group.
+  - `group_id BIGINT NOT NULL`, `course_id BIGINT NOT NULL`, `requires_course_id BIGINT NOT NULL REFERENCES courses(course_id)`
+  - `type TEXT NOT NULL CHECK (type IN ('prerequisite', 'corequisite'))`; `corequisite` means completed **or** taken in the same term.
+  - `min_grade TEXT REFERENCES grade_scale(grade)` (optional).
+  - `PRIMARY KEY (group_id, requires_course_id)`
+  - `FOREIGN KEY (group_id, course_id) REFERENCES prerequisite_groups(group_id, course_id) ON DELETE CASCADE`
+  - `CHECK (course_id <> requires_course_id)`
+  - Index: `idx_prereq_requires (requires_course_id)`.
+- **`course_prerequisite_conditions`:** at most one non-course condition row per course.
+  - `course_id BIGINT PRIMARY KEY REFERENCES courses(course_id) ON DELETE CASCADE`
+  - `min_standing TEXT CHECK (min_standing IN ('Freshman', 'Sophomore', 'Junior', 'Senior'))`
+  - `min_credits INTEGER CHECK (min_credits IS NULL OR min_credits >= 0)`
+  - `non_course_alternative TEXT`, `non_course_text TEXT`, `raw_text TEXT`
+  - `source_file TEXT`, `source_page INTEGER`
+  - `app.services.prereq_eligibility` evaluates standing, completed credits, and non-course alternatives; non-course alternatives that the transcript cannot prove are returned as review conditions.
 
 ### Degree Plan Tables (`0004_degree_plans.sql`)
 
-- **`programs`:** Academic degrees (`program_code TEXT PRIMARY KEY`, `name`, `degree_type`, `department`, `total_credits`).
-- **`degree_plans`:** Cohort-specific degree curriculums (`plan_id BIGINT PK`, `program_code REFERENCES programs`, `academic_year`, `name`, `total_credits`).
-- **`degree_requirements`:** Hierarchical requirement buckets (`requirement_id BIGINT PK`, `plan_id REFERENCES degree_plans`, `parent_requirement_id REFERENCES degree_requirements`, `category`, `name`, `min_credits`, `min_courses`, `min_gpa`, `selection_rule`, `display_order`, `notes`).
-- **`degree_requirement_courses`:** Explicit courses inside a requirement bucket (`(requirement_id, course_id)` PK, `is_mandatory`, `placement_gated`, `alternative_group`, `notes`).
-- **`degree_requirement_patterns`:** Wildcard/attribute rules matching courses into a bucket (`pattern_id BIGINT PK`, `requirement_id`, `code_prefix`, `min_level`, `max_level`, `department`, `attribute_key`, `attribute_val`, `exclude_codes`).
+- **`programs`:** degree programs.
+  - `program_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
+  - `code TEXT NOT NULL UNIQUE`, `name TEXT NOT NULL`
+- **`degree_plans`:** one plan per program, track, and catalog year.
+  - `plan_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
+  - `program_id INTEGER NOT NULL REFERENCES programs(program_id) ON DELETE CASCADE`
+  - `track TEXT NOT NULL DEFAULT 'general'`
+  - `catalog_year TEXT NOT NULL`
+  - `total_credits NUMERIC(6,2) NOT NULL CHECK (total_credits > 0)`
+  - `source_file TEXT`
+  - `UNIQUE (program_id, track, catalog_year)`
+- **`degree_requirements`:** one rule bucket inside a plan; buckets may nest.
+  - `requirement_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
+  - `plan_id INTEGER NOT NULL REFERENCES degree_plans(plan_id) ON DELETE CASCADE`
+  - `category TEXT NOT NULL CHECK (category IN ('university', 'faculty', 'core', 'elective', 'free', 'other'))`
+  - `name TEXT NOT NULL`
+  - `rule_type TEXT NOT NULL CHECK (rule_type IN ('all_of', 'choose_credits', 'choose_n', 'any_course'))`
+  - `min_credits NUMERIC(5,2) NOT NULL CHECK (min_credits >= 0)`
+  - `max_credits NUMERIC(5,2)`, `choose_n INTEGER`
+  - `note TEXT`, `source_file TEXT`, `source_page INTEGER`
+  - `parent_requirement_id INTEGER REFERENCES degree_requirements(requirement_id) ON DELETE CASCADE`
+  - `CHECK (max_credits IS NULL OR max_credits >= min_credits)`
+  - `CHECK (rule_type <> 'choose_n' OR (choose_n IS NOT NULL AND choose_n >= 1))`
+  - `CHECK (rule_type = 'choose_n' OR choose_n IS NULL)`
+  - Indexes: `idx_degree_req_plan (plan_id)`, `idx_degree_req_parent (parent_requirement_id)`.
+  - `rule_type` semantics: `all_of` = every listed course; `choose_credits` = earn `min_credits` from the listed courses; `choose_n` = pass `choose_n` listed courses; `any_course` = earn `min_credits` from courses matching the patterns (no patterns means any catalog course).
+- **`degree_requirement_courses`:** explicit courses listed by a requirement.
+  - `requirement_id INTEGER NOT NULL REFERENCES degree_requirements(requirement_id) ON DELETE CASCADE`
+  - `course_id BIGINT NOT NULL REFERENCES courses(course_id)`
+  - `placement_gated BOOLEAN NOT NULL DEFAULT FALSE` (zero-credit placement or remedial courses)
+  - `PRIMARY KEY (requirement_id, course_id)`
+  - Index: `idx_degree_req_course_course (course_id)`.
+- **`degree_requirement_patterns`:** wildcard rules for `any_course` requirements.
+  - `pattern_id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY`
+  - `requirement_id INTEGER NOT NULL REFERENCES degree_requirements(requirement_id) ON DELETE CASCADE`
+  - `subject_prefix TEXT`, `min_level INTEGER`, `max_level INTEGER`
+  - `CHECK (min_level IS NULL OR max_level IS NULL OR max_level >= min_level)`
+  - Index: `idx_degree_req_patterns (requirement_id)`.
 
 ---
 
 ## Student Records & Views (`0005_student_records.sql`, `R002_views.sql`)
 
-The student records schema stores student academic profiles, academic calendar terms, course enrollments, placement/standardized test scores, and denormalized term summaries, alongside repeatable views (`v_transcript`, `v_term_gpa`, and `v_completed_courses`) for transcript rendering, repeat-attempt replacement, GPA calculation, and prerequisite/degree-audit evaluation.
+The student records schema stores student profiles, academic terms, course enrollments, placement/standardized test scores, and official term summaries. The repeatable views provide transcript rendering, component-aware repeat replacement, GPA calculation, completed-course detection, and prerequisite/degree-audit input.
 
 ### Entity-Relationship Diagram
 
@@ -78,16 +230,17 @@ erDiagram
         bigint student_id PK
         text full_name "NULL"
         text previous_school "NULL"
-        text program_code FK "NULL REFERENCES programs(program_code)"
-        bigint plan_id FK "NULL REFERENCES degree_plans(plan_id)"
         text program "NULL"
         text major "NULL"
         text degree_awarded "NULL"
+        text curriculum "NULL"
+        text department "NULL"
+        timestamptz created_at "NOT NULL DEFAULT now()"
     }
 
     terms {
         text term_id PK "e.g. 2023FALL"
-        integer academic_year "NOT NULL"
+        text academic_year "NOT NULL e.g. 2023-2024"
         text season "NOT NULL CHECK (FALL, SPRG, SUMMER)"
         integer term_order UK "NOT NULL UNIQUE"
     }
@@ -98,15 +251,16 @@ erDiagram
         text term_id FK "NOT NULL REFERENCES terms(term_id)"
         bigint course_id FK "NOT NULL REFERENCES courses(course_id)"
         text course_code FK "NOT NULL REFERENCES course_codes(code)"
-        text sub_type "NOT NULL DEFAULT LECT"
-        text section "NOT NULL DEFAULT ''"
-        text title_override "NULL"
+        text sub_type "NOT NULL CHECK (LECT, TUT, LAB, PRAC, PROJ)"
+        text section "NOT NULL"
+        text curriculum "NULL"
+        text department "NULL"
         numeric credits "NOT NULL DEFAULT 0 CHECK (>= 0)"
-        numeric credits_earned "NULL CHECK (>= 0)"
         text grade FK "NULL REFERENCES grade_scale(grade)"
-        numeric quality_points "NULL CHECK (>= 0)"
-        boolean is_transfer "NOT NULL DEFAULT FALSE (trg_enrollment_transfer)"
         boolean is_in_progress "GENERATED ALWAYS AS (grade IS NULL) STORED"
+        numeric credits_earned "NULL CHECK (>= 0)"
+        numeric quality_points "NULL CHECK (>= 0)"
+        boolean is_transfer "NOT NULL DEFAULT FALSE"
     }
 
     test_scores {
@@ -115,7 +269,6 @@ erDiagram
         text test_name "NOT NULL"
         date test_date "NULL"
         numeric score "NULL CHECK (>= 0)"
-        text raw_Date "NULL"
     }
 
     term_summaries {
@@ -140,29 +293,37 @@ erDiagram
 
 ### Student Record Tables (`0005_student_records.sql`)
 
-#### 1. `students`
+#### `students`
+
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
-| `student_id` | `bigint` | `NOT NULL` | — | `PRIMARY KEY` |
-| `full_name` | `text` | `NULL` | `NULL` | Optional student name (anonymized exports may omit) |
+| `student_id` | `bigint` | `NOT NULL` | — | `PRIMARY KEY`; source student identifier |
+| `full_name` | `text` | `NULL` | `NULL` | Optional name (anonymized exports may omit it) |
 | `previous_school` | `text` | `NULL` | `NULL` | High school or transfer institution |
-| `program_code` | `text` | `NULL` | `NULL` | `REFERENCES programs(program_code)` |
-| `plan_id` | `bigint` | `NULL` | `NULL` | `REFERENCES degree_plans(plan_id)` |
-| `program` | `text` | `NULL` | `NULL` | Raw program string from transcript export |
-| `major` | `text` | `NULL` | `NULL` | Raw major string from transcript export |
-| `degree_awarded` | `text` | `NULL` | `NULL` | Conferred degree title (`NULL` until graduation) |
+| `program` | `text` | `NULL` | `NULL` | Program string from the transcript export |
+| `major` | `text` | `NULL` | `NULL` | Major string from the transcript export |
+| `degree_awarded` | `text` | `NULL` | `NULL` | Conferred degree title, `NULL` until graduation |
+| `curriculum` | `text` | `NULL` | `NULL` | Curriculum from the student's latest term in the export |
+| `department` | `text` | `NULL` | `NULL` | Department from the student's latest term in the export |
+| `created_at` | `timestamptz` | `NOT NULL` | `now()` | Insert timestamp |
 
-#### 2. `terms`
+There are no `program_code` or `plan_id` columns on `students`; the raw `program` and `major` strings are stored instead.
+
+#### `terms`
+
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
-| `term_id` | `text` | `NOT NULL` | — | `PRIMARY KEY` (e.g., `'2023FALL'`, `'2023SPRG'`) |
-| `academic_year` | `integer` | `NOT NULL` | — | Starting year of the academic year (e.g., `2023`) |
+| `term_id` | `text` | `NOT NULL` | — | `PRIMARY KEY` (e.g. `'2023FALL'`, `'2023SPRG'`) |
+| `academic_year` | `text` | `NOT NULL` | — | Academic year label (e.g. `'2023-2024'`) |
 | `season` | `text` | `NOT NULL` | — | `CHECK (season IN ('FALL', 'SPRG', 'SUMMER'))` |
-| `term_order` | `integer` | `NOT NULL` | — | `UNIQUE` ascending chronological sort key |
+| `term_order` | `integer` | `NOT NULL` | — | `UNIQUE` chronological sort key |
 
-#### 3. `enrollments`
-- **Attempt Uniqueness (`uq_enrollment_attempt`):** `UNIQUE (student_id, term_id, course_id, sub_type, section)` keys on canonical `course_id` (so re-exports under an alias resolve to the same course) while allowing multi-component courses (`LECT`, `TUT`, `LAB`), same-term multi-section attempts, and cross-term retakes.
-- **Derived Transfer & In-Progress Flags:** `trg_enrollment_transfer` keeps `is_transfer = (COALESCE(grade, '') = 'TR')`, and `is_in_progress` is a stored generated column `(grade IS NULL)`.
+#### `enrollments`
+
+- **Attempt grain:** one row per `(student, term, course, component, section)`.
+- **Attempt uniqueness (`uq_enrollment_attempt`):** `UNIQUE (student_id, term_id, course_id, sub_type, section)`. The key uses canonical `course_id`, so a re-export under an alias updates the existing attempt instead of inserting a duplicate.
+- **Derived flags:** `trg_enrollment_transfer` (`BEFORE INSERT OR UPDATE OF grade, is_transfer`) keeps `is_transfer = (grade = 'TR')`. `is_in_progress` is a stored generated column `(grade IS NULL)`.
+- **Official versus computed figures:** `credits` is the attempted credit value. `credits_earned` and `quality_points` are nullable **official** values from the transcript; when present they override the values computed in `v_transcript`.
 
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
@@ -170,59 +331,147 @@ erDiagram
 | `student_id` | `bigint` | `NOT NULL` | — | `REFERENCES students(student_id) ON DELETE CASCADE` |
 | `term_id` | `text` | `NOT NULL` | — | `REFERENCES terms(term_id)` |
 | `course_id` | `bigint` | `NOT NULL` | — | `REFERENCES courses(course_id)` |
-| `course_code` | `text` | `NOT NULL` | — | `REFERENCES course_codes(code)` (code as printed on transcript) |
-| `sub_type` | `text` | `NOT NULL` | `'LECT'` | Component type (`'LECT'`, `'TUT'`, `'LAB'`, etc.) |
-| `section` | `text` | `NOT NULL` | `''` | Section identifier |
-| `title_override` | `text` | `NULL` | `NULL` | Topic-course title override |
-| `credits` | `numeric(4,2)` | `NOT NULL` | `0` | `CHECK (credits >= 0)` |
-| `credits_earned` | `numeric(4,2)` | `NULL` | `NULL` | `CHECK (credits_earned IS NULL OR credits_earned >= 0)` |
+| `course_code` | `text` | `NOT NULL` | — | `REFERENCES course_codes(code)`; the code as printed on the transcript |
+| `sub_type` | `text` | `NOT NULL` | — | `CHECK (sub_type IN ('LECT', 'TUT', 'LAB', 'PRAC', 'PROJ'))`; no default |
+| `section` | `text` | `NOT NULL` | — | Section identifier; no default |
+| `curriculum` | `text` | `NULL` | `NULL` | Curriculum as printed on the transcript row |
+| `department` | `text` | `NULL` | `NULL` | Department as printed on the transcript row |
+| `credits` | `numeric(5,2)` | `NOT NULL` | `0` | `CHECK (credits >= 0)` |
 | `grade` | `text` | `NULL` | `NULL` | `REFERENCES grade_scale(grade)` |
-| `quality_points` | `numeric(6,2)` | `NULL` | `NULL` | `CHECK (quality_points IS NULL OR quality_points >= 0)` |
-| `is_transfer` | `boolean` | `NOT NULL` | `FALSE` | Synchronized with `grade = 'TR'` via trigger |
 | `is_in_progress` | `boolean` | `NOT NULL` | `(grade IS NULL)` | `GENERATED ALWAYS AS (grade IS NULL) STORED` |
+| `credits_earned` | `numeric(5,2)` | `NULL` | `NULL` | `CHECK (credits_earned IS NULL OR credits_earned >= 0)`; official override |
+| `quality_points` | `numeric(6,2)` | `NULL` | `NULL` | `CHECK (quality_points IS NULL OR quality_points >= 0)`; official override |
+| `is_transfer` | `boolean` | `NOT NULL` | `FALSE` | Kept in sync with `grade = 'TR'` by trigger |
 
-#### 4. `test_scores`
+#### `test_scores`
+
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
 | `test_id` | `bigint` | `NOT NULL` | `GENERATED ALWAYS AS IDENTITY` | `PRIMARY KEY` |
 | `student_id` | `bigint` | `NOT NULL` | — | `REFERENCES students(student_id) ON DELETE CASCADE` |
-| `test_name` | `text` | `NOT NULL` | — | Name of the placement/standardized exam |
-| `test_date` | `date` | `NULL` | `NULL` | Parsed date administered |
-| `score` | `numeric(6,2)` | `NULL` | `NULL` | `CHECK (score IS NULL OR score >= 0)` |
-| `raw_date` | `text` | `NULL` | `NULL` | Original date string from spreadsheet |
+| `test_name` | `text` | `NOT NULL` | — | Placement or standardized exam name |
+| `test_date` | `date` | `NULL` | `NULL` | Parsed test date |
+| `score` | `numeric(5,2)` | `NULL` | `NULL` | `CHECK (score IS NULL OR score >= 0)` |
 
-#### 5. `term_summaries`
-Composite primary key `PRIMARY KEY (student_id, term_id)` with `ON DELETE CASCADE` to `students` and non-negative `CHECK` constraints on all 14 credit, quality-point, and GPA columns.
+#### `term_summaries`
+
+Official per-term figures from a transcript, one row per `(student_id, term_id)`. `PRIMARY KEY (student_id, term_id)`, with `student_id REFERENCES students(student_id) ON DELETE CASCADE` and `term_id REFERENCES terms(term_id)`.
+
+| Column | Type | Null | Default | Constraints & Notes |
+| --- | --- | --- | --- | --- |
+| `student_id` | `bigint` | `NOT NULL` | — | Part of the composite PK |
+| `term_id` | `text` | `NOT NULL` | — | Part of the composite PK |
+| `attempted_credits` | `numeric(5,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `earned_credits` | `numeric(5,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `total_credits` | `numeric(5,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `gpa_credits` | `numeric(5,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `transfer_credits` | `numeric(5,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `quality_points` | `numeric(6,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `term_gpa` | `numeric(4,2)` | `NULL` | `NULL` | `CHECK (term_gpa IS NULL OR term_gpa >= 0)` |
+| `cum_attempted_credits` | `numeric(6,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `cum_earned_credits` | `numeric(6,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `cum_total_credits` | `numeric(6,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `cum_gpa_credits` | `numeric(6,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `cum_transfer_credits` | `numeric(6,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `cum_quality_points` | `numeric(8,2)` | `NOT NULL` | `0` | `CHECK (>= 0)` |
+| `cum_gpa` | `numeric(4,2)` | `NULL` | `NULL` | `CHECK (cum_gpa IS NULL OR cum_gpa >= 0)` |
 
 ### Repeatable Views (`R002_views.sql`)
 
-| View Name | Purpose & Exposed Columns |
-| --- | --- |
-| `v_transcript` | Joins `enrollments`, `terms`, `courses`, and `grade_scale` to compute per-attempt `credits_attempted`, `credits_earned`, `quality_points`, `superseded_at` (the earliest `term_order` of a later graded attempt of the same `(student_id, course_id, sub_type)`), and `counts_for_gpa` (`counts_in_gpa AND NOT is_transfer AND superseded_at IS NULL`). Exposes `student_id` and `term_order` with no internal `ORDER BY`. |
-| `v_term_gpa` | Evaluates both term and cumulative credit totals (`attempted`, `earned`, `gpa_credits`, `qp`, `transfer`, `term_gpa`, `cum_attempted`, `cum_earned`, `cum_gpa_credits`, `cum_qp`, `cum_transfer`, `cum_gpa`) as of each term `T`, replacing earlier attempts only when `superseded_at <= T.term_order` and excluding non-GPA and transfer grades from `gpa_credits` and `qp`. |
-| `v_completed_courses` | Returns one row per `(student_id, course_id)` passed (`is_passing = TRUE`), reporting the latest passing grade alongside summed `course_credits` across passing components (`LECT` + `LAB` + `TUT`). Feeds `prereq_eligibility.py` and `degree_audit.py`. |
+#### Attempt and component model
+
+- `v_transcript` exposes one row per enrollment row. It joins `enrollments`, `terms`, `courses`, and `grade_scale`, and derives `grade_points`, `quality_points`, `credits_earned`, `is_transfer`, `superseded_at`, `is_latest_attempt`, and `counts_for_gpa`.
+- Repeat replacement is per **`(student_id, course_id, sub_type)`**. A later GPA-counting attempt of the same component supersedes earlier attempts of that component. Different components (`LECT`, `LAB`, `TUT`, `PRAC`, `PROJ`) do **not** supersede one another, even in the same term. A later component-only retake therefore replaces only that component and leaves the other components in place.
+- Attempts are ordered by `(term_order, enrollment_id)`. Two sections of the same component in the **same term** replace each other, so only the later section counts in cumulative figures.
+- `W`, `WP`, `I`, `INC`, `P`, `TR`, and rows without a grade never supersede an earlier attempt (`counts_in_gpa = FALSE`). Withdrawing from a retake therefore leaves the earlier grade in place.
+- A superseded row remains visible in `v_transcript`; its `superseded_at` is the `term_order` of the next GPA-counting attempt of the same component, and `is_latest_attempt = FALSE`.
+
+#### `v_transcript`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `enrollment_id` | `bigint` | Source enrollment row |
+| `student_id` | `bigint` | Student identifier |
+| `term_id` | `text` | Term identifier |
+| `academic_year` | `text` | Term academic year label |
+| `season` | `text` | `FALL`, `SPRG`, or `SUMMER` |
+| `term_order` | `integer` | Chronological sort key |
+| `course_id` | `bigint` | Canonical course identity |
+| `course_code` | `text` | Code as printed on the transcript |
+| `course_title` | `text` | `courses.title` |
+| `sub_type` | `text` | Component type |
+| `section` | `text` | Section identifier |
+| `grade` | `text` | Grade, or `NULL` while in progress |
+| `credits` | `numeric` | Attempted credits from the enrollment |
+| `is_in_progress` | `boolean` | Generated from `grade IS NULL` |
+| `grade_points` | `numeric` | `grade_scale.quality_points`; `NULL` when the grade has no points |
+| `counts_in_gpa` | `boolean` | `COALESCE(grade_scale.counts_in_gpa, FALSE)` |
+| `is_passing` | `boolean` | `COALESCE(grade_scale.is_passing, FALSE)` |
+| `quality_points` | `numeric` | Official `enrollments.quality_points` when present; otherwise `credits * grade_points` for GPA-counting grades, else `0` |
+| `credits_earned` | `numeric` | Official `enrollments.credits_earned` when present; otherwise `credits` for passing grades, else `0` |
+| `is_transfer` | `boolean` | `enrollments.is_transfer OR grade = 'TR'` |
+| `superseded_at` | `integer` | `term_order` of the next GPA-counting attempt of the same `(student_id, course_id, sub_type)`, or `NULL` if none |
+| `is_latest_attempt` | `boolean` | `superseded_at IS NULL` |
+| `counts_for_gpa` | `boolean` | `counts_in_gpa AND superseded_at IS NULL` |
+
+#### `v_term_gpa`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `student_id` | `bigint` | Student identifier |
+| `term_id` | `text` | Term identifier |
+| `attempted` | `numeric` | Term attempted credits, excluding transfer rows |
+| `earned` | `numeric` | Term earned credits for attempts not superseded as of the term |
+| `gpa_credits` | `numeric` | Term GPA credits for GPA-counting attempts not superseded as of the term |
+| `qp` | `numeric` | Term quality points for the same attempts |
+| `transfer` | `numeric` | Term transfer credits earned |
+| `term_gpa` | `numeric` | `round(qp / gpa_credits, 2)`, or `NULL` when `gpa_credits = 0` |
+| `cum_attempted` | `numeric` | Cumulative attempted credits through the term, counting every non-transfer attempt |
+| `cum_earned` | `numeric` | Cumulative earned credits through the term, excluding attempts already superseded as of the term |
+| `cum_gpa_credits` | `numeric` | Cumulative GPA credits under the same as-of supersession rule |
+| `cum_qp` | `numeric` | Cumulative quality points under the same as-of supersession rule |
+| `cum_transfer` | `numeric` | Cumulative transfer credits earned through the term |
+| `cum_gpa` | `numeric` | `round(cum_qp / cum_gpa_credits, 2)`, or `NULL` when `cum_gpa_credits = 0` |
+
+The cumulative columns include every transcript row whose `term_order` is less than or equal to the current term, and exclude a superseded attempt once the current term reaches its `superseded_at` term. Term figures apply the same rule within the term.
+
+#### `v_completed_courses`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `student_id` | `bigint` | Student identifier |
+| `course_id` | `bigint` | Canonical course identity |
+| `course_code` | `text` | Code of the selected passing attempt |
+| `grade` | `text` | Selected passing grade |
+| `grade_points` | `numeric` | Grade points of the selected attempt; `NULL` for `P`/`TR` |
+| `term_id` | `text` | Term of the selected attempt |
+| `course_credits` | `numeric` | Sum of the best passing component credit value per `sub_type` across attempts |
+
+- Returns one row per `(student_id, course_id)` that has a passing component.
+- If a course has **any credit-bearing component**, only a credit-bearing pass can complete it. A passing 0-credit tutorial or lab therefore cannot complete a course whose lecture was failed or withdrawn.
+- A lab/tutorial-only course with no credit-bearing component is still reported as completed with `course_credits = 0`.
+- `grade`, `grade_points`, `course_code`, and `term_id` come from the chosen passing attempt: highest `grade_points` first (`NULLS LAST`), then latest `term_order`, then latest `enrollment_id`. A letter grade therefore wins over `P`/`TR`.
+- `course_credits` takes the best passing row of each `sub_type` across all attempts (highest `grade_points`, then latest term, then latest enrollment) and sums those component values. This keeps a lecture passed in one term and a lab retaken later at the full course total, while two sections of the same component still count once.
+- The view is the `completed` input for `app.services.prereq_eligibility` and the degree audit.
 
 ### Student Record Indexes
 
-| Index Name | Table | Columns | Query Served & Justification |
+| Index | Table | Columns / predicate | Purpose |
 | --- | --- | --- | --- |
-| `idx_enroll_student` | `enrollments` | `(student_id)` | Per-student transcript lookups and `ON DELETE CASCADE`. |
-| `idx_enroll_student_term` | `enrollments` | `(student_id, term_id)` | Per-student per-term enrollment queries (`WHERE student_id = $1 AND term_id = $2`). |
-| `idx_enroll_student_course` | `enrollments` | `(student_id, course_id)` | Repeat-attempt window functions and prerequisite checks. |
-| `idx_enroll_course` | `enrollments` | `(course_code)` | Course-history and alias lookups (`WHERE course_code = $1`). |
-| `idx_enroll_term` | `enrollments` | `(term_id)` | Term-level enrollment aggregations. |
-| `idx_test_scores_student` | `test_scores` | `(student_id)` | Per-student test score lookups and `ON DELETE CASCADE`. |
-| `term_summaries_pkey` | `term_summaries` | `(student_id, term_id)` | Composite PK index serving per-student term summary queries and `ON DELETE CASCADE`. |
+| `idx_enroll_student` | `enrollments` | `(student_id)` | Per-student transcript lookups and `ON DELETE CASCADE` |
+| `idx_enroll_student_term` | `enrollments` | `(student_id, term_id)` | Per-student per-term queries |
+| `idx_enroll_term` | `enrollments` | `(term_id)` | Term-level aggregations |
+| `idx_enroll_course` | `enrollments` | `(course_code)` | Course-history and alias lookups |
+| `idx_enroll_course_id` | `enrollments` | `(course_id)` | Canonical course lookups |
+| `idx_enroll_student_course` | `enrollments` | `(student_id, course_id)` | Repeat-attempt windows and prerequisite checks |
+| `idx_test_scores_student` | `test_scores` | `(student_id)` | Per-student test lookups and `ON DELETE CASCADE` |
+| `term_summaries_pkey` | `term_summaries` | `(student_id, term_id)` | Composite PK index for per-student term summaries |
 
 ---
 
 ## Chat Persistence Schema (`0006_chat_persistence.sql`)
 
-The chat persistence schema stores platform users, multi-turn conversation sessions, individual message turns (with RAG source citations and generation telemetry), and per-message user feedback. It unblocks:
-- **Task 3.5:** Multi-turn conversation memory
-- **Task 7.2:** Streaming chat endpoint
-- **Task 7.8:** Structured RAG citations
-- **Task 7.9:** Authentication and user-to-transcript linking
+The chat persistence schema stores platform users, multi-turn conversation sessions, individual message turns (with RAG source citations and generation telemetry), and per-message user feedback. It supports multi-turn conversation memory, the streaming chat endpoint, structured RAG citations, and authenticated user-to-transcript linking.
 
 ### Entity-Relationship Diagram
 
@@ -275,20 +524,21 @@ erDiagram
 
 ### Chat Table Definitions
 
-#### 1. `users`
+#### `users`
+
 Minimal user identity table required for conversation ownership.
-- **Future Extension (Task 7.9):** Authentication will extend this table once the login model is finalized. A `student_id` column is intentionally omitted here; the link to `students(student_id)` in `0005_student_records.sql` will be decided in Task 7.9.
 
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | `NOT NULL` | `gen_random_uuid()` | `PRIMARY KEY` |
 | `email` | `text` | `NOT NULL` | — | `UNIQUE` |
 | `role` | `text` | `NOT NULL` | — | `CHECK (role IN ('student', 'faculty', 'admin'))` |
-| `faculty` | `text` | `NULL` | `NULL` | Optional faculty/school affiliation (e.g., `'ITCS'`) |
+| `faculty` | `text` | `NULL` | `NULL` | Optional faculty/school affiliation (e.g. `'ITCS'`) |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Account creation timestamp |
 
-#### 2. `chat_sessions`
-Groups messages into a single conversation thread under a user and domain.
+**Future extension:** authentication work will extend this table once the login model is finalized. A `student_id` column is intentionally omitted here; the link to `students(student_id)` will be decided then.
+
+#### `chat_sessions`
 
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
@@ -296,24 +546,24 @@ Groups messages into a single conversation thread under a user and domain.
 | `user_id` | `uuid` | `NOT NULL` | — | `REFERENCES users(id) ON DELETE CASCADE` |
 | `domain` | `text` | `NOT NULL` | — | `CHECK (domain IN ('advising', 'internships', 'general'))` (parking is paused) |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Session creation timestamp |
-| `last_message_at` | `timestamptz` | `NOT NULL` | `now()` | Updated when a new message is appended; drives sidebar sorting |
+| `last_message_at` | `timestamptz` | `NOT NULL` | `now()` | Updated by the application when a message is appended; drives sidebar sorting |
 
-#### 3. `chat_messages`
-Stores each turn (`user`, `assistant`, or `system`) in a conversation session.
+#### `chat_messages`
 
 | Column | Type | Null | Default | Constraints & Notes |
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | `NOT NULL` | `gen_random_uuid()` | `PRIMARY KEY` |
 | `session_id` | `uuid` | `NOT NULL` | — | `REFERENCES chat_sessions(id) ON DELETE CASCADE` |
 | `role` | `text` | `NOT NULL` | — | `CHECK (role IN ('user', 'assistant', 'system'))` |
-| `content` | `text` | `NOT NULL` | — | Raw UTF-8 message body (Arabic/English/mixed) |
-| `citations` | `jsonb` | `NOT NULL` | `'[]'::jsonb` | JSON array of RAG source citations (`[{"chunk_id": "...", "source_file": "...", "score": 0.87}]`) |
+| `content` | `text` | `NOT NULL` | — | Raw UTF-8 message body (Arabic, English, or mixed) |
+| `citations` | `jsonb` | `NOT NULL` | `'[]'::jsonb` | RAG source citation array, e.g. `[{"document": "cs_new_bylaws_25.md", "article": "Article 15", "page": 12, "chunk_id": "cs_new_bylaws_25.md#0042"}]` |
 | `prompt_version` | `text` | `NULL` | `NULL` | Identifier of the system prompt template used |
 | `token_count` | `integer` | `NULL` | `NULL` | `CHECK (token_count IS NULL OR token_count >= 0)` |
 | `latency_ms` | `integer` | `NULL` | `NULL` | `CHECK (latency_ms IS NULL OR latency_ms >= 0)` |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Turn creation timestamp |
 
-#### 4. `message_feedback`
+#### `message_feedback`
+
 Stores at most one thumbs-up (`+1`) or thumbs-down (`-1`) rating and optional comment per message.
 
 | Column | Type | Null | Default | Constraints & Notes |
@@ -325,8 +575,8 @@ Stores at most one thumbs-up (`+1`) or thumbs-down (`-1`) rating and optional co
 
 ### Chat Indexes
 
-| Index Name | Table | Columns | Query Served & Justification |
+| Index | Table | Columns | Purpose |
 | --- | --- | --- | --- |
-| `idx_chat_messages_session_created` | `chat_messages` | `(session_id, created_at)` | Loads a conversation's messages in chronological order (`WHERE session_id = $1 ORDER BY created_at ASC`) for multi-turn memory (Task 3.5) and chat UI rendering (Task 7.2). Also indexes the `session_id` FK for `ON DELETE CASCADE`. |
-| `idx_chat_sessions_user_last_msg` | `chat_sessions` | `(user_id, last_message_at DESC)` | Loads a user's session-history sidebar ordered newest-first (`WHERE user_id = $1 ORDER BY last_message_at DESC`). Also indexes the `user_id` FK for `ON DELETE CASCADE`. |
-| `message_feedback_pkey` | `message_feedback` | `(message_id)` | Implicit PK B-tree index; enforces 1:0..1 feedback per message and covers the `message_id` FK for `ON DELETE CASCADE`. |
+| `idx_chat_messages_session_created` | `chat_messages` | `(session_id, created_at)` | Loads a conversation's messages chronologically and indexes the `session_id` foreign key |
+| `idx_chat_sessions_user_last_msg` | `chat_sessions` | `(user_id, last_message_at DESC)` | Loads a user's session-history sidebar newest-first and indexes the `user_id` foreign key |
+| `message_feedback_pkey` | `message_feedback` | `(message_id)` | Implicit PK index; enforces one feedback row per message and covers the foreign key |

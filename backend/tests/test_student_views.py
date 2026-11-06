@@ -285,6 +285,182 @@ async def test_completed_courses_include_tutorial_and_component_credits(pool) ->
     assert rows[mixed] == Decimal("4")
 
 
+async def test_same_term_components_all_count_for_gpa(pool) -> None:
+    """A graded 0-credit lab must not replace the lecture in its own term."""
+    course = await _new_course(pool, "CMP 101", 3)
+    await pool.execute("INSERT INTO students (student_id) VALUES (3)")
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (3, '2024FALL', $1, 'CMP 101', 'LECT', '01', 3, 'A'), "
+        "       (3, '2024FALL', $1, 'CMP 101', 'LAB', '01', 0, 'A')",
+        course,
+    )
+
+    row = await gpa(pool, 3, "2024FALL")
+    assert row["attempted"] == Decimal("3")
+    assert row["earned"] == Decimal("3")
+    assert row["gpa_credits"] == Decimal("3")
+    assert row["term_gpa"] == Decimal("4.00")
+
+    components = await pool.fetch(
+        "SELECT sub_type, counts_for_gpa FROM v_transcript "
+        "WHERE student_id = 3 AND course_id = $1 ORDER BY sub_type",
+        course,
+    )
+    assert [(r["sub_type"], r["counts_for_gpa"]) for r in components] == [
+        ("LAB", True),
+        ("LECT", True),
+    ]
+
+    assert await pool.fetchval(
+        "SELECT course_credits FROM v_completed_courses "
+        "WHERE student_id = 3 AND course_id = $1",
+        course,
+    ) == Decimal("3")
+
+
+async def test_same_term_credit_lab_adds_to_gpa_and_credits(pool) -> None:
+    """A credit-bearing lab is part of the same-term course attempt."""
+    course = await _new_course(pool, "CMP 106", 3)
+    await pool.execute("INSERT INTO students (student_id) VALUES (3)")
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (3, '2024FALL', $1, 'CMP 106', 'LECT', '01', 3, 'A'), "
+        "       (3, '2024FALL', $1, 'CMP 106', 'LAB', '01', 1, 'A')",
+        course,
+    )
+
+    row = await gpa(pool, 3, "2024FALL")
+    assert row["attempted"] == Decimal("4")
+    assert row["earned"] == Decimal("4")
+    assert row["gpa_credits"] == Decimal("4")
+    assert row["term_gpa"] == Decimal("4.00")
+
+    assert await pool.fetchval(
+        "SELECT course_credits FROM v_completed_courses "
+        "WHERE student_id = 3 AND course_id = $1",
+        course,
+    ) == Decimal("4")
+
+
+async def test_component_only_retake_keeps_other_components(pool) -> None:
+    """Retaking only the lab must not supersede the earlier lecture."""
+    course = await _new_course(pool, "CMP 102", 3)
+    await pool.execute("INSERT INTO students (student_id) VALUES (3)")
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (3, '2023FALL', $1, 'CMP 102', 'LECT', '01', 3, 'A'), "
+        "       (3, '2023FALL', $1, 'CMP 102', 'LAB', '01', 1, 'A'), "
+        "       (3, '2024FALL', $1, 'CMP 102', 'LAB', '01', 1, 'A')",
+        course,
+    )
+
+    first = await gpa(pool, 3, "2023FALL")
+    assert first["earned"] == Decimal("4")
+    assert first["gpa_credits"] == Decimal("4")
+    assert first["term_gpa"] == Decimal("4.00")
+
+    last = await gpa(pool, 3, "2024FALL")
+    assert last["cum_earned"] == Decimal("4")
+    assert last["cum_gpa"] == Decimal("4.00")
+
+    lecture = await pool.fetchrow(
+        "SELECT superseded_at, counts_for_gpa FROM v_transcript "
+        "WHERE student_id = 3 AND course_id = $1 AND sub_type = 'LECT'",
+        course,
+    )
+    assert lecture["superseded_at"] is None
+    assert lecture["counts_for_gpa"] is True
+
+    labs = await pool.fetch(
+        "SELECT term_id, counts_for_gpa FROM v_transcript "
+        "WHERE student_id = 3 AND course_id = $1 AND sub_type = 'LAB' "
+        "ORDER BY term_id",
+        course,
+    )
+    assert [(r["term_id"], r["counts_for_gpa"]) for r in labs] == [
+        ("2023FALL", False),
+        ("2024FALL", True),
+    ]
+
+    assert await pool.fetchval(
+        "SELECT course_credits FROM v_completed_courses "
+        "WHERE student_id = 3 AND course_id = $1",
+        course,
+    ) == Decimal("4")
+
+
+async def test_zero_credit_component_cannot_complete_a_failed_course(pool) -> None:
+    """A passing tutorial must not complete a course whose lecture was failed."""
+    course = await _new_course(pool, "CMP 103", 3)
+    await pool.execute("INSERT INTO students (student_id) VALUES (3)")
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (3, '2023FALL', $1, 'CMP 103', 'LECT', '01', 3, 'F'), "
+        "       (3, '2023FALL', $1, 'CMP 103', 'TUT', '01', 0, 'A')",
+        course,
+    )
+
+    assert await pool.fetchval(
+        "SELECT count(*) FROM v_completed_courses "
+        "WHERE student_id = 3 AND course_id = $1",
+        course,
+    ) == 0
+    assert course not in await load_completed(pool, 3)
+
+
+async def test_completed_course_uses_credit_bearing_pass(pool) -> None:
+    """An older 0-credit tutorial pass must not hide a later lecture pass."""
+    course = await _new_course(pool, "CMP 104", 4)
+    await pool.execute("INSERT INTO students (student_id) VALUES (3)")
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (3, '2023FALL', $1, 'CMP 104', 'TUT', '01', 0, 'A'), "
+        "       (3, '2024FALL', $1, 'CMP 104', 'LECT', '01', 4, 'B-')",
+        course,
+    )
+
+    row = await pool.fetchrow(
+        "SELECT grade, term_id, course_credits FROM v_completed_courses "
+        "WHERE student_id = 3 AND course_id = $1",
+        course,
+    )
+    assert row["grade"] == "B-"
+    assert row["term_id"] == "2024FALL"
+    assert row["course_credits"] == Decimal("4")
+
+
+async def test_zero_credit_only_course_still_counts_as_completed(pool) -> None:
+    """A lab/tutorial-only course with no credit-bearing row is not lost."""
+    course = await _new_course(pool, "CMP 105", 0)
+    await pool.execute("INSERT INTO students (student_id) VALUES (3)")
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (3, '2023FALL', $1, 'CMP 105', 'LAB', '01', 0, 'A')",
+        course,
+    )
+
+    row = await pool.fetchrow(
+        "SELECT grade, course_credits FROM v_completed_courses "
+        "WHERE student_id = 3 AND course_id = $1",
+        course,
+    )
+    assert row["grade"] == "A"
+    assert row["course_credits"] == Decimal("0")
+
+
 async def test_transfer_flag_and_in_progress_are_derived(pool) -> None:
     math = await load_course_id(pool, "MATH 121")
     await pool.execute(
