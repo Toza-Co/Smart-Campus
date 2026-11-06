@@ -174,7 +174,10 @@ def prepare(rows: list[EnrollmentRow]) -> Prepared:
     for row in rows:
         term = term_for(row.academic_year, row.term)
         out.terms[term.term_id] = term
-        if row.student_id not in latest_order or term.term_order >= latest_order[row.student_id]:
+        if (
+            row.student_id not in latest_order
+            or term.term_order >= latest_order[row.student_id]
+        ):
             latest_order[row.student_id] = term.term_order
             out.students[row.student_id] = (row.curriculum, row.department)
         raw_code = row.course_id.strip().upper()
@@ -264,7 +267,11 @@ async def load_into_db(
                         f"course code {course_code!r} could not be resolved to a course"
                     )
                 db_key: EnrollmentDbKey = (
-                    student_id, term_id, course_id, sub_type, section
+                    student_id,
+                    term_id,
+                    course_id,
+                    sub_type,
+                    section,
                 )
                 if db_key in rows:
                     counts["course_id_collisions"] += 1
@@ -365,17 +372,17 @@ async def _run(args: argparse.Namespace) -> int:
     await migrate_database(settings.DATABASE_URL)
     pool = await create_pool(settings.DATABASE_URL)
     try:
-        result = await load_into_db(pool, prepared, replace=args.replace)
+        loaded = await load_into_db(pool, prepared, replace=args.replace)
     except ValueError as exc:
         logger.error("%s", exc)
         return EXIT_FAILURE
     finally:
         await pool.close()
-    print(f"  written             : {result.counts}")
-    if result.stub_codes:
+    print(f"  written             : {loaded.counts}")
+    if loaded.stub_codes:
         print(
-            f"  stub courses ({len(result.stub_codes)}) not in the catalog: "
-            + ", ".join(result.stub_codes)
+            f"  stub courses ({len(loaded.stub_codes)}) not in the catalog: "
+            + ", ".join(loaded.stub_codes)
         )
     return EXIT_OK
 

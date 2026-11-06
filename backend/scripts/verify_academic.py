@@ -98,7 +98,6 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.ingestion.load_academic_plan import (  # noqa: E402
     _PAGE_RE,
-    _course_shape,
     _is_separator,
     _split_row,
     parse_plan_markdown,

@@ -84,7 +84,15 @@ def test_slash_cells_return_every_code():
 
 @pytest.mark.parametrize(
     "raw",
-    ["CSC 3xx", "CSC/AIS 4xx", "XXXX XXX", "HUMA 2xx", "High School certificate", "", "None"],
+    [
+        "CSC 3xx",
+        "CSC/AIS 4xx",
+        "XXXX XXX",
+        "HUMA 2xx",
+        "High School certificate",
+        "",
+        "None",
+    ],
 )
 def test_placeholders_and_free_text_pass_through(raw):
     assert normalize_course_code(raw) == raw.strip()
@@ -96,9 +104,7 @@ def test_none_becomes_empty_string():
     assert parse_course_code(None) is None
 
 
-@pytest.mark.parametrize(
-    "raw", ["CSCI205", "huma001/101", "csc 103", "MATH-211I"]
-)
+@pytest.mark.parametrize("raw", ["CSCI205", "huma001/101", "csc 103", "MATH-211I"])
 def test_idempotent(raw):
     once = normalize_course_code(raw)
     assert normalize_course_code(once) == once
@@ -204,7 +210,9 @@ def test_normalize_code_returns_unknown_text_trimmed():
 
 
 def test_prerequisite_text_keeps_source_spelling():
-    p = parse_prerequisites("CSCI 204 Data Structures and Algorithms, MATH 202 Probability")
+    p = parse_prerequisites(
+        "CSCI 204 Data Structures and Algorithms, MATH 202 Probability"
+    )
     assert p.group_codes() == [["CSCI 204"], ["MATH 202"]]
 
 
@@ -214,9 +222,16 @@ def test_enrollment_export_codes_are_normalized_before_loading():
 
     def row(course_id, section="01"):
         return EnrollmentRow(
-            student_id=1, academic_year=2023, term="FALL", curriculum="CS25",
-            department="CS", course_id=course_id, course_sub_type="LECT",
-            course_section=section, credits=3.0, grade="A",
+            student_id=1,
+            academic_year=2023,
+            term="FALL",
+            curriculum="CS25",
+            department="CS",
+            course_id=course_id,
+            course_sub_type="LECT",
+            course_section=section,
+            credits=3.0,
+            grade="A",
         )
 
     p = prepare(

@@ -147,9 +147,7 @@ def test_eligibility_unknown_student_is_404_and_skips_the_service(
 
 
 def test_eligibility_requires_a_course_parameter() -> None:
-    response = _client(FakeConnection()).get(
-        "/api/v1/advising/students/1/eligibility"
-    )
+    response = _client(FakeConnection()).get("/api/v1/advising/students/1/eligibility")
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"

@@ -58,12 +58,6 @@ if str(BACKEND_DIR) not in sys.path:
 from app.services.document_parser import (  # noqa: E402
     DocumentParserError,
     ExtractionConfig,
-    parse_pdf,
-    render_markdown,
-)
-from app.services.document_parser import (  # noqa: E402
-    DocumentParserError,
-    ExtractionConfig,
     StudentRecordError,
     parse_pdf,
     parse_student_records_yaml,

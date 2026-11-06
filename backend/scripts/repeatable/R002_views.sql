@@ -108,7 +108,8 @@ WITH term_stats AS (
         SUM(CASE WHEN (superseded_at IS NULL OR superseded_at > term_order)
                    AND counts_in_gpa
                  THEN credits ELSE 0 END) AS gpa_credits,
-        SUM(CASE WHEN superseded_at IS NULL OR superseded_at > term_order
+        SUM(CASE WHEN (superseded_at IS NULL OR superseded_at > term_order)
+                   AND counts_in_gpa
                  THEN quality_points ELSE 0 END) AS qp,
         SUM(CASE WHEN is_transfer
                    AND (superseded_at IS NULL OR superseded_at > term_order)
@@ -125,7 +126,7 @@ cumulative AS (
                  THEN r.credits_earned ELSE 0 END) AS cum_earned,
         SUM(CASE WHEN r.counts_in_gpa AND (r.superseded_at IS NULL OR r.superseded_at > s.term_order)
                  THEN r.credits ELSE 0 END) AS cum_gpa_credits,
-        SUM(CASE WHEN r.superseded_at IS NULL OR r.superseded_at > s.term_order
+        SUM(CASE WHEN r.counts_in_gpa AND (r.superseded_at IS NULL OR r.superseded_at > s.term_order)
                  THEN r.quality_points ELSE 0 END) AS cum_qp,
         SUM(CASE WHEN r.is_transfer AND (r.superseded_at IS NULL OR r.superseded_at > s.term_order)
                  THEN r.credits_earned ELSE 0 END) AS cum_transfer
@@ -142,13 +143,13 @@ SELECT
     s.gpa_credits,
     s.qp,
     s.transfer,
-    CASE WHEN s.gpa_credits > 0 THEN ROUND(s.qp / s.gpa_credits, 2) END AS term_gpa,
+    CASE WHEN s.gpa_credits > 0 THEN ROUND((s.qp / s.gpa_credits)::numeric, 2) END AS term_gpa,
     c.cum_attempted,
     c.cum_earned,
     c.cum_gpa_credits,
     c.cum_qp,
     c.cum_transfer,
-    CASE WHEN c.cum_gpa_credits > 0 THEN ROUND(c.cum_qp / c.cum_gpa_credits, 2) END AS cum_gpa
+    CASE WHEN c.cum_gpa_credits > 0 THEN ROUND((c.cum_qp / c.cum_gpa_credits)::numeric, 2) END AS cum_gpa
 FROM term_stats s
 JOIN cumulative c ON c.student_id = s.student_id AND c.term_id = s.term_id;
 

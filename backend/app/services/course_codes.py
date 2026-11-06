@@ -87,9 +87,7 @@ PROGRAM_SUFFIXES: dict[str, str] = {
     "I": "AI",
 }
 
-_CODE_RE = re.compile(
-    r"^([A-Z]{2,5})[\s._-]*(\d{3,4})[\s._-]*([A-Z])?$"
-)
+_CODE_RE = re.compile(r"^([A-Z]{2,5})[\s._-]*(\d{3,4})[\s._-]*([A-Z])?$")
 _NUMBER_ONLY_RE = re.compile(r"^(\d{3,4})([A-Z])?$")
 
 

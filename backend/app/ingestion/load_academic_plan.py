@@ -156,7 +156,6 @@ from app.services.course_registry import CourseSpec, alias_map, sync_courses
 from app.services.prereq_parser import (
     ParsedPrereq,
     PrereqRef,
-    is_placeholder_code,
     normalize_code,
     parse_prerequisites,
 )
@@ -824,7 +823,7 @@ def _is_summary_table(rows: list[list[str]]) -> bool:
 
 def _process_table(lines: list[str], st: _Scan) -> None:
     plan = st.plan
-    rows = [_split_row(l) for l in lines]
+    rows = [_split_row(ln) for ln in lines]
     rows = [r for r in rows if not _is_separator(r)]
 
     announced = st.plan_pending and st.plan_pending_page == st.page
@@ -889,7 +888,7 @@ def _process_table(lines: list[str], st: _Scan) -> None:
         st.pending_labels.clear()
         st.records.append((b, st.context, st.page))
     st.carry = b
-    if leftover_fragment:
+    if leftover_fragment and first is not None:
         # The extractor left the tail of the previous page's last cell on its
         # own row (a wrapped prerequisite such as "CSC 313 Operating Systems").
         # It carries no row data, so drop it instead of reading it as a label.
@@ -1461,10 +1460,7 @@ async def _write_req(
         await conn.executemany(
             "INSERT INTO degree_requirement_patterns "
             "(requirement_id, subject_prefix, min_level, max_level) VALUES ($1, $2, $3, $4)",
-            [
-                (rid, p, req.pattern.min_level, req.pattern.max_level)
-                for p in prefixes
-            ],
+            [(rid, p, req.pattern.min_level, req.pattern.max_level) for p in prefixes],
         )
     for child in req.children:
         await _write_req(
@@ -1499,8 +1495,7 @@ async def load_into_db(
     source = plan.source_file or None
     aliases = alias_map()
     specs = [
-        CourseSpec(c.code, c.title or c.code, c.credits)
-        for c in plan.courses.values()
+        CourseSpec(c.code, c.title or c.code, c.credits) for c in plan.courses.values()
     ]
     specs.extend(
         CourseSpec(
@@ -1553,7 +1548,9 @@ async def load_into_db(
             def course_id_for(code: str) -> int:
                 course_id = code_to_course_id.get(normalize_course_code(code))
                 if course_id is None:
-                    raise ValueError(f"course code {code!r} was not written to the catalog")
+                    raise ValueError(
+                        f"course code {code!r} was not written to the catalog"
+                    )
                 return course_id
 
             # 2. Prerequisite rules: replace per course so re-runs never duplicate groups.
@@ -1681,9 +1678,7 @@ async def load_into_db(
                     [track for track, _year in written_keys],
                     [year for _track, year in written_keys],
                 )
-                counts["pruned_plans"] = (
-                    int(status.rsplit(" ", 1)[-1]) if status else 0
-                )
+                counts["pruned_plans"] = int(status.rsplit(" ", 1)[-1]) if status else 0
     return counts
 
 

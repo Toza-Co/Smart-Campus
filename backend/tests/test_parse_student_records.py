@@ -57,7 +57,10 @@ def test_valid_rows_are_typed(tmp_path):
 
 def test_sha256_matches_the_file_bytes(tmp_path):
     path = build_workbook(tmp_path / "r.xlsx", [record()])
-    assert parse_student_records(path).sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert (
+        parse_student_records(path).sha256
+        == hashlib.sha256(path.read_bytes()).hexdigest()
+    )
 
 
 def test_primary_rows_and_distinct_students(tmp_path):
@@ -111,9 +114,7 @@ def test_missing_header_raises(tmp_path):
 
 
 def test_header_beyond_the_scan_window_is_not_found(tmp_path):
-    path = build_workbook(
-        tmp_path / "r.xlsx", [record()], title_rows=[["filler"]] * 25
-    )
+    path = build_workbook(tmp_path / "r.xlsx", [record()], title_rows=[["filler"]] * 25)
     with pytest.raises(StudentRecordError, match="header row not found"):
         parse_student_records(path)
 
@@ -156,8 +157,28 @@ def test_missing_credits_cell_reads_as_zero(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "grade", ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "F",
-              "P", "W", "WP", "WF", "TR", "I", "INC"]
+    "grade",
+    [
+        "A+",
+        "A",
+        "A-",
+        "B+",
+        "B",
+        "B-",
+        "C+",
+        "C",
+        "C-",
+        "D+",
+        "D",
+        "F",
+        "P",
+        "W",
+        "WP",
+        "WF",
+        "TR",
+        "I",
+        "INC",
+    ],
 )
 def test_every_documented_grade_is_accepted(tmp_path, grade):
     assert parse(tmp_path, [record(grade=grade)]).rows[0].grade == grade
@@ -165,7 +186,8 @@ def test_every_documented_grade_is_accepted(tmp_path, grade):
 
 def test_text_cells_are_stripped(tmp_path):
     row = parse(
-        tmp_path, [record(curriculum=" CS25 ", department=" CS ", course_id=" CSC 205 ")]
+        tmp_path,
+        [record(curriculum=" CS25 ", department=" CS ", course_id=" CSC 205 ")],
     ).rows[0]
     assert (row.curriculum, row.department, row.course_id) == ("CS25", "CS", "CSC 205")
 
@@ -232,7 +254,9 @@ def test_falls_back_to_the_first_sheet_when_the_default_is_absent(tmp_path):
 
 
 def test_explicit_sheet_name_wins(tmp_path):
-    path = build_workbook(tmp_path / "r.xlsx", [record()], sheet="Other", extra_sheets=["First"])
+    path = build_workbook(
+        tmp_path / "r.xlsx", [record()], sheet="Other", extra_sheets=["First"]
+    )
     assert parse_student_records(path, sheet_name="Other").sheet_name == "Other"
 
 

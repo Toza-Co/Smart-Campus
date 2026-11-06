@@ -41,8 +41,9 @@
 --
 -- students.curriculum and students.department are taken from the student's latest
 -- term in the export. The other student columns are filled from other sources and
--- the loader never overwrites them.
- 
+-- the loader never overwrites them. Note: linking users (0006_chat_persistence)
+-- to students(student_id) is deferred to Task 7.9 (authentication).
+
 CREATE TABLE students (
     student_id      BIGINT PRIMARY KEY,
     full_name       TEXT,
@@ -54,14 +55,14 @@ CREATE TABLE students (
     department      TEXT,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
- 
+
 CREATE TABLE terms (
     term_id       TEXT PRIMARY KEY,
     academic_year TEXT NOT NULL,
     season        TEXT NOT NULL CHECK (season IN ('FALL', 'SPRG', 'SUMMER')),
     term_order    INTEGER NOT NULL UNIQUE
 );
- 
+
 CREATE TABLE enrollments (
     enrollment_id  BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     student_id     BIGINT NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,
@@ -76,23 +77,25 @@ CREATE TABLE enrollments (
     grade          TEXT REFERENCES grade_scale(grade),
     is_in_progress BOOLEAN GENERATED ALWAYS AS (grade IS NULL) STORED,
     credits_earned NUMERIC(5,2) CHECK (credits_earned IS NULL OR credits_earned >= 0),
-    quality_points NUMERIC(6,2),
+    quality_points NUMERIC(6,2) CHECK (quality_points IS NULL OR quality_points >= 0),
     is_transfer    BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT uq_enrollment_attempt
         UNIQUE (student_id, term_id, course_id, sub_type, section)
 );
- 
+
 CREATE INDEX idx_enroll_student ON enrollments(student_id);
- 
+
+CREATE INDEX idx_enroll_student_term ON enrollments(student_id, term_id);
+
 CREATE INDEX idx_enroll_term ON enrollments(term_id);
- 
+
 CREATE INDEX idx_enroll_course ON enrollments(course_code);
- 
+
 CREATE INDEX idx_enroll_course_id ON enrollments(course_id);
- 
+
 -- Eligibility and the degree audit read one student's courses repeatedly.
 CREATE INDEX idx_enroll_student_course ON enrollments(student_id, course_id);
- 
+
 -- grade = 'TR' is the single source of truth for transfer credit. The flag is
 -- kept in sync for every writer, including direct SQL.
 CREATE OR REPLACE FUNCTION sync_enrollment_transfer() RETURNS trigger
@@ -105,34 +108,33 @@ END $$;
 CREATE TRIGGER trg_enrollment_transfer
 BEFORE INSERT OR UPDATE OF grade, is_transfer ON enrollments
 FOR EACH ROW EXECUTE FUNCTION sync_enrollment_transfer();
- 
+
 CREATE TABLE test_scores (
     test_id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     student_id BIGINT NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,
     test_name  TEXT NOT NULL,
     test_date  DATE,
-    score      NUMERIC(5,2)
+    score      NUMERIC(5,2) CHECK (score IS NULL OR score >= 0)
 );
- 
+
 CREATE INDEX idx_test_scores_student ON test_scores(student_id);
- 
+
 CREATE TABLE term_summaries (
     student_id            BIGINT NOT NULL REFERENCES students(student_id) ON DELETE CASCADE,
     term_id               TEXT   NOT NULL REFERENCES terms(term_id),
-    attempted_credits     NUMERIC(5,2) NOT NULL DEFAULT 0,
-    earned_credits        NUMERIC(5,2) NOT NULL DEFAULT 0,
-    total_credits         NUMERIC(5,2) NOT NULL DEFAULT 0,
-    gpa_credits           NUMERIC(5,2) NOT NULL DEFAULT 0,
-    transfer_credits      NUMERIC(5,2) NOT NULL DEFAULT 0,
-    quality_points        NUMERIC(6,2) NOT NULL DEFAULT 0,
-    term_gpa              NUMERIC(4,2),
-    cum_attempted_credits NUMERIC(6,2) NOT NULL DEFAULT 0,
-    cum_earned_credits    NUMERIC(6,2) NOT NULL DEFAULT 0,
-    cum_total_credits     NUMERIC(6,2) NOT NULL DEFAULT 0,
-    cum_gpa_credits       NUMERIC(6,2) NOT NULL DEFAULT 0,
-    cum_transfer_credits  NUMERIC(6,2) NOT NULL DEFAULT 0,
-    cum_quality_points    NUMERIC(8,2) NOT NULL DEFAULT 0,
-    cum_gpa               NUMERIC(4,2),
+    attempted_credits     NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (attempted_credits >= 0),
+    earned_credits        NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (earned_credits >= 0),
+    total_credits         NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (total_credits >= 0),
+    gpa_credits           NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (gpa_credits >= 0),
+    transfer_credits      NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (transfer_credits >= 0),
+    quality_points        NUMERIC(6,2) NOT NULL DEFAULT 0 CHECK (quality_points >= 0),
+    term_gpa              NUMERIC(4,2) CHECK (term_gpa IS NULL OR term_gpa >= 0),
+    cum_attempted_credits NUMERIC(6,2) NOT NULL DEFAULT 0 CHECK (cum_attempted_credits >= 0),
+    cum_earned_credits    NUMERIC(6,2) NOT NULL DEFAULT 0 CHECK (cum_earned_credits >= 0),
+    cum_total_credits     NUMERIC(6,2) NOT NULL DEFAULT 0 CHECK (cum_total_credits >= 0),
+    cum_gpa_credits       NUMERIC(6,2) NOT NULL DEFAULT 0 CHECK (cum_gpa_credits >= 0),
+    cum_transfer_credits  NUMERIC(6,2) NOT NULL DEFAULT 0 CHECK (cum_transfer_credits >= 0),
+    cum_quality_points    NUMERIC(8,2) NOT NULL DEFAULT 0 CHECK (cum_quality_points >= 0),
+    cum_gpa               NUMERIC(4,2) CHECK (cum_gpa IS NULL OR cum_gpa >= 0),
     PRIMARY KEY (student_id, term_id)
 );
- 

@@ -1100,7 +1100,7 @@ class TestRemoveRecurringLines:
         for p in range(5):
             pages[p][0] = "Five Times"
         out = remove_recurring_lines(pages)
-        assert all("Five Times" not in l for l in out)
+        assert all("Five Times" not in ln for ln in out)
 
     def test_ratio_threshold_rounds_up(self):
         cfg = ExtractionConfig(recurring_min_pages=1, recurring_page_ratio=0.5)
@@ -1109,7 +1109,7 @@ class TestRemoveRecurringLines:
         assert remove_recurring_lines(pages, cfg) == pages
         pages[2][0] = "Banner On Two Pages"
         out = remove_recurring_lines(pages, cfg)
-        assert all("Banner On Two Pages" not in l for l in out)
+        assert all("Banner On Two Pages" not in ln for ln in out)
 
     def test_ratio_one_requires_every_page(self):
         cfg = ExtractionConfig(recurring_min_pages=2, recurring_page_ratio=1.0)
@@ -1137,7 +1137,7 @@ class TestRemoveRecurringLines:
         table = ["Name      Age", "Alice     30"]
         pages = [table + [f"b{p}{i}" for i in range(6)] for p in range(5)]
         out = remove_recurring_lines(pages)
-        assert all(l[:2] == table for l in out)
+        assert all(ln[:2] == table for ln in out)
 
     def test_blank_lines_ignored_when_finding_edges(self):
         pages = [
@@ -1155,7 +1155,7 @@ class TestRemoveRecurringLines:
             for p in range(5)
         ]
         out = remove_recurring_lines(pages)
-        assert all("Faculty of Engineering" not in l for l in out)
+        assert all("Faculty of Engineering" not in ln for ln in out)
 
     def test_distinct_text_kept(self):
         pages = [
@@ -1169,7 +1169,7 @@ class TestRemoveRecurringLines:
         # The line is *not* a heading (too long) and is *recurring* → should be removed.
         pages = [[long_line, f"a{p}", f"b{p}"] for p in range(5)]
         out = remove_recurring_lines(pages, cfg)
-        assert all(long_line not in l for l in out)
+        assert all(long_line not in ln for ln in out)
 
 
 # =============================================================================
@@ -1637,7 +1637,7 @@ class TestParsePdfBilingual:
             )
         ]
         r = parse_pdf(make_pdf("heads.pdf", [stored]))
-        lines = [l for l in r.pages[0].markdown.splitlines() if l]
+        lines = [ln for ln in r.pages[0].markdown.splitlines() if ln]
         assert lines[0] == "# الباب الأول"
         assert lines[1] == "## المادة 5"
         assert lines[2] == "### أولاً: التعريفات"

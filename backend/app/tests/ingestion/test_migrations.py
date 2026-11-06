@@ -2,9 +2,11 @@
 
 The first group is pure: it checks which files are still pending, that an edited,
 removed or out-of-order file is rejected, and that line endings do not change a
-checksum. The last two tests need Postgres (``settings.DATABASE_URL``): they apply
-the real ``scripts/migrations`` and ``scripts/repeatable`` files twice and check
-that nothing runs again.
+checksum. The integration tests need Postgres (``settings.DATABASE_URL``): they
+apply the real ``scripts/migrations`` (0001-0006) and ``scripts/repeatable``
+(R001-R002) files, verify that nothing runs again on a second run, verify that
+tampering with a recorded checksum raises ``MigrationError``, and check that
+chat and transcript tables coexist without duplicate table definitions.
 """
 
 from __future__ import annotations
@@ -76,10 +78,33 @@ def test_checksum_ignores_line_endings():
 
 def test_real_files_follow_the_naming_rule_and_have_no_gaps():
     names = sorted(p.name for p in _MIGRATIONS_DIR.glob("*.sql"))
-    assert names, "no migrations found"
+    assert names == [
+        "0001_campus_knowledge.sql",
+        "0002_catalog.sql",
+        "0003_prerequisites.sql",
+        "0004_degree_plans.sql",
+        "0005_student_records.sql",
+        "0006_chat_persistence.sql",
+    ]
     assert all(re.match(r"^\d{4}_[a-z0-9_]+\.sql$", n) for n in names)
     assert [int(n[:4]) for n in names] == list(range(1, len(names) + 1))
-    assert sorted(p.name for p in _REPEATABLE_DIR.glob("R*.sql"))
+    repeatables = sorted(p.name for p in _REPEATABLE_DIR.glob("R*.sql"))
+    assert repeatables == ["R001_grade_scale.sql", "R002_views.sql"]
+
+
+def test_no_duplicate_table_definitions_across_migrations():
+    create_table_re = re.compile(
+        r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z0-9_]+)",
+        re.IGNORECASE,
+    )
+    seen: dict[str, str] = {}
+    for path in sorted(_MIGRATIONS_DIR.glob("*.sql")):
+        for match in create_table_re.finditer(path.read_text(encoding="utf-8")):
+            table = match.group(1).lower()
+            assert (
+                table not in seen
+            ), f"Table {table!r} defined in both {seen[table]} and {path.name}"
+            seen[table] = path.name
 
 
 # --------------------------------------------------------------------------- #
@@ -100,17 +125,76 @@ async def pool():
 async def test_second_run_applies_nothing_and_records_every_file(pool) -> None:
     await apply_migration(pool)
     assert await apply_migration(pool) == []
-    recorded = {r["filename"] for r in await pool.fetch("SELECT filename FROM schema_migrations")}
-    assert recorded == {p.name for p in _MIGRATIONS_DIR.glob("*.sql")}
+    recorded = [
+        r["filename"]
+        for r in await pool.fetch(
+            "SELECT filename FROM schema_migrations ORDER BY filename"
+        )
+    ]
+    assert len(recorded) == 6
+    assert set(recorded) == {p.name for p in _MIGRATIONS_DIR.glob("*.sql")}
 
 
 @pytest.mark.asyncio
 async def test_repeatable_scripts_seed_grades_and_create_views(pool) -> None:
     await apply_migration(pool)
-    assert await pool.fetchval("SELECT is_passing FROM grade_scale WHERE grade = 'F'") is False
-    assert await pool.fetchval("SELECT is_passing FROM grade_scale WHERE grade = 'A'") is True
+    assert (
+        await pool.fetchval("SELECT is_passing FROM grade_scale WHERE grade = 'F'")
+        is False
+    )
+    assert (
+        await pool.fetchval("SELECT is_passing FROM grade_scale WHERE grade = 'A'")
+        is True
+    )
     views = {
         r["viewname"]
-        for r in await pool.fetch("SELECT viewname FROM pg_views WHERE schemaname = 'public'")
+        for r in await pool.fetch(
+            "SELECT viewname FROM pg_views WHERE schemaname = 'public'"
+        )
     }
     assert {"v_transcript", "v_term_gpa", "v_completed_courses"} <= views
+
+
+@pytest.mark.asyncio
+async def test_tampered_checksum_in_schema_migrations_raises_migration_error(
+    pool,
+) -> None:
+    original = await pool.fetchval(
+        "SELECT checksum FROM schema_migrations "
+        "WHERE filename = '0006_chat_persistence.sql'"
+    )
+    assert original is not None
+    try:
+        await pool.execute(
+            "UPDATE schema_migrations SET checksum = 'tampered' "
+            "WHERE filename = '0006_chat_persistence.sql'"
+        )
+        with pytest.raises(MigrationError, match="edited after it was applied"):
+            await apply_migration(pool)
+    finally:
+        await pool.execute(
+            "UPDATE schema_migrations SET checksum = $1 "
+            "WHERE filename = '0006_chat_persistence.sql'",
+            original,
+        )
+
+
+@pytest.mark.asyncio
+async def test_chat_and_transcript_tables_coexist(pool) -> None:
+    rows = await pool.fetch("""
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND table_type = 'BASE TABLE'
+        """)
+    tables = {r["table_name"] for r in rows}
+    expected_chat = {"users", "chat_sessions", "chat_messages", "message_feedback"}
+    expected_transcript = {
+        "students",
+        "terms",
+        "enrollments",
+        "test_scores",
+        "term_summaries",
+    }
+    assert expected_chat <= tables
+    assert expected_transcript <= tables

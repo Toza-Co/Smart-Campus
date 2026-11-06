@@ -144,9 +144,7 @@ async def check(pool, course, completed, concurrent=()):
     completed_ids = {
         await load_course_id(pool, code): grade for code, grade in completed.items()
     }
-    concurrent_ids = {
-        await load_course_id(pool, code) for code in concurrent
-    }
+    concurrent_ids = {await load_course_id(pool, code) for code in concurrent}
     edges = await load_edges(pool, course)
     points = await load_grade_points(pool)
     return is_eligible(edges, completed_ids, concurrent_ids, points)
@@ -242,9 +240,7 @@ async def test_credit_condition_applies_without_course_edges(pool) -> None:
     condition = await load_conditions(pool, "CSCI 340")
     assert condition is not None and condition.min_credits == 87
 
-    below = is_eligible(
-        [], {}, conditions=condition, completed_credits=Decimal("86")
-    )
+    below = is_eligible([], {}, conditions=condition, completed_credits=Decimal("86"))
     assert not below.eligible and below.unmet_conditions == ("credits 87",)
 
     met = is_eligible([], {}, conditions=condition, completed_credits=Decimal("87"))
@@ -266,9 +262,7 @@ async def test_standing_condition_uses_cumulative_earned_credits(pool) -> None:
     assert standing_for_credits(95) == "Junior"
     assert standing_for_credits(96) == "Senior"
 
-    below = is_eligible(
-        [], {}, conditions=condition, completed_credits=Decimal("61")
-    )
+    below = is_eligible([], {}, conditions=condition, completed_credits=Decimal("61"))
     assert not below.eligible and below.unmet_conditions == ("standing Junior",)
     assert is_eligible(
         [], {}, conditions=condition, completed_credits=Decimal("62")
@@ -288,9 +282,7 @@ async def test_non_course_text_is_a_manual_review(pool) -> None:
         pool, "CSCI 340", non_course_text="High School certificate or equivalent"
     )
     condition = await load_conditions(pool, "CSCI 340")
-    result = is_eligible(
-        [], {}, conditions=condition, completed_credits=Decimal("120")
-    )
+    result = is_eligible([], {}, conditions=condition, completed_credits=Decimal("120"))
     assert not result.eligible
     assert result.needs_review
     assert result.review_conditions == (

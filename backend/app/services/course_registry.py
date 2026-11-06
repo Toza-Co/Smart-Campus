@@ -410,8 +410,7 @@ async def _merge_courses(conn: Any, survivor: int, loser: int) -> None:
         loser,
     )
     await conn.execute(
-        "UPDATE degree_requirement_courses SET course_id = $1 "
-        "WHERE course_id = $2",
+        "UPDATE degree_requirement_courses SET course_id = $1 " "WHERE course_id = $2",
         survivor,
         loser,
     )
@@ -452,11 +451,7 @@ async def sync_courses(
         parsed = parse_course_codes(spec.code)
         if len(parsed) < 2:
             continue
-        nodes = {
-            node
-            for code in parsed
-            for node in (code.code, code.identity)
-        }
+        nodes = {node for code in parsed for node in (code.code, code.identity)}
         for left in nodes:
             for right in nodes:
                 if left != right:
@@ -485,12 +480,8 @@ async def sync_courses(
     existing_by_canonical = {
         r["canonical_code"]: r["course_id"] for r in canonical_rows
     }
-    canonical_by_id = {
-        r["course_id"]: r["canonical_code"] for r in canonical_rows
-    }
-    is_stub_by_id = {
-        r["course_id"]: bool(r["is_stub"]) for r in canonical_rows
-    }
+    canonical_by_id = {r["course_id"]: r["canonical_code"] for r in canonical_rows}
+    is_stub_by_id = {r["course_id"]: bool(r["is_stub"]) for r in canonical_rows}
     course_row_by_id = {r["course_id"]: dict(r) for r in canonical_rows}
 
     mapping: dict[str, int] = {}
@@ -524,9 +515,7 @@ async def sync_courses(
                 CourseMerge(
                     survivor_id=survivor,
                     merged_ids=tuple(group_ids),
-                    canonical_code=canonical_by_id.get(
-                        survivor, group.canonical_code
-                    ),
+                    canonical_code=canonical_by_id.get(survivor, group.canonical_code),
                 )
             )
             course_id = survivor
@@ -537,8 +526,10 @@ async def sync_courses(
 
         group_specs = [by_code[code] for code in group.codes if code in by_code]
         real_specs = [spec for spec in group_specs if not spec.is_stub]
-        chosen = real_specs[0] if real_specs else (group_specs[0] if group_specs else None)
-        title = (chosen.title if chosen and chosen.title else group.canonical_code)
+        chosen = (
+            real_specs[0] if real_specs else (group_specs[0] if group_specs else None)
+        )
+        title = chosen.title if chosen and chosen.title else group.canonical_code
         credits = (
             chosen.default_credits
             if chosen and chosen.default_credits is not None
@@ -551,8 +542,7 @@ async def sync_courses(
         # winner is deterministic.
         if len(real_specs) > 1:
             variants = {
-                (spec.title or spec.code, spec.default_credits)
-                for spec in real_specs
+                (spec.title or spec.code, spec.default_credits) for spec in real_specs
             }
             if len(variants) > 1:
                 conflicts.append(

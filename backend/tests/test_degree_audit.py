@@ -25,6 +25,7 @@ from app.services.degree_audit import (
     load_audit,
 )
 
+
 def course(
     course_id: int,
     code: str,
@@ -184,9 +185,7 @@ def test_nested_pools_use_children_and_do_not_double_count_the_parent() -> None:
         courses=[listed(1, "CSC 201"), listed(2, "CSC 202")],
         children=[child_one, child_two],
     )
-    result = audit(
-        [parent], [course(1, "CSC 201"), course(2, "CSC 202")], total=6
-    )
+    result = audit([parent], [course(1, "CSC 201"), course(2, "CSC 202")], total=6)
     node = result.requirements[0]
     assert node.status == "satisfied"
     assert node.earned_credits == Decimal(6)

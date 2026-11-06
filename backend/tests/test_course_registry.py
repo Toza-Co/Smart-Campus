@@ -59,7 +59,9 @@ async def pool() -> AsyncIterator[asyncpg.Pool]:
     await p.close()
 
 
-async def _codes(pool: asyncpg.Pool, course_id: int) -> dict[str, tuple[bool, str | None]]:
+async def _codes(
+    pool: asyncpg.Pool, course_id: int
+) -> dict[str, tuple[bool, str | None]]:
     rows = await pool.fetch(
         "SELECT code, is_primary, program_code FROM course_codes "
         "WHERE course_id = $1 ORDER BY code",
@@ -281,7 +283,11 @@ async def test_stub_flag_is_cleared_when_catalog_data_arrives(
     async with pool.acquire() as conn:
         first = await sync_courses(
             conn,
-            [CourseSpec("MATH 121", "MATH 121 (from transcript)", Decimal("3"), is_stub=True)],
+            [
+                CourseSpec(
+                    "MATH 121", "MATH 121 (from transcript)", Decimal("3"), is_stub=True
+                )
+            ],
         )
         assert await pool.fetchval(
             "SELECT is_stub FROM courses WHERE course_id = $1",
@@ -319,7 +325,10 @@ async def test_conflicting_catalog_specs_are_reported(pool: asyncpg.Pool) -> Non
         "SELECT title, default_credits FROM courses WHERE course_id = $1",
         synced.code_to_course_id["CSC 205"],
     )
-    assert (row["title"], row["default_credits"]) == ("Data Structures", Decimal("3.00"))
+    assert (row["title"], row["default_credits"]) == (
+        "Data Structures",
+        Decimal("3.00"),
+    )
 
 
 async def test_merge_repoints_every_reference_and_deletes_the_loser(
@@ -425,40 +434,65 @@ async def test_merge_repoints_every_reference_and_deletes_the_loser(
     assert survivor == keep_id
 
     assert await pool.fetchval("SELECT count(*) FROM courses") == 2  # keep + target
-    assert await pool.fetchval(
-        "SELECT count(*) FROM courses WHERE course_id = $1", lose_id
-    ) == 0
-    assert await pool.fetchval(
-        "SELECT count(*) FROM enrollments WHERE course_id = $1", lose_id
-    ) == 0
-    assert await pool.fetchval(
-        "SELECT count(*) FROM enrollments WHERE course_id = $1", survivor
-    ) == 2  # duplicate removed, section 02 moved
-    assert await pool.fetchval(
-        "SELECT course_id FROM prerequisite_groups WHERE group_id = $1",
-        group_loser,
-    ) == survivor
-    assert await pool.fetchval(
-        "SELECT requires_course_id FROM course_prerequisites WHERE group_id = $1",
-        group_target,
-    ) == survivor
-    assert await pool.fetchval(
-        "SELECT course_id FROM course_prerequisite_conditions WHERE course_id = $1",
-        survivor,
-    ) == survivor
-    assert await pool.fetchval(
-        "SELECT course_id FROM degree_requirement_courses WHERE requirement_id = $1",
-        req_id,
-    ) == survivor
+    assert (
+        await pool.fetchval(
+            "SELECT count(*) FROM courses WHERE course_id = $1", lose_id
+        )
+        == 0
+    )
+    assert (
+        await pool.fetchval(
+            "SELECT count(*) FROM enrollments WHERE course_id = $1", lose_id
+        )
+        == 0
+    )
+    assert (
+        await pool.fetchval(
+            "SELECT count(*) FROM enrollments WHERE course_id = $1", survivor
+        )
+        == 2
+    )  # duplicate removed, section 02 moved
+    assert (
+        await pool.fetchval(
+            "SELECT course_id FROM prerequisite_groups WHERE group_id = $1",
+            group_loser,
+        )
+        == survivor
+    )
+    assert (
+        await pool.fetchval(
+            "SELECT requires_course_id FROM course_prerequisites WHERE group_id = $1",
+            group_target,
+        )
+        == survivor
+    )
+    assert (
+        await pool.fetchval(
+            "SELECT course_id FROM course_prerequisite_conditions WHERE course_id = $1",
+            survivor,
+        )
+        == survivor
+    )
+    assert (
+        await pool.fetchval(
+            "SELECT course_id FROM degree_requirement_courses WHERE requirement_id = $1",
+            req_id,
+        )
+        == survivor
+    )
 
 
 async def test_merge_prefers_a_real_catalog_course_over_a_stub(
     pool: asyncpg.Pool,
 ) -> None:
     async with pool.acquire() as conn:
-        _stub = await sync_courses(
+        await sync_courses(
             conn,
-            [CourseSpec("HUMA 101", "HUMA 101 (from transcript)", Decimal("3"), is_stub=True)],
+            [
+                CourseSpec(
+                    "HUMA 101", "HUMA 101 (from transcript)", Decimal("3"), is_stub=True
+                )
+            ],
         )
         real = await sync_courses(
             conn, [CourseSpec("HUMA 001", "Humanities", Decimal("3"))]
@@ -475,6 +509,9 @@ async def test_merge_prefers_a_real_catalog_course_over_a_stub(
     assert len(merged.merged) == 1
     survivor = merged.code_to_course_id["HUMA 001"]
     assert survivor == real.code_to_course_id["HUMA 001"]
-    assert await pool.fetchval(
-        "SELECT is_stub FROM courses WHERE course_id = $1", survivor
-    ) is False
+    assert (
+        await pool.fetchval(
+            "SELECT is_stub FROM courses WHERE course_id = $1", survivor
+        )
+        is False
+    )

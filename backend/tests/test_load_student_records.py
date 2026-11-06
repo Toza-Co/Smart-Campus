@@ -56,12 +56,20 @@ def test_lecture_and_lab_are_separate_rows():
 
 
 def test_lowercase_course_ids_are_normalised():
-    p = prepare([row(course_id="csc205"), row(course_id=" CSC 205 ", course_section="02")])
+    p = prepare(
+        [row(course_id="csc205"), row(course_id=" CSC 205 ", course_section="02")]
+    )
     assert p.course_codes == ["CSC 205"]
 
 
 def test_sections_are_reported_as_distinct_strings():
-    p = prepare([row(course_section="01"), row(course_section="02"), row(course_section="01", term="SPRG")])
+    p = prepare(
+        [
+            row(course_section="01"),
+            row(course_section="02"),
+            row(course_section="01", term="SPRG"),
+        ]
+    )
     assert p.sections == ["01", "02"]
 
 
@@ -156,7 +164,9 @@ class FakeConn:
 
 
 class FakePool:
-    def __init__(self, grades=("A", "B+", "C", "F", "W"), existing_courses=(), deleted=0):
+    def __init__(
+        self, grades=("A", "B+", "C", "F", "W"), existing_courses=(), deleted=0
+    ):
         self.log: list[tuple] = []
         self.grades = grades
         self.existing_courses = tuple(existing_courses)
@@ -272,7 +282,11 @@ def test_enrollment_rows_follow_the_column_order_of_the_insert():
 
 def test_enrollment_upsert_conflicts_on_the_named_constraint():
     pool, _ = load([row()])
-    sql = next(s for k, s, _a in pool.log if k == "executemany" and "INSERT INTO enrollments" in s)
+    sql = next(
+        s
+        for k, s, _a in pool.log
+        if k == "executemany" and "INSERT INTO enrollments" in s
+    )
     assert "ON CONFLICT ON CONSTRAINT uq_enrollment_attempt DO UPDATE" in sql
     assert "course_code = EXCLUDED.course_code" in sql
 
@@ -321,7 +335,11 @@ def test_without_replace_nothing_is_deleted():
 
 
 def test_counts_match_the_prepared_data():
-    rows = [row(), row(course_sub_type="LAB", credits=0.0, grade=None), row(student_id=2)]
+    rows = [
+        row(),
+        row(course_sub_type="LAB", credits=0.0, grade=None),
+        row(student_id=2),
+    ]
     _pool, result = load(rows)
     assert result.counts == {
         "students": 2,

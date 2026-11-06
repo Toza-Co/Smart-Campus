@@ -194,14 +194,14 @@ except ImportError:  # pragma: no cover
 try:
     from bidi.algorithm import get_display as _bidi_get_display
 except ImportError:  # pragma: no cover
-    _bidi_get_display = None  # type: ignore[assignment]
+    _bidi_get_display = None
 
 try:
     import openpyxl
 
     _OPENPYXL_VERSION = getattr(openpyxl, "__version__", "unknown")
 except ImportError:  # pragma: no cover
-    openpyxl = None  # type: ignore[assignment]
+    openpyxl = None
     _OPENPYXL_VERSION = "unknown"
 
 # ===========================================================================
@@ -548,7 +548,7 @@ def clean_page_lines(lines: List[str], bidi_mode: str = "auto") -> List[str]:
         result.append(line)
 
     # Remove page-marker lines (full-line match only)
-    result = [l for l in result if not _PAGE_MARKER_RE.fullmatch(l.strip())]
+    result = [ln for ln in result if not _PAGE_MARKER_RE.fullmatch(ln.strip())]
 
     # Remove standalone numbers / roman numerals at first/last non-blank position
     nb = [i for i, l in enumerate(result) if l.strip()]
@@ -685,7 +685,7 @@ def _cells(line: str) -> List[str]:
 
 def _find_table_blocks(lines: List[str]) -> List[Tuple[int, int]]:
     """Return (start, end) pairs for contiguous multi-column line runs."""
-    is_multi = [len(_cells(l)) >= 2 for l in lines]
+    is_multi = [len(_cells(ln)) >= 2 for ln in lines]
     blocks: List[Tuple[int, int]] = []
     i = 0
     while i < len(lines):
@@ -812,9 +812,9 @@ def remove_recurring_lines(
     edge = cfg.recurring_edge_lines
 
     def _edge_keys(page: List[str]) -> set:
-        nb = [l for l in page if l.strip()]
+        nb = [ln for ln in page if ln.strip()]
         cands = nb[:edge] + nb[-edge:] if len(nb) > 2 * edge else nb
-        return {_norm(l) for l in cands if l.strip()}
+        return {_norm(ln) for ln in cands if ln.strip()}
 
     counts: Counter = Counter()
     for page in pages:
@@ -869,7 +869,7 @@ def lines_to_markdown(
     if cfg is None:
         cfg = ExtractionConfig()
     lines = list(lines)
-    if not any(l.strip() for l in lines):
+    if not any(ln.strip() for ln in lines):
         return ""
 
     max_hl = cfg.max_heading_length
@@ -1538,7 +1538,7 @@ def parse_pdf(
                     tree_md = _extract_plan_tree(body, cfg, resolved_bidi)
                     if tree_md:
                         pr.markdown = tree_md
-                        pr.lines = [l for l in tree_md.splitlines() if l.strip()]
+                        pr.lines = [ln for ln in tree_md.splitlines() if ln.strip()]
                         continue
                 except Exception as exc:
                     logger.debug("Plan-tree extraction failed p%d: %s", pr.number, exc)
@@ -1551,7 +1551,7 @@ def parse_pdf(
                 md = lines_to_markdown(cleaned, cfg)
 
             pr.markdown = md.strip()
-            pr.lines = [l for l in md.splitlines() if l.strip()]
+            pr.lines = [ln for ln in md.splitlines() if ln.strip()]
 
             if not pr.markdown:
                 pr.status = PageStatus.EMPTY
@@ -1651,10 +1651,6 @@ def render_markdown(
 # list of ``EnrollmentRow`` whose ``as_dict()`` maps 1:1 to a column-row in
 # a relational table.  ``render_student_records_yaml`` serialises the entire
 # result — header + provenance + rows — into a self-contained YAML document.
-
-
-class StudentRecordError(DocumentParserError):
-    """Raised when a student-enrollment workbook cannot be parsed."""
 
 
 @dataclass

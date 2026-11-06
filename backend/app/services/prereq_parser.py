@@ -161,9 +161,7 @@ def normalize_code(code: str) -> str:
         return parsed.code
     m = _CODE_RE.search(code.strip())
     return (
-        canonical_code(m.group(1), m.group(2), m.group(3) or "")
-        if m
-        else code.strip()
+        canonical_code(m.group(1), m.group(2), m.group(3) or "") if m else code.strip()
     )
 
 

@@ -3,19 +3,17 @@
 Some tests TRUNCATE tables (``campus_knowledge``, and ``grade_scale``, ``courses`` and
 ``programs`` with CASCADE, which also empties enrollments and students). They are the
 tests that use the ``store`` or ``pool`` fixtures. They only run against a database
-whose name ends in ``_test``. Every other test is unaffected.
+whose name ends in ``_test`` (or ``_test_db`` in CI). Every other test is unaffected.
 
 Point them at a separate database with ``TEST_DATABASE_URL`` (same format as
 ``DATABASE_URL``, so it starts with ``postgresql+asyncpg://``)::
 
     docker compose exec postgres createdb -U campus_admin smartcampus_test
-    docker compose exec \\
-        -e TEST_DATABASE_URL=postgresql+asyncpg://campus_admin:campus_secret_2026@postgres:5432/smartcampus_test \\
-        backend pytest
+    docker compose exec -e TEST_DATABASE_URL=.../smartcampus_test backend pytest
 
 When ``TEST_DATABASE_URL`` is set it replaces ``DATABASE_URL`` for the whole test run.
 Without it the tests use ``DATABASE_URL`` from the environment and are skipped unless
-that database name ends in ``_test``.
+that database name ends in ``_test`` or ``_test_db``.
 """
 
 from __future__ import annotations
@@ -46,7 +44,7 @@ def _database_name() -> str | None:
 
 def _is_test_database() -> bool:
     name = _database_name()
-    return bool(name) and name.endswith("_test")
+    return bool(name) and (name.endswith("_test") or name.endswith("_test_db"))
 
 
 def pytest_report_header(config: pytest.Config) -> str:
@@ -59,7 +57,9 @@ def pytest_report_header(config: pytest.Config) -> str:
     )
 
 
-def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
     if _is_test_database():
         return
     skip = pytest.mark.skip(

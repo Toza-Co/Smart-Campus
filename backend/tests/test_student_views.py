@@ -25,6 +25,7 @@ Student 2 fails ENG 001 and then withdraws: the W does not replace the F.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import date
 from decimal import Decimal
 
 import asyncpg
@@ -37,8 +38,8 @@ from app.ingestion.store import create_pool, migrate_database
 from app.services.prereq_eligibility import (
     PrereqEdge,
     is_eligible,
-    load_course_id,
     load_completed,
+    load_course_id,
     load_grade_points,
 )
 
@@ -119,7 +120,8 @@ async def gpa(pool, student, term):
 
 async def test_every_attempt_is_stored(pool) -> None:
     n = await pool.fetchval(
-        "SELECT count(*) FROM enrollments WHERE student_id = 1 AND course_code = 'CSC 101'"
+        "SELECT count(*) FROM enrollments "
+        "WHERE student_id = 1 AND course_code = 'CSC 101'"
     )
     assert n == 4  # three lectures and one lab
 
@@ -172,7 +174,8 @@ async def test_transfer_credits_are_earned_but_not_attempted(pool) -> None:
     math = await load_course_id(pool, "MATH 121")
     await pool.execute(
         "INSERT INTO enrollments "
-        "(student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
         "VALUES (1, $1, $2, 'MATH 121', 'LECT', '01', 3, 'TR')",
         term.term_id,
         math,
@@ -188,14 +191,19 @@ async def test_transfer_credits_are_earned_but_not_attempted(pool) -> None:
 async def test_completed_courses_feed_the_eligibility_check(pool) -> None:
     csc = await load_course_id(pool, "CSC 101")
     math = await load_course_id(pool, "MATH 121")
+    assert csc is not None and math is not None
     completed = await load_completed(pool, 1)
     assert completed == {csc: "B", math: "A"}
     assert await load_completed(pool, 2) == {}
     points = await load_grade_points(pool)
-    ok = is_eligible([PrereqEdge(1, csc, "prerequisite", "C")], completed, points=points)
+    ok = is_eligible(
+        [PrereqEdge(1, csc, "prerequisite", "C")], completed, points=points
+    )
     assert ok.eligible
     # student 2 only failed and withdrew, so the prerequisite is unmet
-    no = is_eligible([PrereqEdge(1, csc, "prerequisite")], await load_completed(pool, 2))
+    no = is_eligible(
+        [PrereqEdge(1, csc, "prerequisite")], await load_completed(pool, 2)
+    )
     assert not no.eligible and no.unmet_groups == (1,)
 
 
@@ -205,7 +213,8 @@ async def test_two_sections_in_one_term_replace_each_other(pool) -> None:
     # same term must not count twice.
     await pool.execute(
         "INSERT INTO enrollments "
-        "(student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
         "VALUES (1, '2024FALL', $1, 'CSC 101', 'LECT', '06', 3, 'A')",
         csc,
     )
@@ -256,7 +265,8 @@ async def test_completed_courses_include_tutorial_and_component_credits(pool) ->
     mixed = await _new_course(pool, "LAB 101", 3)
     await pool.execute(
         "INSERT INTO enrollments "
-        "(student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
         "VALUES (1, '2024FALL', $1, 'TUT 101', 'TUT', '01', 2, 'A'), "
         "       (1, '2024FALL', $2, 'LAB 101', 'LECT', '01', 3, 'A'), "
         "       (1, '2024FALL', $2, 'LAB 101', 'LAB', '02', 1, 'A')",
@@ -279,7 +289,8 @@ async def test_transfer_flag_and_in_progress_are_derived(pool) -> None:
     math = await load_course_id(pool, "MATH 121")
     await pool.execute(
         "INSERT INTO enrollments "
-        "(student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
         "VALUES (1, '2023FALL', $1, 'MATH 121', 'LECT', '02', 3, 'TR'), "
         "       (1, '2023FALL', $1, 'MATH 121', 'LECT', '03', 3, NULL)",
         math,
@@ -306,3 +317,210 @@ async def test_transfer_flag_and_in_progress_are_derived(pool) -> None:
         "WHERE student_id = 1 AND course_id = $1 AND section = '02'",
         math,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Task 2.12 schema & constraint checks on 0005_student_records + R002_views
+# --------------------------------------------------------------------------- #
+async def test_student_records_schema_metadata(pool) -> None:
+    """Proves via information_schema and pg_catalog that term_summaries has a
+    composite (student_id, term_id) PK, child tables cascade on student delete,
+    and enrollments has indexes on (student_id, term_id) and (course_code)."""
+    pk_rows = await pool.fetch("""
+        SELECT kcu.column_name
+        FROM information_schema.table_constraints AS tc
+        JOIN information_schema.key_column_usage AS kcu
+          ON tc.constraint_name = kcu.constraint_name
+         AND tc.table_schema = kcu.table_schema
+        WHERE tc.table_schema = 'public'
+          AND tc.table_name = 'term_summaries'
+          AND tc.constraint_type = 'PRIMARY KEY'
+        ORDER BY kcu.ordinal_position
+        """)
+    assert [r["column_name"] for r in pk_rows] == ["student_id", "term_id"]
+
+    fk_rows = await pool.fetch("""
+        SELECT
+            kcu.table_name AS source_table,
+            kcu.column_name AS source_column,
+            ccu.table_name AS target_table,
+            ccu.column_name AS target_column,
+            rc.delete_rule AS delete_rule
+        FROM information_schema.table_constraints AS tc
+        JOIN information_schema.key_column_usage AS kcu
+          ON tc.constraint_name = kcu.constraint_name
+         AND tc.table_schema = kcu.table_schema
+        JOIN information_schema.constraint_column_usage AS ccu
+          ON ccu.constraint_name = tc.constraint_name
+         AND ccu.table_schema = tc.table_schema
+        JOIN information_schema.referential_constraints AS rc
+          ON rc.constraint_name = tc.constraint_name
+         AND rc.constraint_schema = tc.table_schema
+        WHERE tc.constraint_type = 'FOREIGN KEY'
+          AND tc.table_schema = 'public'
+          AND kcu.table_name IN ('enrollments', 'test_scores', 'term_summaries')
+        """)
+    fks = {
+        (r["source_table"], r["source_column"]): (
+            r["target_table"],
+            r["target_column"],
+            r["delete_rule"],
+        )
+        for r in fk_rows
+    }
+    assert fks[("enrollments", "student_id")] == ("students", "student_id", "CASCADE")
+    assert fks[("enrollments", "term_id")][:2] == ("terms", "term_id")
+    assert fks[("enrollments", "course_id")][:2] == ("courses", "course_id")
+    assert fks[("enrollments", "course_code")][:2] == ("course_codes", "code")
+    assert fks[("enrollments", "grade")][:2] == ("grade_scale", "grade")
+    assert fks[("test_scores", "student_id")] == ("students", "student_id", "CASCADE")
+    assert fks[("term_summaries", "student_id")] == (
+        "students",
+        "student_id",
+        "CASCADE",
+    )
+    assert fks[("term_summaries", "term_id")][:2] == ("terms", "term_id")
+
+    idx_rows = await pool.fetch("""
+        SELECT
+            ARRAY(
+                SELECT a.attname
+                FROM unnest(ix.indkey) WITH ORDINALITY AS k(attnum, ord)
+                JOIN pg_attribute AS a
+                  ON a.attrelid = t.oid AND a.attnum = k.attnum
+                ORDER BY k.ord
+            ) AS columns
+        FROM pg_index AS ix
+        JOIN pg_class AS t ON t.oid = ix.indrelid
+        JOIN pg_namespace AS n ON n.oid = t.relnamespace
+        WHERE n.nspname = 'public'
+          AND t.relname = 'enrollments'
+        """)
+    enroll_index_cols = {tuple(r["columns"]) for r in idx_rows}
+    assert ("student_id", "term_id") in enroll_index_cols
+    assert ("course_code",) in enroll_index_cols
+
+
+async def test_two_students_can_have_term_summaries_for_same_term(pool) -> None:
+    """Proves that PRIMARY KEY (student_id, term_id) allows two students to
+    store summaries for the same term while rejecting duplicate pairs."""
+    await pool.execute(
+        "INSERT INTO term_summaries (student_id, term_id, attempted_credits, "
+        "earned_credits, gpa_credits, quality_points, term_gpa, cum_gpa) VALUES "
+        "(1, '2023FALL', 6, 3, 6, 12, 2.00, 2.00), "
+        "(2, '2023FALL', 3, 0, 3, 0, 0.00, 0.00)"
+    )
+    count = await pool.fetchval(
+        "SELECT count(*) FROM term_summaries WHERE term_id = '2023FALL'"
+    )
+    assert count == 2
+
+    with pytest.raises(asyncpg.UniqueViolationError):
+        await pool.execute(
+            "INSERT INTO term_summaries (student_id, term_id) VALUES (1, '2023FALL')"
+        )
+
+
+async def test_unknown_grade_or_course_rejected(pool) -> None:
+    """Proves that enrollments foreign keys to courses, course_codes, and
+    grade_scale reject unknown courses and unknown letter grades."""
+    csc = await load_course_id(pool, "CSC 101")
+
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await pool.execute(
+            "INSERT INTO enrollments "
+            "(student_id, term_id, course_id, course_code, sub_type, section, "
+            " credits, grade) "
+            "VALUES (1, '2023FALL', 999999, 'UNKNOWN 999', 'LECT', '01', 3, 'A')"
+        )
+
+    with pytest.raises(asyncpg.ForeignKeyViolationError):
+        await pool.execute(
+            "INSERT INTO enrollments "
+            "(student_id, term_id, course_id, course_code, sub_type, section, "
+            " credits, grade) "
+            "VALUES (1, '2023FALL', $1, 'CSC 101', 'LECT', '09', 3, 'Z+')",
+            csc,
+        )
+
+
+async def test_deleting_student_cascades_to_children(pool) -> None:
+    """Proves that deleting a students row cascades to remove its enrollments,
+    test_scores, and term_summaries rows."""
+    await pool.execute(
+        "INSERT INTO test_scores (student_id, test_name, test_date, score) "
+        "VALUES (1, 'English Placement', $1, 90.00)",
+        date(2023, 9, 1),
+    )
+    await pool.execute(
+        "INSERT INTO term_summaries (student_id, term_id, attempted_credits) "
+        "VALUES (1, '2023FALL', 6)"
+    )
+
+    await pool.execute("DELETE FROM students WHERE student_id = 1")
+
+    for table in ("enrollments", "test_scores", "term_summaries"):
+        remaining = await pool.fetchval(
+            f"SELECT count(*) FROM {table} WHERE student_id = 1"
+        )
+        assert remaining == 0
+
+
+async def test_non_negative_check_constraints(pool) -> None:
+    """Proves that negative credits, quality points, test scores, and term
+    summary figures are rejected by CHECK constraints."""
+    csc = await load_course_id(pool, "CSC 101")
+
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            "INSERT INTO enrollments "
+            "(student_id, term_id, course_id, course_code, sub_type, section, "
+            " credits) "
+            "VALUES (1, '2023FALL', $1, 'CSC 101', 'LECT', '91', -3)",
+            csc,
+        )
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            "INSERT INTO enrollments "
+            "(student_id, term_id, course_id, course_code, sub_type, section, "
+            " credits, quality_points) "
+            "VALUES (1, '2023FALL', $1, 'CSC 101', 'LECT', '92', 3, -1)",
+            csc,
+        )
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            "INSERT INTO test_scores (student_id, test_name, score) "
+            "VALUES (1, 'Placement', -5)"
+        )
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            "INSERT INTO term_summaries (student_id, term_id, attempted_credits) "
+            "VALUES (1, '2023FALL', -3)"
+        )
+    with pytest.raises(asyncpg.CheckViolationError):
+        await pool.execute(
+            "INSERT INTO term_summaries (student_id, term_id, term_gpa) "
+            "VALUES (1, '2023FALL', -0.50)"
+        )
+
+
+async def test_non_gpa_grade_is_excluded_from_gpa_denominator_and_numerator(
+    pool,
+) -> None:
+    """Proves that a pass/fail grade (P, counts_in_gpa = FALSE) adds to
+    attempted and earned credits without changing gpa_credits, qp, or GPA."""
+    sem = await _new_course(pool, "SEM 101", 3)
+    await pool.execute(
+        "INSERT INTO enrollments "
+        "(student_id, term_id, course_id, course_code, sub_type, section, "
+        " credits, grade) "
+        "VALUES (1, '2024FALL', $1, 'SEM 101', 'LECT', '01', 3, 'P')",
+        sem,
+    )
+    row = await gpa(pool, 1, "2024FALL")
+    # 2024FALL had CSC 101 LECT (3 cr, B -> 9 QP) + LAB (0 cr, NULL) + SEM 101 (3 cr, P)
+    assert row["attempted"] == Decimal("6")
+    assert row["earned"] == Decimal("6")
+    assert row["gpa_credits"] == Decimal("3")
+    assert row["qp"] == Decimal("9.00")
+    assert row["term_gpa"] == Decimal("3.00")

@@ -298,8 +298,10 @@ def _evaluate_choice(
 
     if req.rule_type == "choose_n":
         need = req.choose_n or 0
-        status = "satisfied" if len(selected) >= need else (
-            "partial" if selected else "unmet"
+        status = (
+            "satisfied"
+            if len(selected) >= need
+            else ("partial" if selected else "unmet")
         )
         missing_credits = ZERO
     else:
@@ -376,13 +378,9 @@ def evaluate_audit(
     by_id = {course.course_id: course for course in completed}
     used: dict[int, int] = {}
     warnings: list[str] = []
-    results = [
-        evaluate_requirement(req, by_id, used, warnings) for req in requirements
-    ]
+    results = [evaluate_requirement(req, by_id, used, warnings) for req in requirements]
 
-    total_earned = sum(
-        (by_id[cid].credits for cid in used if cid in by_id), ZERO
-    )
+    total_earned = sum((by_id[cid].credits for cid in used if cid in by_id), ZERO)
     required = (
         total_required
         if total_required is not None
@@ -404,8 +402,7 @@ def evaluate_audit(
     stub_codes = {c.code for c in completed if c.is_stub}
     if stub_codes:
         warnings.append(
-            "completed courses with stub catalog data: "
-            + ", ".join(sorted(stub_codes))
+            "completed courses with stub catalog data: " + ", ".join(sorted(stub_codes))
         )
 
     return DegreeAudit(
@@ -603,9 +600,7 @@ async def load_audit(
     )
     if student is None:
         return None
-    loaded = await load_plan(
-        pool, program_code, track=track, catalog_year=catalog_year
-    )
+    loaded = await load_plan(pool, program_code, track=track, catalog_year=catalog_year)
     if loaded is None:
         return None
     plan, requirements = loaded

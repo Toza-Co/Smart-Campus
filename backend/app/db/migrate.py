@@ -38,7 +38,12 @@ async def _run() -> int:
     except MigrationError as exc:
         logger.error("migration failed: %s", exc)
         return EXIT_FAILURE
-    except (OSError, RuntimeError, asyncpg.PostgresError, asyncpg.InterfaceError) as exc:
+    except (
+        OSError,
+        RuntimeError,
+        asyncpg.PostgresError,
+        asyncpg.InterfaceError,
+    ) as exc:
         logger.error("cannot migrate the database: %s", exc)
         return EXIT_FAILURE
     if applied:

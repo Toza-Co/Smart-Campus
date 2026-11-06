@@ -1,0 +1,25 @@
+-- =============================================================================
+-- DEPRECATED: Legacy SQLite transcript DDL stub
+--
+-- All academic catalog, prerequisite, degree plan, student record, and chat
+-- persistence tables now live in PostgreSQL 16 versioned migrations under
+-- backend/scripts/migrations/ and repeatable scripts under
+-- backend/scripts/repeatable/:
+--   * 0001_campus_knowledge.sql   (campus_knowledge RAG vector store)
+--   * 0002_catalog.sql            (grade_scale, courses, course_codes,
+--                                  course_relations)
+--   * 0003_prerequisites.sql      (prerequisite_groups, course_prerequisites,
+--                                  course_prerequisite_conditions)
+--   * 0004_degree_plans.sql       (programs, degree_plans, degree_requirements,
+--                                  degree_requirement_courses,
+--                                  degree_requirement_patterns)
+--   * 0005_student_records.sql    (students, terms, enrollments, test_scores,
+--                                  term_summaries)
+--   * 0006_chat_persistence.sql   (users, chat_sessions, chat_messages,
+--                                  message_feedback)
+--   * R001_grade_scale.sql        (grade_scale seed rows)
+--   * R002_views.sql              (v_transcript, v_term_gpa,
+--                                  v_completed_courses)
+--
+-- See docs/schema.md for the canonical schema reference.
+-- =============================================================================

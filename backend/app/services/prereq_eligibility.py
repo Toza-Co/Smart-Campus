@@ -350,9 +350,7 @@ async def _edges_for_course_id(pool: Any, course_id: int) -> list[PrereqEdge]:
         course_id,
     )
     return [
-        PrereqEdge(
-            r["group_id"], r["requires_course_id"], r["type"], r["min_grade"]
-        )
+        PrereqEdge(r["group_id"], r["requires_course_id"], r["type"], r["min_grade"])
         for r in rows
     ]
 
@@ -388,9 +386,7 @@ async def _conditions_for_course_id(
     )
 
 
-async def load_conditions(
-    pool: Any, course: int | str
-) -> PrereqCondition | None:
+async def load_conditions(pool: Any, course: int | str) -> PrereqCondition | None:
     """Load the condition row of one course, or ``None`` when it has none."""
     course_id = await _resolve_or_raise(pool, course)
     return await _conditions_for_course_id(pool, course_id)

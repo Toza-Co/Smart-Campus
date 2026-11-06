@@ -86,7 +86,7 @@ def row(code: str, title: str, credits, prereq: str = "None") -> str:
 
 def table(*labels: str, rows: list[str], header: bool = True) -> str:
     out = [lab(labels[0]), SEP] if labels else []
-    out += [lab(l) for l in labels[1:]]
+    out += [lab(ln) for ln in labels[1:]]
     if header:
         out.append(HDR)
     return "\n".join(out + rows) + "\n"
@@ -961,9 +961,7 @@ def test_placement_gated_flag_reaches_requirement_courses(cs_plan):
         pool.course_id(code)
         for code in ("ENGL 001", "ENGL 002", "ENGL 003", "MATH 120")
     }
-    assert any(
-        r[1] == pool.course_id("CSC 101") and r[2] is False for r in rows
-    )
+    assert any(r[1] == pool.course_id("CSC 101") and r[2] is False for r in rows)
 
 
 def test_plan_total_is_sum_of_top_level_requirements(cs_plan):
@@ -986,9 +984,9 @@ def test_nested_pool_children_carry_parent_id_and_do_not_add_to_total():
         for (sql, v), (k, s, a) in zip(
             [r for r in pool.returns if "degree_requirements" in r[0]],
             [
-                l
-                for l in pool.log
-                if l[0] == "fetchval" and "INSERT INTO degree_requirements" in l[1]
+                ln
+                for ln in pool.log
+                if ln[0] == "fetchval" and "INSERT INTO degree_requirements" in ln[1]
             ],
         )
     ]
@@ -1244,6 +1242,7 @@ def test_cli_fail_policy_exits_nonzero(tmp_path: Path):
         )
         == 1
     )
+
 
 # --------------------------------------------------------------------------- #
 # D2/D3/D5: requirement-code guards, identity patterns, plan pruning
