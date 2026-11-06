@@ -84,8 +84,11 @@ LIMITS
 ------
 * No parentheses support, so "A and (B or C)" is not recognised as written.
   Cells like that are read left to right.
-* Course codes are 2-5 capital letters plus 3-4 digits. Other formats are
-  treated as plain text.
+* Course codes are 2-5 capital letters plus 3-4 digits and an optional single
+  suffix letter (``MATH211I``). Other formats are treated as plain text. Codes
+  keep the spelling found in the source; ``app.services.course_codes`` groups
+  spelling variants into one course later. A slashed cell ("HUMA001/101") is only
+  recognised by ``normalize_code``, not inside prerequisite text.
 * "or concurrent" applies to the code whose text contains it.
 """
 
@@ -96,7 +99,11 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-_CODE_RE = re.compile(r"(?<![A-Za-z0-9/])([A-Z]{2,5})\s*(\d{3,4})(?!\d)")
+from app.services.course_codes import canonical_code, parse_course_code
+
+_CODE_RE = re.compile(
+    r"(?<![A-Za-z0-9/])([A-Z]{2,5})\s*(\d{3,4})([A-Z])?(?![A-Za-z0-9])"
+)
 _PLACEHOLDER_RE = re.compile(
     r"(?<![A-Za-z0-9])[A-Z]{2,5}(?:/[A-Z]{2,5})*\s?\d[xX]{2}(?![A-Za-z0-9])"
 )
@@ -141,9 +148,23 @@ class ParsedPrereq:
 
 
 def normalize_code(code: str) -> str:
-    """'CSC103' or 'CSC  103' -> 'CSC 103'."""
+    """'CSC103', 'CSC  103' or 'MATH211I' -> the canonical code spelling.
+
+    Delegates to ``app.services.course_codes`` first, so slashed cells
+    ("HUMA001/101" -> "HUMA 001") are reduced to their first code. Spelling is
+    preserved: ``CSCI 205`` stays ``CSCI 205`` and is linked to ``CSC 205`` by
+    course identity later. A cell that holds a code followed by a title
+    ("CSC 103 Fundamentals") still yields the code.
+    """
+    parsed = parse_course_code(code)
+    if parsed:
+        return parsed.code
     m = _CODE_RE.search(code.strip())
-    return f"{m.group(1)} {m.group(2)}" if m else code.strip()
+    return (
+        canonical_code(m.group(1), m.group(2), m.group(3) or "")
+        if m
+        else code.strip()
+    )
 
 
 def is_placeholder_code(code: str) -> bool:
@@ -223,7 +244,11 @@ def parse_prerequisites(text: str | None) -> ParsedPrereq:
                 alternative = alt.group("alt").strip(" .;")
                 segment = segment[: alt.start()]
                 notes.append("non-course-alternative")
-        refs.append(PrereqRef(f"{m.group(1)} {m.group(2)}", ref_type))
+        refs.append(
+            PrereqRef(
+                canonical_code(m.group(1), m.group(2), m.group(3) or ""), ref_type
+            )
+        )
         if not is_last:
             connectors.append(_tail_connector(segment))
 

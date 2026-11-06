@@ -410,12 +410,12 @@ def run_cli(argv: list[str] | None = None) -> int:
     async def _real_run() -> RunStats:
         # Imported lazily so --dry-run never needs an embedder or store.
         from app.ingestion.embedder import BgeM3Embedder
-        from app.ingestion.store import apply_migration, create_pool
+        from app.ingestion.store import create_pool, migrate_database
 
         assert settings.DATABASE_URL is not None
+        await migrate_database(settings.DATABASE_URL)
         pool = await create_pool(settings.DATABASE_URL)
         try:
-            await apply_migration(pool)
             store = KnowledgeStore(pool)
             return await ingest(
                 args.input,

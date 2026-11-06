@@ -182,3 +182,6 @@ def test_is_placeholder_code(code, expected):
 def test_normalize_code():
     assert normalize_code("CSC103") == "CSC 103"
     assert normalize_code("  MATH   202 ") == "MATH 202"
+    assert normalize_code("MATH211I") == "MATH 211I"
+    # Spelling is preserved; grouping by course identity happens at ingestion.
+    assert normalize_code("CSCI205") == "CSCI 205"

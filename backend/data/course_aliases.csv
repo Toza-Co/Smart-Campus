@@ -1,0 +1,18 @@
+# Explicit course aliases: both codes belong to the same course.
+# primary,alias
+#
+# Spelling variants that can be derived from the code itself (CSCI -> CSC,
+# MATH211I -> MATH211) do not need a row here. Add a row only when the numbers
+# differ or when a cross-listing is not written with a slash in the source.
+primary,alias
+HUMA 001,HUMA 101
+CSC 205,CSCI 205
+
+# English moved from the old 00N codes to the 10N codes: ENGL 001 -> ENGL 101,
+# ENGL 003 -> ENGL 103, and so on. The 10N code is the primary/canonical one.
+ENGL 100,ENGL 000
+ENGL 101,ENGL 001
+ENGL 102,ENGL 002
+ENGL 103,ENGL 003
+ENGL 104,ENGL 004
+E

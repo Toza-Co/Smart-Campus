@@ -19,10 +19,9 @@ from app.ingestion.chunker import TokenCounter
 from app.ingestion.embedder import FakeEmbedder, assert_embedding_dim
 from app.ingestion.run import dry_run, ingest
 from app.ingestion.store import (
-    _MIGRATIONS_DIR,
     KnowledgeStore,
     _candidate_dsns,
-    _split_statements,
+    apply_migration,
     chunk_id,
     content_hash,
     create_pool,
@@ -30,7 +29,7 @@ from app.ingestion.store import (
 
 
 async def _prepare_test_database(dsn: str) -> None:
-    """Ensure pgvector and all SQL migrations are applied before pool creation."""
+    """Ensure the pgvector extension exists (the pool codec needs it)."""
     last_err: Exception | None = None
     conn: asyncpg.Connection | None = None
     for cand in _candidate_dsns(dsn):
@@ -48,10 +47,6 @@ async def _prepare_test_database(dsn: str) -> None:
 
     try:
         await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-        for migration_file in sorted(_MIGRATIONS_DIR.glob("*.sql")):
-            script = migration_file.read_text(encoding="utf-8")
-            for statement in _split_statements(script):
-                await conn.execute(statement)
     finally:
         await conn.close()
 
@@ -70,6 +65,7 @@ async def store() -> AsyncIterator[KnowledgeStore]:
     await _prepare_test_database(dsn)
     pool = await create_pool(dsn)
     try:
+        await apply_migration(pool)
         await pool.execute("TRUNCATE campus_knowledge")
         yield KnowledgeStore(pool)
     finally:
