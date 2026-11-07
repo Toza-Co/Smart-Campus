@@ -24,13 +24,22 @@ backend/app/
 │   ├── __init__.py
 │   └── session.py          # Shared asyncpg pool (lifespan) and `get_db` dependency
 ├── ingestion/              # RAG chunking, embedding, and pgvector store pipeline
+├── llm/                    # Provider-agnostic LLMClient protocol, fake, and httpx client
+│   ├── __init__.py
+│   ├── base.py             # LLMClient protocol, ChatMessage model, wire helpers
+│   ├── errors.py           # Typed LLMError subclasses (429, 502, 504, 500)
+│   ├── factory.py          # build_llm_client() and get_llm_client() dependency
+│   ├── fake.py             # Deterministic offline FakeLLMClient for tests/dev
+│   ├── openai_compatible.py# OpenAI-compatible /chat/completions httpx client
+│   └── retry.py            # RetryPolicy (exponential backoff + Retry-After)
 ├── schemas/
 │   ├── __init__.py
 │   └── errors.py           # Pydantic models for unified error responses
 ├── services/               # Domain services (e.g., document_parser.py)
 └── tests/                  # Unit and integration test suites
     ├── api/
-    └── ingestion/
+    ├── ingestion/
+    └── llm/
 ```
 
 ## Unified Error Format
