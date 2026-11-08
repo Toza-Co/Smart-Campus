@@ -430,8 +430,9 @@ async def load_completed_credits(pool: Any, student_id: int) -> Decimal:
     transfer credit. Returns 0 for a student with no transcript rows.
     """
     value = await pool.fetchval(
-        "SELECT cum_earned FROM v_term_gpa "
-        "WHERE student_id = $1 ORDER BY term_order DESC LIMIT 1",
+        "SELECT v.cum_earned FROM v_term_gpa v "
+        "JOIN terms t ON t.term_id = v.term_id "
+        "WHERE v.student_id = $1 ORDER BY t.term_order DESC LIMIT 1",
         student_id,
     )
     return Decimal(value) if value is not None else Decimal(0)

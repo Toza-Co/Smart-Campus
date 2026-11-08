@@ -30,6 +30,20 @@ Smart Campus is an integrated operating system designed to centralize academic s
 ### Note on Removed Services
 The computer-vision (parking) service was removed from the repository on 2026-10-22. It can be restored from commit `5a648c31f3e1626c0fcd12809bc9649447efdb43` (`git checkout 5a648c31f3e1626c0fcd12809bc9649447efdb43 -- cv_service/`).
 
+## Demo Data
+
+A deterministic, synthetic dataset of 48 named students, their transcripts,
+terms and sample chat sessions can be loaded with:
+
+```bash
+docker compose exec backend python -m app.seeds.seed_demo --dry-run
+docker compose exec backend python -m app.seeds.seed_demo
+```
+
+The loader is idempotent and uses reserved student ids and demo-only email
+addresses. See [docs/demo_data.md](docs/demo_data.md) for the student list,
+edge cases, GPA verification queries and safety rules.
+
 ## Continuous Integration (CI)
 
 GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two parallel jobs on pushes and pull requests targeting `main` and `test`:
