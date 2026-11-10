@@ -85,6 +85,7 @@ def test_real_files_follow_the_naming_rule_and_have_no_gaps():
         "0004_degree_plans.sql",
         "0005_student_records.sql",
         "0006_chat_persistence.sql",
+        "0007_transcript_uploads.sql",
     ]
     assert all(re.match(r"^\d{4}_[a-z0-9_]+\.sql$", n) for n in names)
     assert [int(n[:4]) for n in names] == list(range(1, len(names) + 1))
@@ -131,7 +132,7 @@ async def test_second_run_applies_nothing_and_records_every_file(pool) -> None:
             "SELECT filename FROM schema_migrations ORDER BY filename"
         )
     ]
-    assert len(recorded) == 6
+    assert len(recorded) == 7
     assert set(recorded) == {p.name for p in _MIGRATIONS_DIR.glob("*.sql")}
 
 

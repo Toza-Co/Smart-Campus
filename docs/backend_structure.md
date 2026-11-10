@@ -12,12 +12,18 @@ backend/app/
 ├── main.py                 # create_app() factory, lifespan, and module-level `app`
 ├── api/
 │   ├── __init__.py
+│   ├── deps/
+│   │   ├── __init__.py
+│   │   └── identity.py     # get_current_student_id() dependency (AUTH_MODE stand-in)
 │   └── v1/
 │       ├── __init__.py
 │       ├── router.py       # Exposes `api_router` mounted at `/api/v1`
 │       ├── health.py       # GET /api/v1/health: runs SELECT 1, 503 if DB is down
 │       ├── advising.py     # GET /api/v1/advising/... eligibility and degree audit
-│       └── chat.py         # POST /api/v1/chat: streaming RAG chat over SSE
+│       ├── chat.py         # POST /api/v1/chat: streaming RAG chat over SSE
+│       ├── dashboard.py    # GET /api/v1/students/me/dashboard (Task 7.3)
+│       ├── eligible_courses.py # GET /api/v1/students/me/eligible-courses (Task 7.3)
+│       └── transcripts.py  # POST /api/v1/transcripts/upload & GET .../uploads/{id}
 ├── core/
 │   ├── __init__.py
 │   ├── config.py           # Fail-fast Pydantic Settings singleton (`settings`)
@@ -73,6 +79,9 @@ backend/app/
 * `health.router` (`GET /api/v1/health`)
 * `advising.router` (`GET /api/v1/advising/students/{student_id}/eligibility`, `GET /api/v1/advising/students/{student_id}/degree-audit`)
 * `chat.router` (`POST /api/v1/chat`)
+* `dashboard.router` (`GET /api/v1/students/me/dashboard`)
+* `eligible_courses.router` (`GET /api/v1/students/me/eligible-courses`)
+* `transcripts.router` (`POST /api/v1/transcripts/upload`, `GET /api/v1/transcripts/uploads/{upload_id}`)
 
 ## Unified Error Format
 
