@@ -38,6 +38,7 @@ _REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 EnvironmentName = Literal["development", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LLMProviderName = Literal["fake", "openai_compatible"]
+EmbeddingBackend = Literal["local", "fake"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -188,6 +189,60 @@ class Settings(BaseSettings):
     )
     CHUNK_OVERLAP_TOKENS: int = Field(
         50, ge=0, description="Token overlap between consecutive chunks of a file."
+    )
+
+    # ------------------------------------------------------------------ #
+    # RAG retrieval service
+    # ------------------------------------------------------------------ #
+    EMBEDDING_BACKEND: EmbeddingBackend = Field(
+        "local",
+        description="Query embedding backend: 'local' (BAAI/bge-m3 on CPU) or 'fake'.",
+    )
+    RETRIEVAL_TOP_K: int = Field(
+        10, ge=1, description="Default number of chunks returned by retrieval search."
+    )
+    RETRIEVAL_MAX_TOP_K: int = Field(
+        50, ge=1, description="Maximum allowed top_k per retrieval search request."
+    )
+    RETRIEVAL_EF_SEARCH: int = Field(
+        100,
+        ge=1,
+        description="pgvector hnsw.ef_search candidate pool size for retrieval.",
+    )
+    RETRIEVAL_MAX_QUERY_CHARS: int = Field(
+        2000,
+        ge=1,
+        description="Maximum allowed character length for a retrieval query.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # ------------------------------------------------------------------ #
+    # Chat endpoint & orchestration (Task 7.2)
+    # ------------------------------------------------------------------ #
+    CHAT_MAX_MESSAGE_CHARS: int = Field(
+        4000,
+        ge=1,
+        description="Maximum allowed character length for a user chat message.",
+    )
+    CHAT_HISTORY_TURNS: int = Field(
+        10,
+        ge=0,
+        description="Maximum number of recent user/assistant messages loaded as history.",
+    )
+    CHAT_HISTORY_MAX_CHARS: int = Field(
+        6000,
+        ge=0,
+        description="Maximum total character budget for loaded conversation history.",
+    )
+    CHAT_CONTEXT_CHUNKS: int = Field(
+        5,
+        ge=1,
+        description="Number of knowledge chunks retrieved per chat turn.",
+    )
+    SSE_HEARTBEAT_SECONDS: float = Field(
+        15.0,
+        gt=0,
+        description="Idle seconds before sending an SSE ': ping' heartbeat comment.",
     )
 
     # ------------------------------------------------------------------ #

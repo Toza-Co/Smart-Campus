@@ -31,6 +31,7 @@ from app.ingestion.store import (
     chunk_id,
     content_hash,
 )
+import re
 
 logger = logging.getLogger("smartcampus.ingest")
 
@@ -40,6 +41,12 @@ _TEXT_SUFFIXES = (".md", ".txt")
 EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
+_FRONTMATTER_RE = re.compile(r"\A---\nsource_file:.*?\n---\n\n?", re.DOTALL)
+
+
+def read_source_text(path: Path) -> str:
+    """Read a source file, dropping the extractor's YAML frontmatter."""
+    return _FRONTMATTER_RE.sub("", path.read_text(encoding="utf-8"), count=1)
 
 
 @dataclass
@@ -247,7 +254,7 @@ async def dry_run(
         rel = path.relative_to(input_dir).as_posix()
         try:
             resolve_file_metadata(input_dir, path, domain, department, academic_year)
-            text = path.read_text(encoding="utf-8")
+            text = read_source_text(path)
             chunks = chunk_text(
                 text,
                 tokenizer,
@@ -299,7 +306,7 @@ async def ingest(
             metadata = resolve_file_metadata(
                 input_dir, path, domain, department, academic_year
             )
-            text = path.read_text(encoding="utf-8")
+            text = read_source_text(path)
             records, to_embed = _build_records(rel, metadata, tokenizer, text)
 
             existing = await store.load_existing_hashes(rel)
@@ -403,12 +410,12 @@ def run_cli(argv: list[str] | None = None) -> int:
     async def _real_run() -> RunStats:
         # Imported lazily so --dry-run never needs an embedder or store.
         from app.ingestion.embedder import BgeM3Embedder
-        from app.ingestion.store import apply_migration, create_pool
+        from app.ingestion.store import create_pool, migrate_database
 
         assert settings.DATABASE_URL is not None
+        await migrate_database(settings.DATABASE_URL)
         pool = await create_pool(settings.DATABASE_URL)
         try:
-            await apply_migration(pool)
             store = KnowledgeStore(pool)
             return await ingest(
                 args.input,

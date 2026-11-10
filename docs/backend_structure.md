@@ -9,20 +9,24 @@ register new routers and domain exceptions.
 ```text
 backend/app/
 ├── __init__.py
-├── main.py                 # create_app() factory and module-level `app` for uvicorn
+├── main.py                 # create_app() factory, lifespan, and module-level `app`
 ├── api/
 │   ├── __init__.py
 │   └── v1/
 │       ├── __init__.py
 │       ├── router.py       # Exposes `api_router` mounted at `/api/v1`
-│       └── health.py       # GET /api/v1/health: runs SELECT 1, 503 if DB is down
+│       ├── health.py       # GET /api/v1/health: runs SELECT 1, 503 if DB is down
+│       ├── advising.py     # GET /api/v1/advising/... eligibility and degree audit
+│       └── chat.py         # POST /api/v1/chat: streaming RAG chat over SSE
 ├── core/
 │   ├── __init__.py
 │   ├── config.py           # Fail-fast Pydantic Settings singleton (`settings`)
 │   └── errors.py           # `AppError` hierarchy and global exception handlers
 ├── db/
 │   ├── __init__.py
-│   └── session.py          # Shared asyncpg pool (lifespan) and `get_db` dependency
+│   ├── migrate.py          # CLI migration runner (`python -m app.db.migrate`)
+│   ├── session.py          # Shared asyncpg pool (lifespan) and `get_db` dependency
+│   └── chat_repository.py  # AsyncpgChatRepository and InMemoryChatRepository
 ├── ingestion/              # RAG chunking, embedding, and pgvector store pipeline
 ├── llm/                    # Provider-agnostic LLMClient protocol, fake, and httpx client
 │   ├── __init__.py
@@ -32,15 +36,43 @@ backend/app/
 │   ├── fake.py             # Deterministic offline FakeLLMClient for tests/dev
 │   ├── openai_compatible.py# OpenAI-compatible /chat/completions httpx client
 │   └── retry.py            # RetryPolicy (exponential backoff + Retry-After)
+├── prompts/                # System prompt templates
+│   ├── __init__.py
+│   └── chat_placeholder.py # Placeholder RAG prompt (replaced by Tasks 3.2 & 3.3)
 ├── schemas/
 │   ├── __init__.py
+│   ├── chat.py             # ChatRequest, Citation, and SSE event payload schemas
 │   └── errors.py           # Pydantic models for unified error responses
-├── services/               # Domain services (e.g., document_parser.py)
+├── seeds/                  # Demo data seeders
+├── services/               # Domain and application services
+│   ├── __init__.py
+│   ├── chat/               # Pluggable chat orchestration package (Task 7.2)
+│   │   ├── __init__.py
+│   │   ├── defaults.py     # PassthroughRouter, DefaultContextRetriever, Depends factories
+│   │   ├── events.py       # TokenEvent, CitationsEvent, DoneEvent, ErrorEvent
+│   │   ├── orchestrator.py # DefaultChatOrchestrator with shielded finally persistence
+│   │   ├── protocols.py    # IntentRouter, ContextRetriever, PromptBuilder, ChatRepository
+│   │   └── sse.py          # Single-line SSE encoder, frame parser, and `: ping` heartbeat
+│   ├── course_codes.py
+│   ├── course_registry.py
+│   ├── degree_audit.py
+│   ├── document_parser.py
+│   ├── embedding_client.py # Async QueryEmbedder (LocalQueryEmbedder & FakeQueryEmbedder)
+│   ├── prereq_eligibility.py
+│   ├── prereq_parser.py
+│   └── retrieval.py        # RetrievalService over campus_knowledge (pgvector)
 └── tests/                  # Unit and integration test suites
     ├── api/
     ├── ingestion/
-    └── llm/
+    ├── llm/
+    └── services/
 ```
+
+## Registered v1 Routers (`app/api/v1/router.py`)
+
+* `health.router` (`GET /api/v1/health`)
+* `advising.router` (`GET /api/v1/advising/students/{student_id}/eligibility`, `GET /api/v1/advising/students/{student_id}/degree-audit`)
+* `chat.router` (`POST /api/v1/chat`)
 
 ## Unified Error Format
 
