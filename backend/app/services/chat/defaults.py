@@ -1,0 +1,216 @@
+"""Default implementations and FastAPI dependency factories for chat components.
+
+* ``PassthroughRouter`` -> Replaced by Task 3.4 (intent & domain router).
+* ``DefaultContextRetriever`` -> Wraps :class:`RetrievalService` (Task 3.7).
+* ``PlaceholderPromptBuilder`` -> Replaced by Tasks 3.2 and 3.3.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+import logging
+from typing import Any, AsyncIterator, List, Optional, Sequence
+from weakref import WeakSet
+
+from fastapi import Depends, Request
+from pgvector.asyncpg import register_vector
+
+from app.core.config import Settings, settings
+from app.core.errors import AppError
+from app.db.chat_repository import AsyncpgChatRepository
+from app.db.session import DB_UNAVAILABLE_ERRORS, get_pool
+from app.llm.base import ChatMessage, LLMClient
+from app.llm.factory import get_llm_client
+from app.prompts.chat_placeholder import (
+    PLACEHOLDER_PROMPT_VERSION,
+    build_placeholder_system_prompt,
+)
+from app.schemas.chat import ChatDomain
+from app.services.chat.orchestrator import DefaultChatOrchestrator
+from app.services.chat.protocols import (
+    ChatOrchestrator,
+    ChatRepository,
+    ContextRetriever,
+    IntentRouter,
+    PromptBuilder,
+    PromptBundle,
+    RetrievalFilters,
+    RoutingDecision,
+)
+from app.services.retrieval import (
+    RetrievedChunk,
+    RetrievalService,
+    RetrievalValidationError,
+    build_retrieval_service,
+)
+
+logger = logging.getLogger("smartcampus.chat")
+
+
+class RetrievalError(AppError):
+    """Raised when context retrieval or query embedding fails during a chat turn."""
+
+    status_code = 503
+    code = "retrieval_error"
+    message = "Failed to retrieve knowledge context."
+
+
+class SessionNotFoundError(AppError):
+    """Raised when a client supplies a ``session_id`` that does not exist."""
+
+    status_code = 404
+    code = "session_not_found"
+    message = "The requested chat session was not found."
+
+
+class PassthroughRouter:
+    """Default router that trusts ``hint_domain`` and never guesses intent.
+
+    Replaced by Task 3.4.
+    """
+
+    async def route(
+        self,
+        message: str,
+        hint_domain: Optional[ChatDomain],
+        history: Sequence[ChatMessage],
+    ) -> RoutingDecision:
+        """Pass ``hint_domain`` through with intent ``'unrouted'``."""
+        _ = (message, history)
+        return RoutingDecision(
+            domain=hint_domain,
+            intent="unrouted",
+            confidence=1.0 if hint_domain is not None else 0.0,
+        )
+
+
+class DefaultContextRetriever:
+    """Default :class:`ContextRetriever` adapter around :class:`RetrievalService`."""
+
+    def __init__(
+        self,
+        service: RetrievalService,
+        app_settings: Settings = settings,
+    ) -> None:
+        self._service = service
+        self._settings = app_settings
+
+    async def retrieve(
+        self,
+        query: str,
+        decision: RoutingDecision,
+        filters: RetrievalFilters,
+    ) -> List[RetrievedChunk]:
+        """Search ``campus_knowledge`` with ``CHAT_CONTEXT_CHUNKS`` top-k."""
+        max_query_chars = self._settings.RETRIEVAL_MAX_QUERY_CHARS
+        bounded_query = query.strip()[:max_query_chars]
+        top_k = min(
+            self._settings.CHAT_CONTEXT_CHUNKS,
+            self._settings.RETRIEVAL_MAX_TOP_K,
+        )
+        try:
+            return await self._service.search(
+                bounded_query,
+                domain=decision.domain,
+                department=filters.department,
+                academic_year=filters.academic_year,
+                top_k=top_k,
+            )
+        except AppError:
+            raise
+        except (RetrievalValidationError, RuntimeError, ValueError) as exc:
+            logger.exception("Retrieval failed during chat turn")
+            raise RetrievalError() from exc
+        except DB_UNAVAILABLE_ERRORS as exc:
+            logger.exception("Database unavailable during chat retrieval")
+            raise RetrievalError() from exc
+
+
+class PlaceholderPromptBuilder:
+    """Default :class:`PromptBuilder` using the Task 7.2 placeholder prompt.
+
+    Replaced by Tasks 3.2 and 3.3.
+    """
+
+    def __init__(self, prompt_version: str = PLACEHOLDER_PROMPT_VERSION) -> None:
+        self.prompt_version = prompt_version
+
+    def build(
+        self,
+        decision: RoutingDecision,
+        history: Sequence[ChatMessage],
+        chunks: Sequence[RetrievedChunk],
+        message: str,
+    ) -> PromptBundle:
+        """Build a ``PromptBundle`` with numbered context blocks and history."""
+        _ = decision
+        system_prompt = build_placeholder_system_prompt(chunks)
+        messages: List[ChatMessage] = [
+            ChatMessage(role=turn.role, content=turn.content)
+            for turn in history
+            if turn.role in ("user", "assistant") and turn.content.strip()
+        ]
+        messages.append(ChatMessage(role="user", content=message))
+        return PromptBundle(
+            system=system_prompt,
+            messages=messages,
+            prompt_version=self.prompt_version,
+        )
+
+
+def get_chat_repository(request: Request) -> ChatRepository:
+    """FastAPI dependency returning an :class:`AsyncpgChatRepository`."""
+    return AsyncpgChatRepository(get_pool(request))
+
+
+def get_intent_router() -> IntentRouter:
+    """FastAPI dependency returning the active :class:`IntentRouter`."""
+    return PassthroughRouter()
+
+
+class _VectorReadyPool:
+    """Adapter ensuring ``register_vector`` is applied on connections from ``db_pool``."""
+
+    def __init__(self, pool: Any) -> None:
+        self._pool = pool
+        self._registered: WeakSet[Any] = WeakSet()
+
+    @asynccontextmanager
+    async def acquire(self) -> AsyncIterator[Any]:
+        async with self._pool.acquire() as conn:
+            if conn not in self._registered:
+                await register_vector(conn)
+                try:
+                    self._registered.add(conn)
+                except TypeError:
+                    pass
+            yield conn
+
+
+def get_context_retriever(request: Request) -> ContextRetriever:
+    """FastAPI dependency returning the active :class:`ContextRetriever`."""
+    pool = _VectorReadyPool(get_pool(request))
+    service = build_retrieval_service(pool)
+    return DefaultContextRetriever(service=service, app_settings=settings)
+
+
+def get_prompt_builder() -> PromptBuilder:
+    """FastAPI dependency returning the active :class:`PromptBuilder`."""
+    return PlaceholderPromptBuilder()
+
+
+def get_chat_orchestrator(
+    router: IntentRouter = Depends(get_intent_router),
+    retriever: ContextRetriever = Depends(get_context_retriever),
+    prompt_builder: PromptBuilder = Depends(get_prompt_builder),
+    llm_client: LLMClient = Depends(get_llm_client),
+    repository: ChatRepository = Depends(get_chat_repository),
+) -> ChatOrchestrator:
+    """FastAPI dependency assembling the :class:`DefaultChatOrchestrator`."""
+    return DefaultChatOrchestrator(
+        router=router,
+        retriever=retriever,
+        prompt_builder=prompt_builder,
+        llm_client=llm_client,
+        repository=repository,
+    )
