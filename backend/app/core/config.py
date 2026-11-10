@@ -216,6 +216,36 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    # ------------------------------------------------------------------ #
+    # Chat endpoint & orchestration (Task 7.2)
+    # ------------------------------------------------------------------ #
+    CHAT_MAX_MESSAGE_CHARS: int = Field(
+        4000,
+        ge=1,
+        description="Maximum allowed character length for a user chat message.",
+    )
+    CHAT_HISTORY_TURNS: int = Field(
+        10,
+        ge=0,
+        description="Maximum number of recent user/assistant messages loaded as history.",
+    )
+    CHAT_HISTORY_MAX_CHARS: int = Field(
+        6000,
+        ge=0,
+        description="Maximum total character budget for loaded conversation history.",
+    )
+    CHAT_CONTEXT_CHUNKS: int = Field(
+        5,
+        ge=1,
+        description="Number of knowledge chunks retrieved per chat turn.",
+    )
+    SSE_HEARTBEAT_SECONDS: float = Field(
+        15.0,
+        gt=0,
+        description="Idle seconds before sending an SSE ': ping' heartbeat comment.",
+    )
+
+    # ------------------------------------------------------------------ #
     # Server & networking
     # ------------------------------------------------------------------ #
     BACKEND_HOST: str = Field(

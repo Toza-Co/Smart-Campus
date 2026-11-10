@@ -1,0 +1,166 @@
+"""Pydantic request, citation, and SSE event schemas for POST /api/v1/chat."""
+
+from __future__ import annotations
+
+from typing import List, Literal, Optional
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.config import settings
+from app.services.retrieval import RetrievedChunk
+
+ChatDomain = Literal["advising", "internships"]
+
+_SNIPPET_MAX_CHARS = 300
+
+
+class ChatRequest(BaseModel):
+    """Incoming request body for ``POST /api/v1/chat``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: Optional[UUID] = Field(
+        default=None,
+        description="Existing chat session UUID. When omitted/null, a new session is created.",
+    )
+    message: str = Field(
+        ...,
+        description="User question in Arabic or English (stripped; must not be empty).",
+    )
+    domain: Optional[ChatDomain] = Field(
+        default=None,
+        description="Optional domain hint ('advising' or 'internships').",
+    )
+    department: Optional[str] = Field(
+        default=None,
+        description="Optional department filter (e.g., 'CS').",
+    )
+    academic_year: Optional[str] = Field(
+        default=None,
+        description="Optional academic year filter (e.g., '2024-2025').",
+    )
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def _strip_message(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("message")
+    @classmethod
+    def _validate_message_bounds(cls, value: str) -> str:
+        if not value:
+            raise ValueError("message must not be empty or whitespace-only")
+        max_chars = settings.CHAT_MAX_MESSAGE_CHARS
+        if len(value) > max_chars:
+            raise ValueError(
+                f"message length ({len(value)}) exceeds maximum of {max_chars} characters"
+            )
+        return value
+
+
+class Citation(BaseModel):
+    """Source chunk citation returned in the ``citations`` SSE event and stored in DB."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    index: int = Field(
+        ...,
+        ge=1,
+        description="1-based citation number matching [n] in the prompt context.",
+    )
+    chunk_id: str = Field(..., description="Stable chunk identifier.")
+    source_file: str = Field(..., description="Source document filename.")
+    section: Optional[str] = Field(
+        default=None,
+        description="Section heading or joined section hierarchy, if available.",
+    )
+    page_numbers: Optional[List[int]] = Field(
+        default=None,
+        description="1-based page numbers covered by the chunk, if available.",
+    )
+    snippet: str = Field(
+        ...,
+        description="First ~300 characters of the chunk content.",
+    )
+    score: float = Field(..., description="Cosine similarity score in [-1.0, 1.0].")
+    language: Optional[str] = Field(
+        default=None,
+        description="Detected chunk language ('ar', 'en', or 'mixed').",
+    )
+
+    @classmethod
+    def from_chunk(cls, index: int, chunk: RetrievedChunk) -> Citation:
+        """Build a sanitized ``Citation`` from a :class:`RetrievedChunk`."""
+        section: str | None = chunk.section
+        if section is None:
+            hierarchy = getattr(chunk, "section_hierarchy", None)
+            if isinstance(hierarchy, (list, tuple)) and hierarchy:
+                section = " > ".join(str(part) for part in hierarchy if str(part))
+            elif isinstance(hierarchy, str) and hierarchy.strip():
+                section = hierarchy.strip()
+
+        raw_pages = getattr(chunk, "page_numbers", None)
+        page_numbers: list[int] | None = None
+        if isinstance(raw_pages, (list, tuple)):
+            page_numbers = [int(p) for p in raw_pages]
+
+        cleaned_content = chunk.content.strip()
+        snippet = cleaned_content[:_SNIPPET_MAX_CHARS]
+
+        return cls(
+            index=index,
+            chunk_id=chunk.chunk_id,
+            source_file=chunk.source_file,
+            section=section,
+            page_numbers=page_numbers,
+            snippet=snippet,
+            score=float(chunk.score),
+            language=chunk.language,
+        )
+
+
+class TokenEventPayload(BaseModel):
+    """Payload for ``event: token`` SSE frames."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    text: str
+
+
+class CitationsEventPayload(BaseModel):
+    """Payload for ``event: citations`` SSE frames."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    citations: List[Citation]
+
+
+class DoneEventPayload(BaseModel):
+    """Payload for ``event: done`` SSE frames."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: UUID
+    user_message_id: UUID
+    message_id: UUID
+    latency_ms: int = Field(..., ge=0)
+
+
+class ErrorEventDetail(BaseModel):
+    """Inner error object for ``event: error`` SSE frames."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str
+    message: str
+
+
+class ErrorEventPayload(BaseModel):
+    """Payload for ``event: error`` SSE frames (matches the HTTP error envelope)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    error: ErrorEventDetail
