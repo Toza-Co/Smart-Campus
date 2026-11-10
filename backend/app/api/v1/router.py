@@ -7,6 +7,7 @@ from app.api.v1.chat import router as chat_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.eligible_courses import router as eligible_courses_router
 from app.api.v1.health import router as health_router
+from app.api.v1.transcripts import router as transcripts_router
 from app.core.config import settings
 
 api_router = APIRouter(prefix=settings.API_V1_PREFIX)
@@ -15,3 +16,4 @@ api_router.include_router(advising_router)
 api_router.include_router(chat_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(eligible_courses_router)
+api_router.include_router(transcripts_router)
