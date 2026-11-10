@@ -258,6 +258,34 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    # Async transcript upload (Task 7.3 Part B)
+    # ------------------------------------------------------------------ #
+    TRANSCRIPT_UPLOAD_ENABLED: bool = Field(
+        False,
+        description="Enable POST /api/v1/transcripts/upload (404 feature_disabled when False).",
+    )
+    TRANSCRIPT_MAX_MB: int = Field(
+        10,
+        ge=1,
+        description="Maximum allowed PDF file size in megabytes for transcript upload.",
+    )
+    TRANSCRIPT_MAX_PAGES: int = Field(
+        30,
+        ge=1,
+        description="Maximum allowed page count for uploaded transcript PDFs.",
+    )
+    TRANSCRIPT_WORKER_CONCURRENCY: int = Field(
+        2,
+        ge=1,
+        description="Maximum concurrent background transcript parsing workers.",
+    )
+    TRANSCRIPT_JOB_TIMEOUT_SECONDS: float = Field(
+        120.0,
+        gt=0,
+        description="Timeout in seconds for a single background transcript upload job.",
+    )
+
+    # ------------------------------------------------------------------ #
     # Server & networking
     # ------------------------------------------------------------------ #
     BACKEND_HOST: str = Field(
