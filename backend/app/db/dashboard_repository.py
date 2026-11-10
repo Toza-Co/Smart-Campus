@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Any, Optional
 
 import asyncpg
 
@@ -25,8 +25,8 @@ class StudentDashboardRecord:
 class DashboardRepository:
     """Read-only queries against ``students``, ``enrollments``, and ``v_term_gpa``."""
 
-    def __init__(self, pool: asyncpg.Pool) -> None:
-        self._pool = pool
+    def __init__(self, db: Any) -> None:
+        self._db = db
 
     async def get_student_dashboard_record(
         self, student_id: str
@@ -39,37 +39,36 @@ class DashboardRepository:
         ``enrollments``.
         """
         numeric_id = int(student_id)
-        async with self._pool.acquire() as conn:
-            row = await conn.fetchrow(
-                """
-                SELECT
-                    COALESCE(s.curriculum, s.program) AS curriculum,
-                    s.created_at AS data_as_of,
-                    g.term_id AS current_term,
-                    g.cum_gpa AS gpa,
-                    COALESCE(g.cum_earned, 0:: numeric) AS earned_credits,
-                    COALESCE(ip.in_progress_credits, 0::numeric) AS in_progress_credits
-                FROM students s
-                LEFT JOIN LATERAL (
-                    SELECT vt.term_id, vt.cum_gpa, vt.cum_earned
-                    FROM v_term_gpa vt
-                    JOIN terms tm ON tm.term_id = vt.term_id
-                    WHERE vt.student_id = s.student_id
-                    ORDER BY tm.term_order DESC
-                    LIMIT 1
-                ) g ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT COALESCE(SUM(e.credits), 0::numeric) AS in_progress_credits
-                    FROM enrollments e
-                    WHERE e.student_id = s.student_id
-                      AND e.is_in_progress = TRUE
-                      AND e.sub_type IN ('LECT', 'PRAC', 'PROJ')
-                      AND e.credits > 0
-                ) ip ON TRUE
-                WHERE s.student_id = $1
-                """,
-                numeric_id,
-            )
+        row: Optional[asyncpg.Record] = await self._db.fetchrow(
+            """
+            SELECT
+                COALESCE(s.curriculum, s.program) AS curriculum,
+                s.created_at AS data_as_of,
+                g.term_id AS current_term,
+                g.cum_gpa AS gpa,
+                COALESCE(g.cum_earned, 0::numeric) AS earned_credits,
+                COALESCE(ip.in_progress_credits, 0::numeric) AS in_progress_credits
+            FROM students s
+            LEFT JOIN LATERAL (
+                SELECT vt.term_id, vt.cum_gpa, vt.cum_earned
+                FROM v_term_gpa vt
+                JOIN terms tm ON tm.term_id = vt.term_id
+                WHERE vt.student_id = s.student_id
+                ORDER BY tm.term_order DESC
+                LIMIT 1
+            ) g ON TRUE
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(SUM(e.credits), 0::numeric) AS in_progress_credits
+                FROM enrollments e
+                WHERE e.student_id = s.student_id
+                  AND e.is_in_progress = TRUE
+                  AND e.sub_type IN ('LECT', 'PRAC', 'PROJ')
+                  AND e.credits > 0
+            ) ip ON TRUE
+            WHERE s.student_id = $1
+            """,
+            numeric_id,
+        )
         if row is None:
             return None
 

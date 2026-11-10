@@ -666,8 +666,8 @@ async def test_eligible_courses_constant_query_count_as_catalog_grows(
             query_count += 1
             return await orig_fetchrow(self, query, *args, **kwargs)
 
-        asyncpg.Connection.fetch = wrapped_fetch  # type: ignore[method-assign]
-        asyncpg.Connection.fetchrow = wrapped_fetchrow  # type: ignore[method-assign]
+        asyncpg.Connection.fetch = wrapped_fetch
+        asyncpg.Connection.fetchrow = wrapped_fetchrow
         try:
             app = _make_app(db_pool, auth_mode="dev")
             transport = ASGITransport(app=app)
@@ -680,8 +680,8 @@ async def test_eligible_courses_constant_query_count_as_catalog_grows(
                 )
                 assert r.status_code == 200
         finally:
-            asyncpg.Connection.fetch = orig_fetch  # type: ignore[method-assign]
-            asyncpg.Connection.fetchrow = orig_fetchrow  # type: ignore[method-assign]
+            asyncpg.Connection.fetch = orig_fetch
+            asyncpg.Connection.fetchrow = orig_fetchrow
         return query_count
 
     small_catalog_queries = await count_queries_for_request()

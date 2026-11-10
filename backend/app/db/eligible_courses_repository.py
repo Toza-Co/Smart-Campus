@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import asyncpg
 
@@ -73,8 +73,8 @@ def _candidate_program_codes(
 class EligibleCoursesRepository:
     """Fetches catalog, prerequisite graph, plan, and student state in bulk."""
 
-    def __init__(self, pool: asyncpg.Pool) -> None:
-        self._pool = pool
+    def __init__(self, db: Any) -> None:
+        self._db = db
 
     async def load_snapshot(self, student_id: str) -> Optional[BulkEligibilitySnapshot]:
         """Load the full eligibility snapshot in a constant number of queries.
@@ -82,9 +82,10 @@ class EligibleCoursesRepository:
         Returns ``None`` if the student does not exist in ``students``.
         """
         numeric_id = int(student_id)
-        async with self._pool.acquire() as conn:
+        conn = self._db
+        if True:
             # Query 1: Student profile + latest cumulative earned credits
-            student_row = await conn.fetchrow(
+            student_row: Optional[asyncpg.Record] = await conn.fetchrow(
                 """
                 SELECT
                     s.student_id,
