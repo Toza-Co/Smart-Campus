@@ -39,6 +39,7 @@ EnvironmentName = Literal["development", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
+AuthMode = Literal["dev", "none"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -246,6 +247,17 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    # Authentication & student identity (Task 7.3 / Task 7.9 stand-in)
+    # ------------------------------------------------------------------ #
+    AUTH_MODE: AuthMode = Field(
+        "none",
+        description=(
+            "Authentication mode: 'none' (default, rejects unauthenticated requests) "
+            "or 'dev' (accepts X-Student-Id header in development only)."
+        ),
+    )
+
+    # ------------------------------------------------------------------ #
     # Server & networking
     # ------------------------------------------------------------------ #
     BACKEND_HOST: str = Field(
@@ -292,6 +304,11 @@ class Settings(BaseSettings):
     @field_validator("LLM_PROVIDER", mode="before")
     @classmethod
     def _normalize_llm_provider(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("AUTH_MODE", mode="before")
+    @classmethod
+    def _normalize_auth_mode(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("LLM_BASE_URL")
@@ -355,6 +372,16 @@ class Settings(BaseSettings):
         elif not self.DATABASE_URL.startswith(f"{_ASYNC_PG_SCHEME}://"):
             raise ValueError(
                 f"DATABASE_URL must use the '{_ASYNC_PG_SCHEME}://' scheme"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _enforce_auth_mode_safety(self) -> "Settings":
+        """Reject dev-only header authentication in staging or production."""
+        if self.AUTH_MODE == "dev" and self.ENVIRONMENT in ("staging", "production"):
+            raise ValueError(
+                f"AUTH_MODE='dev' is forbidden when ENVIRONMENT={self.ENVIRONMENT!r}; "
+                "X-Student-Id header stand-in may only be used in development"
             )
         return self
 
