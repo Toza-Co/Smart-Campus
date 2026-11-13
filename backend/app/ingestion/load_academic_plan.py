@@ -202,6 +202,7 @@ _HEADER_FILLER_RE = re.compile(
     r"|contact|weekly|student|workload|number|weeks|in|of|and|per|the|a)\b",
     re.IGNORECASE,
 )
+_CONTINUATION_NOTE_RE = re.compile(r"^\*Table continues from page\b.*\*$")
 
 DEFAULT_TRACK_MAP: tuple[tuple[str, str], ...] = (
     (r"general\s+track", "general"),
@@ -448,6 +449,8 @@ class _Scan:
         text = text.strip()
         if not text:
             return
+        if _CONTINUATION_NOTE_RE.match(text):
+            return
         low = text.lower()
         if "study plan" in low:
             self.plan_pending, self.plan_pending_page = True, self.page
@@ -543,8 +546,18 @@ class _Builder:
                 self.active = child
                 self.pool_name = None
             else:
+                # A plain "Select N credit hours" row takes the section title
+                # ("Cybersecurity Program Pools"), but an "Elective: N credit
+                # hours" row keeps its own wording: once issue #2 moves the
+                # section title out of the table header, using it here would
+                # name the elective pool after the whole specialization.
+                fallback = (
+                    text
+                    if re.search(r"\belective\b", text, re.IGNORECASE)
+                    else self.title
+                )
                 req = Req(
-                    name=name or self.title or text,
+                    name=name or fallback or text,
                     rule="choose_credits",
                     category="elective",
                     credits=n,
@@ -804,7 +817,9 @@ def _is_header_fragment_row(cells: list[str]) -> bool:
     for cell in nonempty:
         if not cell.isalpha() or len(cell) > 5:
             return False
-        if not any(word.endswith(cell) for word in _HEADER_WORDS):
+        if not any(
+            word.startswith(cell) or word.endswith(cell) for word in _HEADER_WORDS
+        ):
             return False
     return True
 
@@ -1086,6 +1101,7 @@ def merge_split_rows(
     last_row: int | None = None  # index in ``out`` of the last table row
     last_page: int | None = None  # page that row is on
     crossed = False  # a page marker was seen since that row
+    after_blank_header = False  # a header-less table started on this page
     i = 0
     while i < len(lines):
         s = lines[i].strip()
@@ -1095,24 +1111,41 @@ def merge_split_rows(
                 page, crossed = int(m.group(1)), True
         elif s.startswith("|"):
             cells = _split_row(s)
+            nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+            if (
+                not any(c.strip() for c in cells)
+                and nxt.startswith("|")
+                and _is_separator(_split_row(nxt))
+            ):
+                # Issue #1 renders a header-less continuation table with a
+                # blank header.  It carries no data: keep looking at the body.
+                out.extend((lines[i], lines[i + 1]))
+                after_blank_header = True
+                i += 2
+                continue
             if not _is_separator(cells):
-                nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+                body_fragment = after_blank_header
                 if (
                     last_row is not None
                     and crossed
-                    and nxt.startswith("|")
                     and (pages is None or (page in pages and last_page in pages))
-                    and _is_separator(_split_row(nxt))
+                    and (
+                        body_fragment
+                        or (nxt.startswith("|") and _is_separator(_split_row(nxt)))
+                    )
                     and _is_row_fragment(cells, _split_row(out[last_row]))
                 ):
                     out[last_row] = _join_cells(_split_row(out[last_row]), cells)
                     merged.append((page, out[last_row]))
                     crossed = False
-                    i += 2
+                    after_blank_header = False
+                    i += 1 if body_fragment else 2
                     continue
                 last_row, last_page, crossed = len(out), page, False
+                after_blank_header = False
         elif s:
-            last_row, crossed = None, False  # prose between tables ends the carry
+            # prose between tables ends the carry
+            last_row, crossed, after_blank_header = None, False, False
         out.append(lines[i])
         i += 1
     return out, merged
