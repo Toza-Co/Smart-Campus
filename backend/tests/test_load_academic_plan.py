@@ -1308,3 +1308,63 @@ def test_prune_plans_deletes_plans_this_run_did_not_write(cs_plan):
     assert "unnest" in sql and "NOT EXISTS" in sql
     assert args[1] == ["general"] and args[2] == ["2025-2026"]
     assert counts["pruned_plans"] == 0
+
+
+def test_table_continuation_note_is_not_used_as_a_table_title():
+    md = (
+        page(1)
+        + table("Compulsory: 3 credit hours", rows=[row("CSC 101", "Intro", 3)])
+        + "\n# New Section\n\n"
+        + "*Table continues from page 1; column layout changed from 7 to 8 columns.*\n\n"
+        + row("CSC 102", "Fundamentals of Computing", 4)
+    )
+    plan = parse(md)
+    assert plan.tables
+    assert all("Table continues" not in t.name for t in plan.tables)
+
+
+def test_split_row_is_merged_after_a_blank_header():
+    md = (
+        page(1)
+        + "| Course | Course Title | L | T | Lab | Credit | Prerequisite |\n"
+        + SEP
+        + "\n"
+        + "| CSC 454 | Human Computer | 2 | 0 | 2 | 3 | CSC 352 Computer Graphics and |\n"
+        + page(2)
+        + "|  |  |  |  |  |  |  |\n"
+        + SEP
+        + "\n"
+        + "|  | Interaction |  |  |  |  | Visualization |\n"
+        + "| CSC 455 | Mixed and Augmented Reality | 2 | 0 | 2 | 3 | CSC 352 |\n"
+    )
+    plan = parse(md)
+    assert plan.split_rows_merged == 1
+    assert any(
+        "CSC 454" in issue.message and "rejoined" in issue.message
+        for issue in plan.issues
+        if issue.level == "review"
+    )
+
+
+def test_unnamed_select_keeps_its_own_name_not_the_section_title():
+    md = (
+        page(39)
+        + "Applied Artificial Intelligence and Computing Sciences (42 credit hours)\n\n"
+        + "Compulsory: 30 credit hours\n\n"
+        + table(
+            "Compulsory: 30 credit hours",
+            rows=[row("AIS 301", "Machine Learning", 3)],
+        )
+        + "\n"
+        + lab("Elective: 12 credit hours")
+        + "\n"
+        + SEP
+        + "\n"
+        + HDR
+        + "\n"
+        + row("AIS 331", "Data Mining", 3)
+    )
+    plan = parse(md)
+    names = [r.name for t in plan.tables for r in t.reqs]
+    assert "Elective: 12 credit hours" in names
+    assert "Applied Artificial Intelligence and Computing Sciences" not in names

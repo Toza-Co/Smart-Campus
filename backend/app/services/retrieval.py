@@ -54,6 +54,8 @@ SELECT
     department,
     academic_year,
     chunk_index,
+    page_start,
+    page_end,
     1.0 - (embedding <=> $1::vector) AS score
 FROM campus_knowledge
 WHERE ($2::text IS NULL OR domain = $2)
@@ -95,6 +97,8 @@ class RetrievedChunk(BaseModel):
     department: str | None = None
     academic_year: str | None = None
     chunk_index: int | None = None
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -285,6 +289,8 @@ class RetrievalService:
                     department=row["department"],
                     academic_year=row["academic_year"],
                     chunk_index=row["chunk_index"],
+                    page_start=row["page_start"],
+                    page_end=row["page_end"],
                 )
             )
 

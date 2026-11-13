@@ -24,6 +24,7 @@ from app.services.document_parser import (
     CorruptedDocumentError,
     DocumentParserError,
     StudentRecordError,
+    _parse_student_row,
     parse_student_records,
 )
 from tests.xlsx_factory import HEADER, build_workbook, record
@@ -33,6 +34,11 @@ def parse(tmp_path: Path, rows, **kw):
     sheet_name = kw.pop("sheet_name", None)
     path = build_workbook(tmp_path / "records.xlsx", rows, **kw)
     return parse_student_records(path, sheet_name=sheet_name)
+
+
+def _row(**overrides):
+    data = record(**overrides)
+    return [data[name] for name in HEADER]
 
 
 # --------------------------------------------------------------------------- #
@@ -206,6 +212,9 @@ def test_text_cells_are_stripped(tmp_path):
         (dict(term=None), "invalid Term"),
         (dict(course_id=None), "empty Course ID"),
         (dict(course_id="  "), "empty Course ID"),
+        (dict(course_id="CSC 3xx"), "invalid Course ID"),
+        (dict(course_id="not a course"), "invalid Course ID"),
+        (dict(credits=-3), "invalid Credits"),
         (dict(course_sub_type="SEMINAR"), "invalid Course Sub Type"),
         (dict(course_sub_type=None), "invalid Course Sub Type"),
         (dict(course_section=None), "empty Course Section"),
@@ -221,6 +230,19 @@ def test_bad_rows_are_skipped_with_a_reason(tmp_path, bad, reason):
     ((row_number, message),) = result.row_errors
     assert row_number == 3  # header is row 1, the bad row is the second data row
     assert reason in message
+
+
+def test_nan_credits_are_rejected():
+    header_map = {name: i for i, name in enumerate(HEADER)}
+    with pytest.raises(ValueError, match="invalid Credits"):
+        _parse_student_row(_row(credits=float("nan")), header_map)
+
+
+def test_large_student_id_keeps_full_precision():
+    header_map = {name: i for i, name in enumerate(HEADER)}
+    large = 2**53 + 1
+    row = _parse_student_row(_row(student_id=large), header_map)
+    assert row.student_id == large
 
 
 def test_blank_rows_are_ignored_and_not_counted(tmp_path):
@@ -300,3 +322,34 @@ def test_numeric_section_cells_lose_the_leading_zero(tmp_path):
     of '6' and '06' is visible before loading.
     """
     assert parse(tmp_path, [record(course_section=6)]).rows[0].course_section == "6"
+
+
+def test_float_section_cell_is_normalized(tmp_path):
+    assert (
+        parse(tmp_path, [record(course_section=6.0)]).rows[0].course_section == "6"
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Header aliases
+# --------------------------------------------------------------------------- #
+def test_header_aliases_are_canonicalized(tmp_path):
+    header = [
+        "Student Id",
+        "Year",
+        "Term",
+        "Curriculum",
+        "Department",
+        "Course Code",
+        "Course Sub Type",
+        "Course Section",
+        "Credits",
+        "Grade",
+    ]
+    row = [1001, 2023, "FALL", "CS25", "CS", "CSC 205", "LECT", 6.0, 3.0, "B+"]
+    result = parse(tmp_path, [row], header=header)
+    assert result.valid_rows == 1
+    parsed = result.rows[0]
+    assert parsed.student_id == 1001
+    assert parsed.course_id == "CSC 205"
+    assert parsed.course_section == "6"

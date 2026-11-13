@@ -132,6 +132,11 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+try:  # package layout
+    from app.services.course_codes import parse_course_codes
+except ImportError:  # flat layout (tests / direct script import)
+    from course_codes import parse_course_codes  # type: ignore[no-redef]
+
 logger = logging.getLogger(__name__)
 
 __all__ = [
@@ -152,6 +157,7 @@ __all__ = [
     "looks_visual_order",
     "parse_pdf",
     "remove_recurring_lines",
+    "repair_arabic_word_spacing",
     "render_markdown",
     "EnrollmentRow",
     "StudentRecordResult",
@@ -330,8 +336,21 @@ class DocumentResult:
 # Unicode / BiDi helpers
 # ===========================================================================
 
-_AR_RE = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
+# Arabic-script ranges.  U+FEFF (BOM / zero-width no-break space) is excluded
+# even though it sits in the Presentation Forms-B block.
+_AR_RE = re.compile(r"[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-\ufefe]")
 _LATIN_RE = re.compile(r"[A-Za-z]")
+# A run of Arabic-script letters (a single word).
+_ARABIC_TOKEN_RE = re.compile(
+    r"[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-\ufefe]+"
+)
+# Two Arabic tokens separated by spaces/tabs (never across a line break or a
+# table-cell pipe). PDF extraction sometimes inserts a space inside a word.
+_ARABIC_PAIR_RE = re.compile(
+    r"([؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-\ufefe]+)"
+    r"[ \t]+"
+    r"([؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-\ufefe]+)"
+)
 
 # Common Arabic words in logical (reading) order used to score BiDi detection.
 _COMMON_AR_WORDS = frozenset(
@@ -445,16 +464,18 @@ def looks_visual_order(text: str) -> bool:
     if as_is > 0 and (as_is - flipped) >= max(4, len(words) // 10):
         return False
 
-    # Weak signal — use bidi round-trip as tie-breaker.
-    if _bidi_get_display is not None:
-        pooled = " ".join(words)
-        displayed = _bidi_get_display(pooled)
-        # get_display reverses visual-order runs; if output differs non-trivially
-        # (more than just Unicode direction marks) the text was visual.
-        stripped_in = re.sub(r"[‎‏‪-‮⁦-⁩]", "", pooled)
-        stripped_out = re.sub(r"[‎‏‪-‮⁦-⁩]", "", displayed)
-        return stripped_out != stripped_in
-
+    # Weak signal: assume logical order.  A get_display round-trip cannot act
+    # as a tie-breaker here because get_display converts *any* logical Arabic
+    # to visual order, so "output changed" is true for both logical and visual
+    # input.  Assuming logical is the safe default: it leaves text untouched,
+    # whereas a false positive would reverse a correct page.
+    logger.debug(
+        "Weak BiDi word-score signal (as_is=%d, flipped=%d, words=%d); "
+        "assuming logical order",
+        as_is,
+        flipped,
+        len(words),
+    )
     return False
 
 
@@ -500,6 +521,179 @@ def fix_arabic_bidi(text: str, mode: str = "auto") -> str:
     return text
 
 
+# Function words that can legitimately stand alone.  Used only by the spacing
+# repair: a pair of two of these is a genuine phrase, not a split word.  This
+# is a curated list rather than a corpus frequency count because single-letter
+# fragments (ة, ت, د, ...) are frequent *precisely because* the PDF split words.
+_AR_STANDALONE_WORDS = frozenset(
+    {
+        "في",
+        "من",
+        "على",
+        "إلى",
+        "الى",
+        "عن",
+        "مع",
+        "أو",
+        "كل",
+        "ما",
+        "لم",
+        "لن",
+        "إن",
+        "أن",
+        "قد",
+        "ثم",
+        "بل",
+        "هل",
+        "هذا",
+        "هذه",
+        "ذلك",
+        "التي",
+        "الذي",
+        "الذين",
+        "كما",
+        "حيث",
+        "بين",
+        "بعد",
+        "قبل",
+        "عند",
+        "حتى",
+        "غير",
+        "يجب",
+        "يجوز",
+    }
+)
+
+
+def _arabic_token_frequencies(text: str) -> Counter[str]:
+    """Count every Arabic word in ``text`` (used to validate re-joinings)."""
+    return Counter(_ARABIC_TOKEN_RE.findall(text))
+
+
+def _arabic_bigram_frequencies(text: str) -> Counter[Tuple[str, str]]:
+    """Count adjacent pairs of genuine standalone words.
+
+    Used as a second guard in :func:`_repair_arabic_spacing_with_freq`: a pair
+    that repeatedly occurs as two words in the corpus is a genuine phrase, not
+    an extraction artifact.  Only pairs where *both* tokens are curated
+    standalone function words are counted, so split fragments (``ف ي``,
+    ``البرمجيا ت``) can never make the guard block their own repair.
+    """
+    matches = list(_ARABIC_TOKEN_RE.finditer(text))
+    counts: Counter[Tuple[str, str]] = Counter()
+    for left, right in zip(matches, matches[1:]):
+        if (
+            left.group(0) not in _AR_STANDALONE_WORDS
+            or right.group(0) not in _AR_STANDALONE_WORDS
+        ):
+            continue
+        between = text[left.end() : right.start()]
+        if not between.strip(" \t"):
+            counts[(left.group(0), right.group(0))] += 1
+    return counts
+
+
+def _repair_arabic_spacing_with_freq(
+    text: str,
+    freq: Counter[str],
+    *,
+    min_frequency: int = 2,
+    max_passes: int = 2,
+    bigram_freq: Optional[Counter[Tuple[str, str]]] = None,
+) -> str:
+    """Join Arabic tokens only when the joined form is an attested word.
+
+    The corpus itself is the dictionary: a space is removed only when the
+    concatenated form appears at least ``min_frequency`` times elsewhere in the
+    document. This keeps real word boundaries (``من على``) intact while fixing
+    extraction artifacts such as ``المعلوما ت`` -> ``المعلومات``.
+
+    Two additional guards protect genuine two-word phrases: a pair is never
+    joined when *both* words are independently common standalone words (e.g.
+    ``كل ما``, ``في ما``, ``من ما``, ``عن ما``), nor when the pair itself is an
+    attested bigram in the corpus.
+    """
+    if not text or not _AR_RE.search(text):
+        return text
+
+    def _join_once(value: str) -> str:
+        # Scan token by token (not with re.sub) so a token can be the right
+        # half of one pair and the left half of the next. re.sub consumes
+        # the right token, which is why a chain such as
+        # امن المعلوما ت needs this explicit walk.
+        matches = list(_ARABIC_TOKEN_RE.finditer(value))
+        if not matches:
+            return value
+        out: list[str] = []
+        cursor = 0
+        i = 0
+        while i < len(matches):
+            token = matches[i]
+            out.append(value[cursor : token.start()])
+            word = token.group(0)
+            j = i
+            while j + 1 < len(matches):
+                nxt = matches[j + 1]
+                between = value[matches[j].end() : nxt.start()]
+                if between.strip(" 	"):
+                    break
+                left_token = matches[j].group(0)
+                right_token = nxt.group(0)
+                # Two genuine standalone function words -> real phrase
+                # (كل ما, في ما, من ما), not a split word.  Single-letter
+                # fragments are never standalone words.
+                if (
+                    len(left_token) >= 2
+                    and len(right_token) >= 2
+                    and left_token in _AR_STANDALONE_WORDS
+                    and right_token in _AR_STANDALONE_WORDS
+                ):
+                    break
+                # The pair itself is an attested bigram -> real phrase.
+                if bigram_freq is not None and (
+                    bigram_freq.get((left_token, right_token), 0) >= min_frequency
+                ):
+                    break
+                candidate = word + right_token
+                if freq.get(candidate, 0) < min_frequency:
+                    break
+                word = candidate
+                j += 1
+            out.append(word)
+            cursor = matches[j].end()
+            i = j + 1
+        out.append(value[cursor:])
+        return "".join(out)
+
+    for _ in range(max_passes):
+        updated = _join_once(text)
+        if updated == text:
+            break
+        text = updated
+    return text
+
+
+def repair_arabic_word_spacing(
+    text: str, *, min_frequency: int = 2, max_passes: int = 2
+) -> str:
+    """Repair spaces accidentally inserted inside Arabic words (P3).
+
+    Uses the document's own Arabic vocabulary as the dictionary, so it never
+    invents a word: a pair ``A B`` becomes ``AB`` only when ``AB`` occurs at
+    least ``min_frequency`` times in ``text``. English text, table pipes and
+    line breaks are never touched.
+    """
+    freq = _arabic_token_frequencies(text)
+    bigram_freq = _arabic_bigram_frequencies(text)
+    return _repair_arabic_spacing_with_freq(
+        text,
+        freq,
+        min_frequency=min_frequency,
+        max_passes=max_passes,
+        bigram_freq=bigram_freq,
+    )
+
+
 def detect_bidi_mode(samples: Iterable[str]) -> str:
     """Pool evidence across samples; return 'visual' or 'logical'."""
     pooled = " ".join(samples)
@@ -537,8 +731,51 @@ _BULLET_CHARS = "•●▪◦‣∙·■–—*"
 _BULLET_RE = re.compile(rf"^[{re.escape(_BULLET_CHARS)}]\s+")
 
 
-def clean_page_lines(lines: List[str], bidi_mode: str = "auto") -> List[str]:
-    """Clean raw text lines from one PDF page (normalise → BiDi → strip markers)."""
+# Tokens that are valid Roman numerals but also ordinary abbreviations/words.
+# They must survive page-edge cleaning (``MD``/``CD``/``MM`` are common
+# programme or degree abbreviations; ``mix`` is an English word).
+_ROMAN_EDGE_STOPWORDS = frozenset(
+    {"mix", "md", "cd", "dc", "mm", "cm", "cc", "mds", "cds"}
+)
+
+
+def _strip_edge_noise(lines: List[str]) -> List[str]:
+    """Remove a standalone page number / Roman numeral at the page edges.
+
+    This is a page-level operation: call it once on the whole page, never on
+    the text bands between tables, or a legitimate standalone number inside the
+    page (for example a year between two tables) would be discarded.
+    """
+    nb = [i for i, line in enumerate(lines) if line.strip()]
+    if not nb:
+        return lines
+    edge = {nb[0], nb[-1]}
+    out: List[str] = []
+    for i, line in enumerate(lines):
+        if i in edge:
+            s = line.strip()
+            if _STANDALONE_NUM_RE.fullmatch(s):
+                continue
+            if (
+                _ROMAN_RE.fullmatch(s)
+                and len(s) <= 6
+                and (s.isupper() or s.islower())
+                and s.lower() not in _ROMAN_EDGE_STOPWORDS
+            ):
+                continue
+        out.append(line)
+    return out
+
+
+def clean_page_lines(
+    lines: List[str], bidi_mode: str = "auto", strip_edges: bool = True
+) -> List[str]:
+    """Clean raw text lines from one PDF page (normalise → BiDi → strip markers).
+
+    ``strip_edges`` should be left at its default for a whole page.  Pass
+    ``False`` for a text band between tables and strip the assembled page once
+    instead (see :func:`_strip_edge_noise`).
+    """
     result: List[str] = []
     for raw in lines:
         line = _normalize_unicode(raw)
@@ -550,40 +787,86 @@ def clean_page_lines(lines: List[str], bidi_mode: str = "auto") -> List[str]:
     # Remove page-marker lines (full-line match only)
     result = [ln for ln in result if not _PAGE_MARKER_RE.fullmatch(ln.strip())]
 
-    # Remove standalone numbers / roman numerals at first/last non-blank position
-    nb = [i for i, l in enumerate(result) if l.strip()]
-    if not nb:
-        return result
-    edge = {nb[0], nb[-1]}
-    out: List[str] = []
-    for i, line in enumerate(result):
-        if i in edge:
-            s = line.strip()
-            if _STANDALONE_NUM_RE.fullmatch(s):
-                continue
-            if _ROMAN_RE.fullmatch(s) and len(s) <= 6 and (s.isupper() or s.islower()):
-                continue
-        out.append(line)
-    return out
+    if strip_edges:
+        result = _strip_edge_noise(result)
+    return result
 
 
 # ===========================================================================
 # Heading detection
 # ===========================================================================
 
-_EN_KW_L1 = re.compile(r"^(chapter|part)\s+(\d+|[IVXLCDM]+)(?:\s|$)", re.IGNORECASE)
-_EN_KW_L2 = re.compile(r"^(article|section)\s+(\d+|[IVXLCDM]+)(?:\s|$)", re.IGNORECASE)
-
-# Roman numeral outline: I. Title  IV) Overview  XII. Appendix
-# Only unambiguous multi-char Romans or the clear single-chars I, V, X.
-_ROMAN_OUTLINE_RE = re.compile(
-    r"^(X{0,3}(?:IX|IV|V?I{0,3}))[.)]\s+(.+)$", re.IGNORECASE
+_EN_KW_L1 = re.compile(
+    r"^(chapter|part)\s+(\d+|[IVXLCDM]+)(?=\s|$|[:：\-–—.)])", re.IGNORECASE
+)
+_EN_KW_L2 = re.compile(
+    r"^(article|section)\s+(\d+|[IVXLCDM]+)(?=\s|$|[:：\-–—.)])", re.IGNORECASE
 )
 
-# Numbered outlines (require uppercase or Arabic start after number)
-_NUM1_RE = re.compile(r"^(\d+)[.)]\s+([A-Z].+)$")
+# Roman numeral outline: I. Title  IV) Overview  XII. Appendix
+# Uppercase only: ``i) The student must ...`` is prose/a list item, not a
+# heading.  The lookahead prevents the numeral group from matching the empty
+# string (e.g. a wrapped line that starts with ") Notes").
+_ROMAN_OUTLINE_RE = re.compile(
+    r"^(?=[IVXLCDM])(X{0,3}(?:IX|IV|V?I{0,3}))[.)]\s+(.+)$"
+)
+
+# Numbered outlines (require uppercase or Arabic start after number).
+# ``\d{1,3}`` keeps a year such as ``2024.`` from becoming a heading.
+_NUM1_RE = re.compile(r"^(\d{1,3})[.)]\s+([A-Z].+)$")
 _NUM2_RE = re.compile(r"^(\d+\.\d+)\.?\s+([A-Z؀-ۿ].+)$")
 _NUM3_RE = re.compile(r"^(\d+\.\d+\.\d+)\.?\s+([A-Z؀-ۿ].+)$")
+
+# A bare course code is an ALL-CAPS-looking line but is table data, not a title.
+_COURSE_CODE_LINE_RE = re.compile(r"^[A-Z]{2,5}\s*\d{3,4}$")
+# Lower-case words allowed inside a title (``1. Approval by Dean``).
+_TITLE_SMALL_WORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "by",
+        "for",
+        "from",
+        "in",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "with",
+    }
+)
+
+
+def _title_like(rest: str) -> bool:
+    """True when ``rest`` looks like a heading title, not a sentence.
+
+    Numbered outline detection is inherently ambiguous (``12. Approval by Dean
+    required`` is a sentence).  Require every word to be capitalised (or a
+    small connector word), or the whole title to be upper-case.  Arabic words
+    have no case and are accepted as-is.
+    """
+    words = rest.split()
+    if not words:
+        return False
+    if rest.isupper():
+        return True
+    for index, word in enumerate(words):
+        core = word.strip(".,;:()[]{}'\"،؛")
+        if not core:
+            continue
+        if _AR_RE.search(core):
+            continue
+        if core[0].isupper():
+            continue
+        if index > 0 and core.lower() in _TITLE_SMALL_WORDS:
+            continue
+        return False
+    return True
+
 
 _AR_ORD = (
     r"(?:(?:الحادي|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع)\s+عشر"
@@ -608,6 +891,45 @@ _ALL_CAPS_RE = re.compile(r"^[A-Z][A-Z0-9 /\-&:،,.()\']+$")
 _BAD_ENDINGS = re.compile(r"[.,;:،؛]$")
 _TABLE_ROW_RE = re.compile(r"^\|.+\|$")
 
+_EN_HEADING_DELIMS = ":：-–—.)](["
+_AR_HEADING_DELIMS = ":：-–—.)]؛،(["
+
+
+def _en_heading_remainder_ok(rest: str) -> bool:
+    """Reject wrapped sentence continuations after an English keyword.
+
+    ``Article 15 requires approval`` is prose, while ``Article 15: Approval``
+    and ``Chapter 12 Introduction`` are headings.
+    """
+    rest = rest.strip()
+    if not rest:
+        return True
+    if rest[0] in _EN_HEADING_DELIMS:
+        return True
+    return rest[0].isupper() or rest[0].isdigit() or bool(_AR_RE.search(rest[0]))
+
+
+def _ar_heading_remainder_ok(rest: str, *, allow_ordinal: bool = False) -> bool:
+    """Require an Arabic article heading remainder to be a delimiter/end.
+
+    A one-word Arabic remainder is accepted because document titles such as
+    ``اللائحة الداخلية`` are headings, while a wrapped sentence always has a
+    verb/object continuation (two or more words).
+    """
+    rest = rest.strip()
+    if not rest:
+        return True
+    if rest[0] in _AR_HEADING_DELIMS:
+        return True
+    if allow_ordinal and re.match(
+        rf"^(?:{_AR_ORD}[ةه]?|[\d٠-٩]+)\s*(?:$|[:：\-–—.)\]])",
+        rest,
+    ):
+        return True
+    if " " not in rest and bool(_AR_RE.search(rest)):
+        return True
+    return False
+
 
 def _heading_level(
     line: str, max_length: int = 120, allow_all_caps: bool = True
@@ -619,50 +941,79 @@ def _heading_level(
     if _TABLE_ROW_RE.match(s):
         return None
     # Article headings may legitimately end in ':' ("مادة (17):"), so test them
-    # before the generic trailing-punctuation rejection.
-    if _AR_ARTICLE_RE.match(s) and not re.search(r"[.,;،؛]$", s):
-        return 2
+    # before the generic trailing-punctuation rejection.  A wrapped sentence
+    # such as "المادة 5 تنص على..." must not become a heading: the remainder
+    # after the number has to be empty or start with a delimiter.
+    article = _AR_ARTICLE_RE.match(s)
+    if article and not re.search(r"[.,;،؛]$", s):
+        # Visual-order headings put the number before the article
+        # ("23 :(مادة )تقديرات"); the remainder is then the title, not a
+        # sentence continuation, so accept it.
+        number_first = bool(re.search(r"[\d٠-٩].*مادة", article.group(0)))
+        if number_first or _ar_heading_remainder_ok(s[article.end() :]):
+            return 2
     if _BAD_ENDINGS.search(s):
         return None
 
     # English keyword headings
     m = _EN_KW_L1.match(s)
-    if m and re.match(r"^(\d+|[IVXLCDM]+)$", m.group(2), re.IGNORECASE):
+    if (
+        m
+        and re.match(r"^(\d+|[IVXLCDM]+)$", m.group(2), re.IGNORECASE)
+        and _en_heading_remainder_ok(s[m.end() :])
+    ):
         return 1
 
     m = _EN_KW_L2.match(s)
-    if m and re.match(r"^(\d+|[IVXLCDM]+)$", m.group(2), re.IGNORECASE):
+    if (
+        m
+        and re.match(r"^(\d+|[IVXLCDM]+)$", m.group(2), re.IGNORECASE)
+        and _en_heading_remainder_ok(s[m.end() :])
+    ):
         return 2
 
-    # Roman numeral outlines – only multi-char or unambiguous single-chars (I, V, X)
+    # Roman numeral outlines (uppercase only; see _ROMAN_OUTLINE_RE)
     m = _ROMAN_OUTLINE_RE.match(s)
     if m:
-        roman, rest = m.group(1), m.group(2).strip()
+        rest = m.group(2).strip()
         if rest and rest[0].isupper():
-            if len(roman) == 1 and roman.upper() not in ("I", "V", "X"):
-                pass  # single ambiguous letter (C, D, L, M…) → fall through
-            else:
-                return 1
+            return 1
 
-    # Numbered outlines (must start uppercase after the number)
-    if _NUM3_RE.match(s):
+    # Numbered outlines (must start uppercase after the number).  Require a
+    # title-like remainder so a sentence such as "2.0 GPA required" or
+    # "12. Approval by Dean required" stays prose.
+    m = _NUM3_RE.match(s)
+    if m and _title_like(m.group(2)):
         return 4
-    if _NUM2_RE.match(s):
+    m = _NUM2_RE.match(s)
+    if m and not m.group(1).endswith(".0") and _title_like(m.group(2)):
         return 3
     m = _NUM1_RE.match(s)
-    if m and re.search(r"[A-Za-z؀-ۿ]", m.group(2)):
+    if (
+        m
+        and re.search(r"[A-Za-z؀-ۿ]", m.group(2))
+        and _title_like(m.group(2))
+    ):
         return 2
 
     # Arabic keywords
     if _AR_L1.match(s):
         return 1
-    if _AR_L2.match(s):
+    m = _AR_L2.match(s)
+    if m and _ar_heading_remainder_ok(s[m.end() :], allow_ordinal=True):
         return 2
-    if _AR_L3.match(s):
+    # Short keyword headings only: a wrapped "ثانياً: يشترط ..." line is prose.
+    if _AR_L3.match(s) and len(s) <= 60:
         return 3
 
-    # ALL-CAPS (≥ 3 chars, ≤ 12 words)
-    if allow_all_caps and _ALL_CAPS_RE.match(s) and len(s) >= 3:
+    # ALL-CAPS (≥ 3 chars, ≤ 12 words).  A bare course code such as
+    # "CSC 101" also matches _ALL_CAPS_RE but is table data, not a heading.
+    if (
+        allow_all_caps
+        and _ALL_CAPS_RE.match(s)
+        and len(s) >= 3
+        and not _COURSE_CODE_LINE_RE.fullmatch(s)
+    ):
         if len(s.split()) <= 12:
             return 2
 
@@ -716,6 +1067,399 @@ def _build_text_table(rows: List[List[str]]) -> Optional[str]:
     return format_markdown_table(rows)
 
 
+_CODE_PREFIX_RE = re.compile(r"^[A-Z]{2,5}$")
+_CODE_SUFFIX_RE = re.compile(r"^\d{3,4}$")
+_PARTIAL_CODE_RE = re.compile(r"^([A-Z]{2,5})\s*(\d{1,2})$")
+# A complete course-data cell: full code (``CSC 313``), partial/track code
+# (``CSC/AIS 4xx``), or the placeholder form used for electives.
+_COURSE_DATA_CELL_RE = re.compile(
+    r"^[A-Z]{2,5}(?:\s*/\s*[A-Z]{2,5})?\s*\d{1,4}(?:xx)?$|^XXXX\s+XXX$"
+)
+
+
+def _course_prefix(value: str) -> str:
+    """Return the department prefix of a course-like cell."""
+    return value.split()[0].split("/")[0].upper()
+
+# Summary / non-course prefixes that must never be treated as course codes.
+_NON_CODE_PREFIXES = frozenset(
+    {
+        "TOTAL",
+        "SUBTOTAL",
+        "SUM",
+        "GRAND",
+        "AVG",
+        "AVERAGE",
+        "NET",
+        "CREDIT",
+        "CREDITS",
+        "HOURS",
+        "COUNT",
+        "NUM",
+        "NUMBER",
+        "NO",
+        "ALL",
+        "MIN",
+        "MAX",
+    }
+)
+
+
+def _join_code_fragments(left: str, right: str) -> Optional[str]:
+    """Return a rejoined course code when ``left`` + ``right`` form one.
+
+    Handles ``MATH`` + ``202`` and ``CSEC 29`` + ``1`` (both observed in the
+    2025 bylaws tables). Returns ``None`` when the pair is not a split code.
+    """
+    if _CODE_PREFIX_RE.match(left) and _CODE_SUFFIX_RE.match(right):
+        return f"{left} {right}"
+    match = _PARTIAL_CODE_RE.match(left)
+    if match and re.fullmatch(r"\d{1,2}", right):
+        digits = match.group(2) + right
+        if 3 <= len(digits) <= 4:
+            return f"{match.group(1)} {digits}"
+    return None
+
+
+def _course_code_prefixes(data: List[List[Any]]) -> set:
+    """Collect course-code prefixes attested in a table's first three columns."""
+    prefixes: set = set()
+    for row in data:
+        cells = [_norm_cell(str(c)) if c is not None else "" for c in row]
+        for i in range(min(3, len(cells) - 1)):
+            left, right = cells[i], cells[i + 1]
+            if _CODE_PREFIX_RE.fullmatch(left) and _CODE_SUFFIX_RE.fullmatch(right):
+                if left not in _NON_CODE_PREFIXES:
+                    prefixes.add(left)
+                continue
+            partial = _PARTIAL_CODE_RE.fullmatch(left)
+            if partial and re.fullmatch(r"\d{1,2}", right):
+                if partial.group(1) not in _NON_CODE_PREFIXES:
+                    prefixes.add(partial.group(1))
+                continue
+            full = re.fullmatch(r"([A-Z]{2,5})\s+\d{3,4}", left)
+            if full and full.group(1) not in _NON_CODE_PREFIXES:
+                prefixes.add(full.group(1))
+    return prefixes
+
+
+def _looks_like_course_table(data: List[List[Any]]) -> bool:
+    """True when a table is a course table rather than a summary/info table.
+
+    A summary table such as ``| Subject | Credits | / | CS | 138 |`` must not
+    have its numeric column merged into the label cell.  A real course table is
+    identified by a strong column header (``Code`` / ``Course Title`` /
+    ``Prerequisite``) plus repeated course-code evidence.  Headers are sometimes
+    spread over several rows (``Course`` / ``Course Title`` / ``Code``), so the
+    first few rows are inspected rather than only the first row.
+    """
+    if not data or len(data) < 2:
+        return False
+    header = " ".join(
+        _norm_cell(str(c))
+        for row in data[:6]
+        for c in row
+        if c is not None
+    ).lower()
+    header_hit = bool(
+        re.search(r"\bcode\b|\bcourse\s+title\b|\bprereq\w*", header)
+    )
+
+    complete = 0
+    partial = 0
+    suffix_pairs = 0
+    course_like = 0
+    for row in data:
+        cells = [_norm_cell(str(c)) if c is not None else "" for c in row]
+        for i in range(min(3, len(cells) - 1)):
+            left, right = cells[i], cells[i + 1]
+            full = re.fullmatch(r"([A-Z]{2,5})\s+\d{3,4}", left)
+            if full:
+                if full.group(1) not in _NON_CODE_PREFIXES:
+                    complete += 1
+                continue
+            if _CODE_PREFIX_RE.fullmatch(left) and _CODE_SUFFIX_RE.fullmatch(right):
+                if left not in _NON_CODE_PREFIXES:
+                    suffix_pairs += 1
+                continue
+            if _PARTIAL_CODE_RE.fullmatch(left) and re.fullmatch(r"\d{1,2}", right):
+                partial += 1
+
+        # Track codes that use the partial/track/placeholder forms
+        # (``CSC/AIS 4xx``, ``XXXX XXX``) or are split across cells.
+        for cell in cells[:3]:
+            if (
+                _COURSE_DATA_CELL_RE.fullmatch(cell)
+                and _course_prefix(cell) not in _NON_CODE_PREFIXES
+            ):
+                course_like += 1
+                break
+        else:
+            for i in range(min(3, len(cells) - 1)):
+                joined = _join_code_fragments(cells[i], cells[i + 1])
+                if joined and _course_prefix(joined) not in _NON_CODE_PREFIXES:
+                    course_like += 1
+                    break
+
+    if complete >= 2:
+        return True
+    return header_hit and (
+        complete >= 1
+        or partial >= 1
+        or suffix_pairs >= 1
+        or course_like >= 1
+    )
+
+
+def _join_split_code_cells(
+    cells: List[str], allowed_prefixes: Optional[set] = None
+) -> List[str]:
+    """Rejoin a course code split over two adjacent cells (P1).
+
+    The second cell is blanked rather than removed, so the remaining columns
+    keep their original positions. Only the first three cells are considered,
+    which avoids touching credit/workload columns. ``allowed_prefixes`` limits
+    the repair to prefixes attested in the same table; summary prefixes such as
+    ``TOTAL`` are always rejected.
+    """
+    out = list(cells)
+    for i in range(min(3, len(out) - 1)):
+        left = re.sub(r"\s+", " ", out[i]).strip()
+        right = re.sub(r"\s+", " ", out[i + 1]).strip()
+        if not left or not right:
+            continue
+        joined = _join_code_fragments(left, right)
+        if not joined:
+            continue
+        prefix = joined.split()[0]
+        if prefix in _NON_CODE_PREFIXES:
+            continue
+        if allowed_prefixes is not None and prefix not in allowed_prefixes:
+            continue
+        out[i] = joined
+        out[i + 1] = ""
+        break
+    return out
+
+
+def _is_course_data_row(row: Sequence[Any]) -> bool:
+    """True when the row carries a real course code in its first three cells."""
+    cells = [_norm_cell(str(value)) if value is not None else "" for value in row]
+    for text in cells[:3]:
+        if (
+            text
+            and _COURSE_DATA_CELL_RE.fullmatch(text)
+            and _course_prefix(text) not in _NON_CODE_PREFIXES
+        ):
+            return True
+    # The code may be split across two cells (``AIS`` + ``291``), which is
+    # exactly the case the table renderer repairs later.
+    for i in range(min(3, len(cells) - 1)):
+        joined = _join_code_fragments(cells[i], cells[i + 1])
+        if joined and _course_prefix(joined) not in _NON_CODE_PREFIXES:
+            return True
+    return False
+
+
+_HEADER_WORD_SET = (
+    "course",
+    "code",
+    "title",
+    "credit",
+    "credits",
+    "hour",
+    "hours",
+    "lecture",
+    "tutorial",
+    "lab",
+    "prerequisite",
+    "prerequisites",
+    "contact",
+    "weekly",
+    "student",
+    "workload",
+    "number",
+    "weeks",
+)
+_HEADER_FILLER_RE = re.compile(
+    r"\b(?:course|code|title|credits?|hours?|lecture|tutorial|lab|prereq\w*"
+    r"|contact|weekly|student|workload|number|weeks|in|of|and|per|the|a)\b",
+    re.IGNORECASE,
+)
+
+
+def _row_text_cells(row: Sequence[Any]) -> List[str]:
+    return [
+        re.sub(r"\s+", " ", str(cell)).strip()
+        for cell in row
+        if cell is not None and str(cell).strip()
+    ]
+
+
+def _is_blank_row(row: Sequence[Any]) -> bool:
+    return not _row_text_cells(row)
+
+
+def _is_header_only_row(row: Sequence[Any]) -> bool:
+    """True for a row made only of column-header words."""
+    nonempty = _row_text_cells(row)
+    if not nonempty or any(_COURSE_DATA_CELL_RE.fullmatch(c) for c in nonempty):
+        return False
+    for cell in nonempty:
+        remainder = _HEADER_FILLER_RE.sub("", cell)
+        remainder = re.sub(r"[\s\d.,:;/()\-–—]+", "", remainder)
+        # ``C.H.`` is a common abbreviation for the credit-hours column.
+        if remainder and remainder.lower() != "ch":
+            return False
+    return True
+
+
+def _is_header_fragment_row(row: Sequence[Any]) -> bool:
+    """True for a row holding only part of a split header word.
+
+    The BMD tables extract ``Lecture`` as ``Lect`` + ``ure`` and ``Tutorial``
+    as ``Tutor`` + ``ial``.  Both halves are header material and must not be
+    mistaken for a prose title or a data row.
+    """
+    nonempty = [cell.lower() for cell in _row_text_cells(row)]
+    if not nonempty or any(_COURSE_DATA_CELL_RE.fullmatch(c) for c in nonempty):
+        return False
+    for cell in nonempty:
+        if not cell.isalpha() or len(cell) > 5:
+            return False
+        if not any(
+            word.startswith(cell) or word.endswith(cell)
+            for word in _HEADER_WORD_SET
+        ):
+            return False
+    return True
+
+
+def _join_header_fragments(parts: Sequence[str]) -> str:
+    """Join header cells, closing a word split across rows without a space."""
+    out = ""
+    for part in parts:
+        part = part.strip()
+        if not part:
+            continue
+        if out:
+            prev = out.split()[-1].lower()
+            nxt = part.lower()
+            if (
+                prev.isalpha()
+                and nxt.isalpha()
+                and any(
+                    word.startswith(prev) and word == prev + nxt
+                    for word in _HEADER_WORD_SET
+                )
+            ):
+                out += part
+                continue
+        out = (out + " " + part).strip()
+    return out
+
+
+def _merge_course_header_rows(rows: Sequence[Sequence[Any]]) -> List[str]:
+    """Combine a multi-row course-table header into one Markdown header row.
+
+    Plan tables commonly spread their column labels over several rows and
+    leave the very first row blank::
+
+        |  |  |  |  |
+        | Course |  |  |  |
+        |  | Course Title | Credit | Prerequisites |
+        | Code |  |  |  |
+
+    Markdown has only one header row.  Without this merge the blank first row
+    becomes the header, so every continuation chunk repeats ``|  |  |  |``
+    instead of the real column labels.  A word split over two rows
+    (``Lect`` / ``ure``) is closed without inserting a space.
+    """
+    ncols = max(len(row) for row in rows)
+    merged: List[str] = []
+    for col in range(ncols):
+        parts: List[str] = []
+        for row in rows:
+            value = row[col] if col < len(row) else None
+            text = _norm_cell(str(value)) if value is not None else ""
+            if not text:
+                continue
+            if parts and parts[-1].casefold() == text.casefold():
+                continue
+            parts.append(text)
+        merged.append(_join_header_fragments(parts))
+    return merged
+
+
+def _first_course_row_index(data: Sequence[Sequence[Any]]) -> Optional[int]:
+    for index, row in enumerate(data):
+        if _is_course_data_row(row):
+            return index
+    return None
+
+
+def _split_course_table_leading(
+    data: Sequence[Sequence[Any]],
+) -> Tuple[List[Sequence[Any]], List[Sequence[Any]], int]:
+    """Split the rows above the first course into titles, header and body.
+
+    A single-cell row that is not header vocabulary is a prose title such as
+    ``Basic Computing Sciences (38 credit hours)`` or
+    ``Compulsory: 38 credit hours``.  It belongs above the table, not in its
+    header.  A multi-cell non-header row is a half-row continued from the
+    previous page, so it stays in the body for the cross-page repair.
+    """
+    first = _first_course_row_index(data)
+    if first is None:
+        return [], [], len(data)
+    titles: List[Sequence[Any]] = []
+    header_rows: List[Sequence[Any]] = []
+    body_start = first
+    for index, row in enumerate(data[:first]):
+        if (
+            _is_blank_row(row)
+            or _is_header_only_row(row)
+            or _is_header_fragment_row(row)
+        ):
+            header_rows.append(row)
+        elif len(_row_text_cells(row)) == 1:
+            titles.append(row)
+        else:
+            body_start = index
+            break
+    return titles, header_rows, body_start
+
+
+def _is_description_table(data: Sequence[Sequence[Any]]) -> bool:
+    head = " ".join(
+        str(cell) for row in data[:2] for cell in row if cell is not None
+    ).lower()
+    return "course code:" in head or "course title:" in head
+
+
+def _is_study_plan_table(data: Sequence[Sequence[Any]]) -> bool:
+    head = " ".join(
+        str(cell) for row in data[:4] for cell in row if cell is not None
+    ).lower()
+    if "study plan" in head:
+        return True
+    # Side-by-side semester columns always carry a year title; a requirement
+    # table titled "Summer Semester" must not be mistaken for a study plan.
+    return "semester" in head and "year" in head
+
+
+def _course_header_row_count(data: List[List[Any]]) -> int:
+    """Return how many leading rows make up a course-table header.
+
+    ``1`` keeps the historical behaviour (first row is the header).  A larger
+    value means the table has a multi-row header before its first course row.
+    """
+    for index, row in enumerate(data):
+        if _is_course_data_row(row):
+            return max(1, index)
+    return 1
+
+
 def format_markdown_table(data: List[List[Any]], bidi_mode: str = "auto") -> str:
     """Render list-of-rows as a GitHub Markdown pipe table."""
     if not data:
@@ -723,6 +1467,31 @@ def format_markdown_table(data: List[List[Any]], bidi_mode: str = "auto") -> str
     ncols = max(len(row) for row in data)
     if ncols < 2:
         return ""
+
+    course_table = _looks_like_course_table(data)
+    allowed_prefixes = _course_code_prefixes(data) if course_table else None
+
+    special = _is_description_table(data) or _is_study_plan_table(data)
+    title_rows: List[Sequence[Any]] = []
+    first_course = _first_course_row_index(data) if course_table else None
+
+    if course_table and not special and first_course is not None:
+        title_rows, header_rows, body_start = _split_course_table_leading(data)
+        if header_rows:
+            header_row: List[Any] = _merge_course_header_rows(header_rows)
+        else:
+            # A continuation table can start directly with course data.
+            # Markdown needs a header row, so use an empty one rather than
+            # promoting a data row to the header (issue #1).
+            header_row = [""] * ncols
+        rows = [header_row] + list(data[body_start:])
+    else:
+        header_row_count = _course_header_row_count(data) if course_table else 1
+        if header_row_count > 1:
+            header_row = _merge_course_header_rows(data[:header_row_count])
+            rows = [header_row] + data[header_row_count:]
+        else:
+            rows = data
 
     def _cell(v: Any) -> str:
         if v is None:
@@ -734,16 +1503,29 @@ def format_markdown_table(data: List[List[Any]], bidi_mode: str = "auto") -> str
 
     def _pad(row: List[Any]) -> List[str]:
         cells = [_cell(v) for v in row]
+        if course_table:
+            cells = _join_split_code_cells(cells, allowed_prefixes)
         while len(cells) < ncols:
             cells.append("")
         return cells
 
     out: List[str] = []
-    for i, row in enumerate(data):
+    for i, row in enumerate(rows):
         out.append("| " + " | ".join(_pad(row)) + " |")
         if i == 0:
             out.append("| " + " | ".join(["---"] * ncols) + " |")
-    return "\n".join(out)
+    table = "\n".join(out)
+
+    prefix: List[str] = []
+    for row in title_rows:
+        text = " ".join(
+            _cell(cell)
+            for cell in row
+            if cell is not None and str(cell).strip()
+        )
+        if text:
+            prefix.append(text)
+    return "\n\n".join(prefix + [table]) if prefix else table
 
 
 def is_valid_table(data: Optional[List[List[Any]]]) -> bool:
@@ -792,12 +1574,96 @@ def _filter_overlapping_tables(tables: List[Any]) -> List[Any]:
 
 
 def _norm(line: str) -> str:
-    return re.sub(r"\s+", " ", line.strip().lower())
+    """Layout- and Unicode-insensitive key for recurring-line matching.
+
+    ``_normalize_unicode`` folds presentation forms / tatweel / zero-width
+    characters; ``_compact`` removes every whitespace run so a letterhead that
+    differs only by spacing still matches across pages.
+    """
+    return _compact(_normalize_unicode(line)).lower()
+
+
+def _recurring_norm(line: str, bidi_mode: str = "auto") -> str:
+    """Normalized key for a *raw* line, applying the same BiDi repair as render.
+
+    Rendered Markdown has already been through ``fix_arabic_bidi``.  In visual
+    mode a raw visual-order letterhead and its rendered logical-order form
+    normalize differently unless the key is repaired the same way.
+    """
+    text = _normalize_unicode(line)
+    if _AR_RE.search(text):
+        text = fix_arabic_bidi(text, bidi_mode)
+    return _compact(text).lower()
+
+
+def _recurring_line_keys(
+    pages: List[List[str]],
+    cfg: Optional[ExtractionConfig] = None,
+    bidi_mode: str = "auto",
+) -> set:
+    """Return the normalized edge-line keys that recur across ``pages``."""
+    if cfg is None:
+        cfg = ExtractionConfig()
+    n = len(pages)
+    if n == 0 or n < cfg.recurring_min_pages:
+        return set()
+
+    threshold = max(cfg.recurring_min_pages, math.ceil(n * cfg.recurring_page_ratio))
+    edge = cfg.recurring_edge_lines
+
+    def _edge_keys(page: List[str]) -> set:
+        nb = [ln for ln in page if ln.strip()]
+        cands = nb[:edge] + nb[-edge:] if len(nb) > 2 * edge else nb
+        return {
+            _recurring_norm(ln, bidi_mode) for ln in cands if ln.strip()
+        }
+
+    counts: Counter = Counter()
+    for page in pages:
+        for k in _edge_keys(page):
+            counts[k] += 1
+
+    return {k for k, c in counts.items() if c >= threshold}
+
+
+def _drop_recurring_markdown_lines(
+    markdown: str,
+    keys: set,
+    cfg: ExtractionConfig,
+) -> str:
+    """Remove rendered lines whose normalized text is a recurring edge line.
+
+    Table pages are rebuilt from the raw cropped body, so a letterhead that
+    survived the margin crop has to be filtered out again here.
+    """
+    if not markdown or not keys:
+        return markdown
+    kept: List[str] = []
+    for line in markdown.splitlines():
+        stripped = line.strip()
+        # Compare the rendered text, not its Markdown decoration.
+        candidate = re.sub(r"^\s{0,3}#{1,6}\s*", "", line)
+        candidate = re.sub(r"^\s*[-*+]\s+", "", candidate)
+        if (
+            stripped
+            and _norm(candidate) in keys
+            and not _TABLE_ROW_RE.match(stripped)
+            and _heading_level(
+                candidate,
+                max_length=cfg.max_heading_length,
+                allow_all_caps=False,
+            )
+            is None
+        ):
+            continue
+        kept.append(line)
+    return "\n".join(kept)
 
 
 def remove_recurring_lines(
     pages: List[List[str]],
     cfg: Optional[ExtractionConfig] = None,
+    bidi_mode: str = "auto",
 ) -> List[List[str]]:
     """Remove lines that recur at page edges across many pages. Never mutates input."""
     if cfg is None:
@@ -808,20 +1674,15 @@ def remove_recurring_lines(
     if n < cfg.recurring_min_pages:
         return [list(p) for p in pages]
 
-    threshold = max(cfg.recurring_min_pages, math.ceil(n * cfg.recurring_page_ratio))
     edge = cfg.recurring_edge_lines
+    recurring = _recurring_line_keys(pages, cfg, bidi_mode)
 
     def _edge_keys(page: List[str]) -> set:
         nb = [ln for ln in page if ln.strip()]
         cands = nb[:edge] + nb[-edge:] if len(nb) > 2 * edge else nb
-        return {_norm(ln) for ln in cands if ln.strip()}
-
-    counts: Counter = Counter()
-    for page in pages:
-        for k in _edge_keys(page):
-            counts[k] += 1
-
-    recurring = {k for k, c in counts.items() if c >= threshold}
+        return {
+            _recurring_norm(ln, bidi_mode) for ln in cands if ln.strip()
+        }
 
     def _clean(page: List[str]) -> List[str]:
         keys = _edge_keys(page)
@@ -830,7 +1691,7 @@ def remove_recurring_lines(
         in_table = {i for s, e in _find_table_blocks(page) for i in range(s, e)}
         out: List[str] = []
         for i, line in enumerate(page):
-            k = _norm(line)
+            k = _recurring_norm(line, bidi_mode)
             drop = (
                 k in recurring
                 and k in keys
@@ -931,6 +1792,232 @@ def lines_to_markdown(
 
 
 # ===========================================================================
+# Cross-page table repair
+# ===========================================================================
+
+_TABLE_LINE_RE = re.compile(r"^\s*\|.*\|\s*$")
+_TABLE_SEPARATOR_CELL_RE = re.compile(r"^:?-{3,}:?$")
+_CONTINUATION_NOTE_PREFIX = "*Table continues from page"
+
+
+def _is_table_line(line: str) -> bool:
+    return bool(_TABLE_LINE_RE.match(line))
+
+
+def _is_table_separator_line(line: str) -> bool:
+    if not _is_table_line(line):
+        return False
+    cells = _table_cells(line)
+    return bool(cells) and all(_TABLE_SEPARATOR_CELL_RE.match(c) for c in cells)
+
+
+def _table_cells(line: str) -> List[str]:
+    r"""Split a rendered Markdown row into cells (honours escaped ``\|``)."""
+    stripped = line.strip()
+    if stripped.startswith("|"):
+        stripped = stripped[1:]
+    if stripped.endswith("|"):
+        stripped = stripped[:-1]
+    return [cell.strip() for cell in re.split(r"(?<!\\)\|", stripped)]
+
+
+def _render_table_row(cells: Sequence[str]) -> str:
+    return "| " + " | ".join(cells) + " |"
+
+
+def _looks_like_course_row(cells: Sequence[str]) -> bool:
+    """True when the first cell is a course code (full or partial).
+
+    The suffix must contain at least one digit.  Without that requirement a
+    header word such as ``Course`` or ``Credit`` (2-5 letters, no digits) was
+    treated as course data, which could mislabel a schema change across pages.
+    """
+    return bool(cells) and bool(
+        re.fullmatch(
+            r"[A-Z]{2,5}(?:\s*/\s*[A-Z]{2,5})?\s*\d{1,4}(?:xx)?",
+            cells[0].strip(),
+        )
+    )
+
+
+def _last_table_line_index(lines: Sequence[str]) -> Optional[int]:
+    for index in range(len(lines) - 1, -1, -1):
+        if _is_table_line(lines[index]):
+            return index
+        if lines[index].strip():
+            return None
+    return None
+
+
+def _first_table_line_index(lines: Sequence[str]) -> Optional[int]:
+    for index, line in enumerate(lines):
+        if _is_table_line(line):
+            return index
+        if line.strip() and not line.lstrip().startswith(_CONTINUATION_NOTE_PREFIX):
+            return None
+    return None
+
+
+def _is_blank_table_line(line: str) -> bool:
+    return _is_table_line(line) and not any(
+        cell.strip() for cell in _table_cells(line)
+    )
+
+
+def _first_table_body_line_index(lines: Sequence[str]) -> Optional[int]:
+    """First table row that carries data, skipping an empty header row.
+
+    Tables whose first row is course data are rendered with a blank header
+    (issue #1).  Cross-page repairs must inspect the first real row, not the
+    placeholder header.
+    """
+    start = _first_table_line_index(lines)
+    if start is None:
+        return None
+    if (
+        start + 2 < len(lines)
+        and _is_table_separator_line(lines[start + 1])
+        and _is_blank_table_line(lines[start])
+    ):
+        return start + 2
+    return start
+
+
+def _repair_split_table_row(
+    prev_markdown: str, curr_markdown: str, prev_page: int
+) -> tuple[str, str, bool]:
+    """Merge one logical table row split across a page break (P1).
+
+    Example: page 24 ends with ``| MATH | Probability ... | Analytical |`` and
+    page 25 starts with ``| 202 | ... | Geometry |``. The two halves are joined
+    on the page where the row started, and the half-row (plus the separator the
+    renderer added after it) is removed from the continuation page.
+    """
+    prev_lines = prev_markdown.splitlines()
+    curr_lines = curr_markdown.splitlines()
+    pi = _last_table_line_index(prev_lines)
+    ci = _first_table_line_index(curr_lines)
+    bi = _first_table_body_line_index(curr_lines)
+    if pi is None or ci is None or bi is None:
+        return prev_markdown, curr_markdown, False
+    if ci + 1 >= len(curr_lines) or not _is_table_separator_line(curr_lines[ci + 1]):
+        return prev_markdown, curr_markdown, False
+
+    prev_cells = _table_cells(prev_lines[pi])
+    curr_cells = _table_cells(curr_lines[bi])
+    if len(prev_cells) != len(curr_cells) or not prev_cells or not curr_cells:
+        return prev_markdown, curr_markdown, False
+    if not _CODE_PREFIX_RE.match(prev_cells[0]) or not re.fullmatch(
+        r"\d{1,4}", curr_cells[0]
+    ):
+        return prev_markdown, curr_markdown, False
+
+    merged: List[str] = []
+    for left, right in zip(prev_cells, curr_cells):
+        if not right:
+            merged.append(left)
+        elif not left:
+            merged.append(right)
+        else:
+            merged.append(f"{left} {right}".strip())
+    if not re.fullmatch(r"[A-Z]{2,5}\s+\d{3,4}", merged[0]):
+        return prev_markdown, curr_markdown, False
+
+    prev_lines[pi] = _render_table_row(merged)
+    if bi == ci:
+        del curr_lines[ci : ci + 2]
+    else:
+        # Keep the empty header and its separator; only the half-row moves.
+        del curr_lines[bi]
+    note = f"*Table continues from page {prev_page}.*"
+    curr_lines[ci:ci] = [note, ""]
+    return "\n".join(prev_lines), "\n".join(curr_lines), True
+
+
+def _label_table_schema_change(
+    prev_markdown: str, curr_markdown: str, prev_page: int
+) -> str:
+    """Label a continuation table whose column layout changed (P2)."""
+    prev_lines = prev_markdown.splitlines()
+    curr_lines = curr_markdown.splitlines()
+    pi = _last_table_line_index(prev_lines)
+    ci = _first_table_line_index(curr_lines)
+    bi = _first_table_body_line_index(curr_lines)
+    if pi is None or ci is None or bi is None:
+        return curr_markdown
+    if any(line.lstrip().startswith(_CONTINUATION_NOTE_PREFIX) for line in curr_lines[:ci]):
+        return curr_markdown
+
+    # Only label a genuine continuation: both the previous page's last row
+    # and the current page's first row must look like course data rows. This
+    # avoids labelling a new table that merely starts after another table.
+    if not _looks_like_course_row(_table_cells(prev_lines[pi])):
+        return curr_markdown
+    if not _looks_like_course_row(_table_cells(curr_lines[bi])):
+        return curr_markdown
+
+    # The header is the first row of the last contiguous table block.
+    start = pi
+    while start - 1 >= 0 and _is_table_line(prev_lines[start - 1]):
+        start -= 1
+    prev_columns = len(_table_cells(prev_lines[start]))
+    curr_columns = len(_table_cells(curr_lines[bi]))
+    if prev_columns == curr_columns:
+        return curr_markdown
+
+    note = (
+        f"*Table continues from page {prev_page}; column layout changed from "
+        f"{prev_columns} to {curr_columns} columns.*"
+    )
+    curr_lines[ci:ci] = [note, ""]
+    return "\n".join(curr_lines)
+
+
+def _repair_cross_page_tables(pages: Sequence[PageResult]) -> None:
+    """Run the cross-page table repairs over adjacent OK pages."""
+    for index in range(len(pages) - 1):
+        prev, curr = pages[index], pages[index + 1]
+        if (
+            prev.status != PageStatus.OK
+            or curr.status != PageStatus.OK
+            or not prev.markdown
+            or not curr.markdown
+            or curr.number != prev.number + 1
+        ):
+            continue
+        prev_md, curr_md, changed = _repair_split_table_row(
+            prev.markdown, curr.markdown, prev.number
+        )
+        if changed:
+            prev.markdown = prev_md
+            curr.markdown = curr_md
+        curr.markdown = _label_table_schema_change(
+            prev.markdown, curr.markdown, prev.number
+        )
+        # Keep PageResult.lines consistent with the repaired markdown.
+        prev.lines = [ln for ln in prev.markdown.splitlines() if ln.strip()]
+        curr.lines = [ln for ln in curr.markdown.splitlines() if ln.strip()]
+
+
+def _repair_arabic_spacing_in_pages(pages: Sequence[PageResult]) -> None:
+    """Apply the corpus-dictionary Arabic spacing repair to every page."""
+    corpus = "\n\n".join(page.markdown for page in pages if page.markdown)
+    if not corpus:
+        return
+    freq = _arabic_token_frequencies(corpus)
+    bigram_freq = _arabic_bigram_frequencies(corpus)
+    for page in pages:
+        if not page.markdown:
+            continue
+        repaired = _repair_arabic_spacing_with_freq(
+            page.markdown, freq, bigram_freq=bigram_freq
+        )
+        if repaired != page.markdown:
+            page.markdown = repaired
+            page.lines = [line for line in repaired.splitlines() if line.strip()]
+
+
+# ===========================================================================
 # Core page extraction helpers
 # ===========================================================================
 
@@ -947,16 +2034,22 @@ def _crop_body(page: Any, cfg: ExtractionConfig) -> Any:
     """Return the page cropped to the body zone (header/footer stripped).
     Returns the original page unchanged on degenerate or failed crops."""
     try:
-        h = page.height
-        w = page.width
+        bbox = getattr(page, "bbox", None)
+        if bbox is not None:
+            x0, y0, x1, y1 = (float(v) for v in bbox)
+        else:
+            x0, y0 = 0.0, 0.0
+            x1, y1 = float(page.width), float(page.height)
+        h = y1 - y0
+        w = x1 - x0
         if h <= 0 or w <= 0:
             return page
         cap = h / 3.0
-        top = min(cfg.header_margin, cap)
-        bottom = h - min(cfg.footer_margin, cap)
+        top = y0 + min(cfg.header_margin, cap)
+        bottom = y1 - min(cfg.footer_margin, cap)
         if bottom <= top:
             return page
-        return page.within_bbox((0, top, w, bottom), relative=False)
+        return page.within_bbox((x0, top, x1, bottom), relative=False)
     except Exception:
         return page
 
@@ -984,7 +2077,27 @@ def _chars_to_table_data(body: Any, table: Any) -> Optional[List[List[Optional[s
                 ],
                 key=lambda c: (c.get("top", 0), c.get("x0", 0)),
             )
-            text = "".join(c.get("text", "") for c in cell_chars).strip()
+            # Reconstruct words, not a single glued run: pdfplumber reports
+            # separate chars, so a horizontal gap is a word boundary.
+            parts: List[str] = []
+            previous_x1: Optional[float] = None
+            for char in cell_chars:
+                char_text = char.get("text", "")
+                char_x0 = float(char.get("x0", 0.0))
+                if (
+                    previous_x1 is not None
+                    and char_x0 - previous_x1 > 1.0
+                    and parts
+                    and not parts[-1].endswith(" ")
+                    and char_text
+                    and not char_text[0].isspace()
+                ):
+                    parts.append(" ")
+                parts.append(char_text)
+                previous_x1 = float(
+                    char.get("x1", char_x0 + float(char.get("width", 0.0)))
+                )
+            text = "".join(parts).strip()
             row_data.append(text if text else None)
         rows.append(row_data)
     return rows if rows else None
@@ -1083,8 +2196,11 @@ def _merge_wrapped_prereq(data: List[List[Any]]) -> List[List[Any]]:
         if not frag_text or _HEADER_LIKE.search(frag_text):
             continue  # never merge section headers
 
-        # Fragment above the data row → prepend; fragment below → append.
-        for k in (i + 1, i - 1):
+        # A wrapped prerequisite normally continues *below* its row, so try
+        # the previous row first.  Trying the next row first prepends the tail
+        # of row A to row B.  Only fall back to prepending when the previous
+        # row is not a data row.
+        for k in (i - 1, i + 1):
             if not (0 <= k < len(result)) or merged[k]:
                 continue
             neighbor = result[k]
@@ -1146,54 +2262,85 @@ def _merge_bands_and_tables(
     cfg: ExtractionConfig,
     bidi_mode: str = "logical",
 ) -> str:
-    """Merge text bands (above, between, below tables) and ruled tables.
+    """Merge text bands (above, between, beside and below tables) and tables.
 
-    Text is never discarded: every gap between two table bboxes becomes a
-    text band, so headings such as "Humanities and Social Sciences" that sit
-    between two description tables are preserved.
+    Text is never discarded.  The page is partitioned at every table edge in
+    both axes, so text that sits beside a narrow table is captured in the
+    horizontal gap rather than being lost.  Items are emitted in reading order
+    ``(top, left)``, which also fixes the left/right order of side-by-side
+    tables.
     """
     # Table bboxes and crop() use ABSOLUTE page coordinates, so the bands must
     # be computed inside the cropped body's own bbox.
-    bx0, btop, bx1, bbottom = getattr(body, "bbox", (0.0, 0.0, body.width, body.height))
+    bx0, btop, bx1, bbottom = getattr(
+        body, "bbox", (0.0, 0.0, body.width, body.height)
+    )
+    bx0, btop, bx1, bbottom = float(bx0), float(btop), float(bx1), float(bbottom)
 
-    bands: List[Tuple[float, float]] = []
-    prev_bottom: float = btop
-    for (_x0, top, _x1, bottom), _ in sorted_tables:
-        if top > prev_bottom + 1:
-            bands.append((prev_bottom, min(top, bbottom)))
-        prev_bottom = max(prev_bottom, bottom)
-    if prev_bottom < bbottom - 1:
-        bands.append((prev_bottom, bbottom))
+    def _clamp_y(value: float) -> float:
+        return max(btop, min(float(value), bbottom))
 
-    # Extract text per band
-    text_items: List[Tuple[float, str, str]] = []  # (y_center, kind, content)
-    for band_top, band_bottom in bands:
-        if band_bottom <= band_top:
+    # Every table top/bottom edge splits the page vertically.
+    y_edges = {btop, bbottom}
+    for bbox, _ in sorted_tables:
+        y_edges.add(_clamp_y(bbox[1]))
+        y_edges.add(_clamp_y(bbox[3]))
+    ordered_y = sorted(y_edges)
+
+    # (top, left, kind, content)
+    text_items: List[Tuple[float, float, str, str]] = []
+
+    for y0, y1 in zip(ordered_y, ordered_y[1:]):
+        if y1 <= y0:
             continue
-        try:
-            band = body.crop((bx0, band_top, bx1, band_bottom), relative=False)
-            text = band.extract_text(x_tolerance=3, y_tolerance=3) or ""
-            if text.strip():
-                y_c = (band_top + band_bottom) / 2
-                text_items.append((y_c, "text", text))
-        except Exception as exc:
-            logger.debug("band crop failed (%s-%s): %s", band_top, band_bottom, exc)
+        band_tables = [
+            bbox for bbox, _ in sorted_tables if bbox[1] < y1 and bbox[3] > y0
+        ]
+        if not band_tables:
+            x_ranges = [(bx0, bx1)]
+        else:
+            x_ranges: List[Tuple[float, float]] = []
+            cursor = bx0
+            for x0, _t, x1, _b in sorted(band_tables, key=lambda b: b[0]):
+                x0c = max(bx0, min(float(x0), bx1))
+                x1c = max(bx0, min(float(x1), bx1))
+                if x0c > cursor + 1:
+                    x_ranges.append((cursor, x0c))
+                cursor = max(cursor, x1c)
+            if cursor < bx1 - 1:
+                x_ranges.append((cursor, bx1))
 
-    # Table items
+        for gx0, gx1 in x_ranges:
+            if gx1 <= gx0:
+                continue
+            try:
+                band = body.crop((gx0, y0, gx1, y1), relative=False)
+                text = band.extract_text(x_tolerance=3, y_tolerance=3) or ""
+                if text.strip():
+                    text_items.append((y0, gx0, "text", text))
+            except Exception as exc:
+                logger.debug(
+                    "band crop failed (%s-%s, %s-%s): %s", gx0, y0, gx1, y1, exc
+                )
+
+    # Table items are emitted once, at their own top-left corner.
     for bbox, data in sorted_tables:
-        y_c = (bbox[1] + bbox[3]) / 2
         tmd = format_markdown_table(data, bidi_mode)
         if tmd:
-            text_items.append((y_c, "table", tmd))
+            text_items.append((float(bbox[1]), float(bbox[0]), "table", tmd))
 
-    text_items.sort(key=lambda x: x[0])
+    text_items.sort(key=lambda item: (item[0], item[1]))
 
     parts: List[str] = []
     pending_lines: List[str] = []
 
-    for _, kind, content in text_items:
+    for _top, _left, kind, content in text_items:
         if kind == "text":
-            cleaned = clean_page_lines(content.splitlines(), bidi_mode)
+            # Edge-number stripping is a page-level operation; doing it per
+            # band would drop a standalone number between two tables.
+            cleaned = clean_page_lines(
+                content.splitlines(), bidi_mode, strip_edges=False
+            )
             pending_lines.extend(cleaned)
         else:
             if pending_lines:
@@ -1208,7 +2355,10 @@ def _merge_bands_and_tables(
         if md:
             parts.append(md)
 
-    return "\n\n".join(p for p in parts if p)
+    merged = "\n\n".join(p for p in parts if p)
+    if not merged:
+        return ""
+    return "\n".join(_strip_edge_noise(merged.splitlines()))
 
 
 def _build_page_content(
@@ -1253,57 +2403,65 @@ def _extract_page(page: Any, cfg: ExtractionConfig) -> Dict[str, Any]:
 # Plan-tree / academic-plan extractor
 # ===========================================================================
 
-_COURSE_CODE_RE = re.compile(r"\b([A-Z]{2,5}\s+\d{3,4}|XXXX\s+XXX)\b")
+# Summary rows in credit-hour tables (``TOTAL 138``, ``GRAND 136``) look like
+# course codes but are department/credit totals.  Exclude the summary labels;
+# the department-prefix form (``CS 138``) is ambiguous and is left to the
+# plan-table header/structure checks.
+_COURSE_CODE_RE = re.compile(
+    r"\b(?!TOTAL\b|SUBTOTAL\b|GRAND\b|SUM\b|CREDIT\b|CREDITS\b|"
+    r"HOURS?\b|GPA\b)([A-Z]{2,5}\s+\d{3,4}|XXXX\s+XXX)\b"
+)
 _TRACK_TITLE_RE = re.compile(
-    r"(General\s+Track|Big\s+Data\s*[&and]+\s*Data\s+Science|"
+    r"(General\s+Track|Big\s+Data\s*(?:&|and)\s+Data\s+Science|"
     r"Media\s+Informatics|Computer\s+Science\s+Track)",
     re.IGNORECASE,
 )
-# Headers that label columns in the academic plan tables
+# Headers that label columns in the academic plan tables.  ``CREDIT`` alone is
+# too common in prose, so the strong form requires a CODE/COURSE TITLE plus a
+# second plan column.
 _PLAN_HEADER_RE = re.compile(
     r"\b(CODE|COURSE\s+TITLE|PREREQUISITE|C\.?H\.?|CREDIT)\b",
     re.IGNORECASE,
 )
+_PLAN_HEADER_STRONG_RE = re.compile(
+    r"\bCODE\b.*\b(?:COURSE\s+TITLE|PREREQUISITE|C\.?H\.?)\b"
+    r"|\b(?:COURSE\s+TITLE|PREREQUISITE)\b.*\bC\.?H\.?\b",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _plan_code_count(text: str) -> int:
+    """Count course codes that are not course-description entries.
+
+    A course-description page writes ``MATH 112: Calculus II``; a plan table
+    writes ``MATH 112  Calculus II``.  Codes followed by a colon are ignored so
+    a description list is not mistaken for a plan tree.
+    """
+    count = 0
+    for match in _COURSE_CODE_RE.finditer(text):
+        after = text[match.end() : match.end() + 2].lstrip()
+        if after.startswith(":"):
+            continue
+        count += 1
+    return count
 
 
 def _is_plan_tree_page(text: str) -> bool:
-    """Heuristic: does this page look like an academic plan / prerequisite table?"""
-    score = sum(
-        [
-            bool(_TRACK_TITLE_RE.search(text)),
-            bool(re.search(r"\bElectives?\b", text, re.IGNORECASE)),
-            bool(_PLAN_HEADER_RE.search(text)),
-            len(_COURSE_CODE_RE.findall(text)) >= 4,
-        ]
-    )
-    return score >= 2
+    """Heuristic: does this page look like an academic plan / prerequisite table?
 
-
-def _extract_plan_tree(
-    body: Any, cfg: ExtractionConfig, bidi_mode: str
-) -> Optional[str]:
-    """Extract an academic-plan page.
-
-    Strategy:
-    1. Try pdfplumber ruled-table extraction first (most plan pages are
-       bordered tables — CODE | COURSE TITLE | PREREQUISITE | C.H.).
-    2. Fall back to word-position bucketing when no tables are found
-       (rare cases where the table has no explicit borders).
+    At least one *strong* signal is required: a track title, a real plan table
+    header, or four non-description course codes.  ``Electives`` + ``credit``
+    alone is ordinary prose and must never trigger the plan-tree extractor.
     """
-    # --- Strategy 1: ruled tables ---
-    try:
-        valid_tbls = _valid_tables(body)
-        plan_tables = [(table.bbox, data) for table, data in valid_tbls]
-        if plan_tables:
-            # Keep every text band (above, between and below the tables) so
-            # headings between tables are not lost.
-            md = _merge_bands_and_tables(body, plan_tables, cfg, bidi_mode)
-            if md:
-                return md
-    except Exception as exc:
-        logger.debug("Plan-tree ruled-table extraction failed: %s", exc)
+    return bool(
+        _TRACK_TITLE_RE.search(text)
+        or _PLAN_HEADER_STRONG_RE.search(text)
+        or _plan_code_count(text) >= 4
+    )
 
-    # --- Strategy 2: word-position bucketing (fallback) ---
+
+def _extract_plan_code_list(body: Any) -> Optional[str]:
+    """Fallback: word-position bucketing that returns only a code list."""
     try:
         words = body.extract_words(x_tolerance=5, y_tolerance=5, keep_blank_chars=False)
     except Exception:
@@ -1335,9 +2493,46 @@ def _extract_plan_tree(
     lines: List[str] = []
     if title_line:
         lines += [f"## {title_line}", ""]
-    lines += ["**Courses (prerequisite order):**", ""]
+    lines += ["**Courses (as listed):**", ""]
     lines += [f"- {code}" for code in codes]
     return "\n".join(lines)
+
+
+def _extract_plan_tree(
+    body: Any,
+    cfg: ExtractionConfig,
+    bidi_mode: str,
+    *,
+    allow_fallback: bool = True,
+) -> Optional[str]:
+    """Extract an academic-plan page.
+
+    Strategy:
+    1. Try pdfplumber ruled-table extraction first (most plan pages are
+       bordered tables — CODE | COURSE TITLE | PREREQUISITE | C.H.).
+    2. Fall back to word-position bucketing when no tables are found
+       (rare cases where the table has no explicit borders).  The caller may
+       disable the fallback so a prose page is never replaced by a bare list.
+    """
+    # --- Strategy 1: ruled tables ---
+    # Honour ``--no-tables`` here too: the normal page path skips table
+    # detection, so the plan-tree path must not silently re-enable it.
+    if cfg.detect_tables:
+        try:
+            valid_tbls = _valid_tables(body)
+            plan_tables = [(table.bbox, data) for table, data in valid_tbls]
+            if plan_tables:
+                # Keep every text band (above, between and below the tables)
+                # so headings between tables are not lost.
+                md = _merge_bands_and_tables(body, plan_tables, cfg, bidi_mode)
+                if md:
+                    return md
+        except Exception as exc:
+            logger.debug("Plan-tree ruled-table extraction failed: %s", exc)
+
+    if not allow_fallback:
+        return None
+    return _extract_plan_code_list(body)
 
 
 # ===========================================================================
@@ -1519,7 +2714,27 @@ def parse_pdf(
         # ---- Recurring-line removal ----
         # cleaned_lines[i] corresponds 1-to-1 with page_results[i] and
         # raw_lines_per_page[i].  No separate ok_idx needed.
-        cleaned_lines = remove_recurring_lines(raw_lines_per_page, cfg)
+        cleaned_lines = remove_recurring_lines(
+            raw_lines_per_page, cfg, resolved_bidi
+        )
+        recurring_keys = _recurring_line_keys(
+            raw_lines_per_page, cfg, resolved_bidi
+        )
+        edge_window = cfg.recurring_edge_lines
+
+        def _page_recurring_keys(index: int) -> set:
+            page_lines = raw_lines_per_page[index]
+            nb = [ln for ln in page_lines if ln.strip()]
+            cands = (
+                nb[:edge_window] + nb[-edge_window:]
+                if len(nb) > 2 * edge_window
+                else nb
+            )
+            return {
+                _recurring_norm(ln, resolved_bidi)
+                for ln in cands
+                if ln.strip()
+            } & recurring_keys
 
         # ---- Language detection ----
         all_text = " ".join(" ".join(ls) for ls in cleaned_lines)
@@ -1531,14 +2746,31 @@ def parse_pdf(
             pr = page_results[result_index]
             page_cleaned = cleaned_lines[result_index]
             joined_raw = "\n".join(page_cleaned)
+            page_recurring = _page_recurring_keys(result_index)
 
-            # Plan-tree pages: try dedicated extractor first.
-            if _is_plan_tree_page(joined_raw):
+            # In visual mode pdfplumber may have re-parsed the page after the
+            # earlier flush_cache(); re-apply the lam-alef fix before the
+            # markdown/table pass.
+            if resolved_bidi == "visual":
+                prepare_ligature_chars(body)
+
+            is_plan = _is_plan_tree_page(joined_raw)
+
+            # Plan-tree pages: replace the page only when a real ruled table
+            # was extracted.  The code-list fallback is appended below.
+            if is_plan:
                 try:
-                    tree_md = _extract_plan_tree(body, cfg, resolved_bidi)
+                    tree_md = _extract_plan_tree(
+                        body, cfg, resolved_bidi, allow_fallback=False
+                    )
                     if tree_md:
-                        pr.markdown = tree_md
-                        pr.lines = [ln for ln in tree_md.splitlines() if ln.strip()]
+                        tree_md = _drop_recurring_markdown_lines(
+                            tree_md, page_recurring, cfg
+                        )
+                        pr.markdown = tree_md.strip()
+                        pr.lines = [
+                            ln for ln in pr.markdown.splitlines() if ln.strip()
+                        ]
                         continue
                 except Exception as exc:
                     logger.debug("Plan-tree extraction failed p%d: %s", pr.number, exc)
@@ -1550,12 +2782,35 @@ def parse_pdf(
                 cleaned = clean_page_lines(page_cleaned, resolved_bidi)
                 md = lines_to_markdown(cleaned, cfg)
 
+            # Table pages are rebuilt from raw body text, so drop any
+            # recurring edge line that the margin crop did not remove.
+            md = _drop_recurring_markdown_lines(md, page_recurring, cfg)
+
+            # A code-list fallback must never replace the prose page; append it
+            # so the prose survives and the codes gain a structured list.
+            if is_plan:
+                try:
+                    fallback_md = _extract_plan_code_list(body)
+                    if fallback_md:
+                        md = (md.rstrip() + "\n\n" + fallback_md).strip()
+                except Exception as exc:
+                    logger.debug(
+                        "Plan-tree code-list fallback failed p%d: %s", pr.number, exc
+                    )
+
             pr.markdown = md.strip()
             pr.lines = [ln for ln in md.splitlines() if ln.strip()]
 
             if not pr.markdown:
                 pr.status = PageStatus.EMPTY
                 pr.message = "only recurring header/footer content"
+
+        # ---- Cross-page table repair + Arabic spacing repair ----
+        _repair_cross_page_tables(page_results)
+        for pr in page_results:
+            if pr.status == PageStatus.OK and pr.markdown:
+                pr.lines = [ln for ln in pr.markdown.splitlines() if ln.strip()]
+        _repair_arabic_spacing_in_pages(page_results)
 
         # ---- Empty-document guard ----
         has_content = any(
@@ -1747,6 +3002,64 @@ _REQUIRED_COLUMNS: Tuple[str, ...] = (
     "Grade",
 )
 
+# Header spellings observed in exported workbooks.  Keys are lowercased,
+# punctuation-free forms; values are the canonical column names above.
+_HEADER_ALIASES: Dict[str, str] = {
+    "student id": "Student ID",
+    "studentid": "Student ID",
+    "student no": "Student ID",
+    "student number": "Student ID",
+    "id": "Student ID",
+    "year": "Year",
+    "academic year": "Year",
+    "term": "Term",
+    "semester": "Term",
+    "curriculum": "Curriculum",
+    "plan": "Curriculum",
+    "program": "Curriculum",
+    "department": "Department",
+    "dept": "Department",
+    "course id": "Course ID",
+    "courseid": "Course ID",
+    "course code": "Course ID",
+    "course": "Course ID",
+    "course sub type": "Course Sub Type",
+    "course subtype": "Course Sub Type",
+    "sub type": "Course Sub Type",
+    "subtype": "Course Sub Type",
+    "course section": "Course Section",
+    "section": "Course Section",
+    "credits": "Credits",
+    "credit": "Credits",
+    "credit hours": "Credits",
+    "c h": "Credits",
+    "ch": "Credits",
+    "grade": "Grade",
+    "final grade": "Grade",
+}
+
+
+def _canonical_header(name: str) -> str:
+    """Map a header spelling to its canonical column name (or return it)."""
+    key = re.sub(r"[^a-z0-9]+", " ", name.lower()).strip()
+    key = re.sub(r"\s+", " ", key)
+    return _HEADER_ALIASES.get(key, name.strip())
+
+
+def _normalize_section(value: Any) -> str:
+    """Normalize numeric section cells (``6.0`` -> ``"6"``)."""
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else str(value)
+    text = str(value).strip()
+    match = re.fullmatch(r"(\d+)\.0+", text)
+    return match.group(1) if match else text
+
 
 def _find_header_row(
     ws: Any, max_scan: int = 20
@@ -1756,13 +3069,23 @@ def _find_header_row(
     Returns ``(1-based row index, {column name -> 0-based column index})``
     or ``(None, {})`` if no header is found.  A valid header must contain
     at least ``Student ID`` and ``Course ID`` so we never mistake a title
-    row for the data header.
+    row for the data header.  Header spellings are canonicalized so
+    ``Student Id`` / ``Course Code`` work too.
     """
     for row_idx, row in enumerate(ws.iter_rows(values_only=True), start=1):
         if row_idx > max_scan:
             break
         cells = [str(c).strip() if c is not None else "" for c in row]
-        header_map = {name: i for i, name in enumerate(cells) if name}
+        header_map: Dict[str, int] = {}
+        # Exact canonical names win over aliases (e.g. "Course ID" beats
+        # "Course" when both columns are present).
+        for index, name in enumerate(cells):
+            if name in _REQUIRED_COLUMNS:
+                header_map[name] = index
+        for index, name in enumerate(cells):
+            if not name:
+                continue
+            header_map.setdefault(_canonical_header(name), index)
         if "Student ID" in header_map and "Course ID" in header_map:
             return row_idx, header_map
     return None, {}
@@ -1784,10 +3107,29 @@ def _parse_student_row(row: Sequence[Any], header_map: Dict[str, int]) -> Enroll
     raw_id = get("Student ID")
     if raw_id is None or not str(raw_id).strip():
         raise ValueError("empty Student ID")
-    try:
-        student_id = int(float(raw_id))
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"invalid Student ID: {raw_id!r}") from exc
+    if isinstance(raw_id, bool):
+        raise ValueError(f"invalid Student ID: {raw_id!r}")
+    if isinstance(raw_id, int):
+        # Keep large IDs exact instead of routing them through float.
+        student_id = raw_id
+    elif isinstance(raw_id, float):
+        if not math.isfinite(raw_id) or not raw_id.is_integer():
+            raise ValueError(f"invalid Student ID: {raw_id!r}")
+        student_id = int(raw_id)
+    else:
+        text = str(raw_id).strip()
+        if re.fullmatch(r"\d+", text):
+            student_id = int(text)
+        else:
+            try:
+                value = float(text)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"invalid Student ID: {raw_id!r}") from exc
+            if not math.isfinite(value) or not value.is_integer():
+                raise ValueError(f"invalid Student ID: {raw_id!r}")
+            student_id = int(value)
+    if student_id <= 0:
+        raise ValueError(f"invalid Student ID: {raw_id!r}")
 
     # ---- Academic year ---------------------------------------------------
     raw_year = get("Year")
@@ -1806,6 +3148,10 @@ def _parse_student_row(row: Sequence[Any], header_map: Dict[str, int]) -> Enroll
     course_id = str(get("Course ID") or "").strip()
     if not course_id:
         raise ValueError("empty Course ID")
+    # Validate at parse time so one bad row is skipped with a reason instead
+    # of aborting the whole database load later.
+    if not parse_course_codes(course_id):
+        raise ValueError(f"invalid Course ID: {course_id!r}")
 
     # ---- Sub-type --------------------------------------------------------
     raw_sub = get("Course Sub Type")
@@ -1814,7 +3160,7 @@ def _parse_student_row(row: Sequence[Any], header_map: Dict[str, int]) -> Enroll
         raise ValueError(f"invalid Course Sub Type: {raw_sub!r}")
 
     # ---- Section ---------------------------------------------------------
-    section = str(get("Course Section") or "").strip()
+    section = _normalize_section(get("Course Section"))
     if not section:
         raise ValueError("empty Course Section")
 
@@ -1824,6 +3170,8 @@ def _parse_student_row(row: Sequence[Any], header_map: Dict[str, int]) -> Enroll
         credits = float(raw_credits) if raw_credits is not None else 0.0
     except (TypeError, ValueError) as exc:
         raise ValueError(f"invalid Credits: {raw_credits!r}") from exc
+    if not math.isfinite(credits) or credits < 0:
+        raise ValueError(f"invalid Credits: {raw_credits!r}")
 
     # ---- Grade (optional) ------------------------------------------------
     raw_grade = get("Grade")
@@ -1906,6 +3254,15 @@ def parse_student_records(
             )
 
         ws = wb[sheet_name]
+        # read_only workbooks trust the sheet's <dimension> tag.  A malformed
+        # export can therefore hide columns/rows.  Resetting the dimensions
+        # makes openpyxl scan the actual used range.
+        reset_dimensions = getattr(ws, "reset_dimensions", None)
+        if callable(reset_dimensions):
+            try:
+                reset_dimensions()
+            except Exception as exc:  # pragma: no cover - defensive only
+                logger.debug("reset_dimensions failed for %s: %s", sheet_name, exc)
         header_row_idx, header_map = _find_header_row(ws)
         if header_row_idx is None:
             raise StudentRecordError(
