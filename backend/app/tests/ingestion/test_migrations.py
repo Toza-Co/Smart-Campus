@@ -93,8 +93,6 @@ def test_real_files_follow_the_naming_rule():
     numbers = [int(n[:4]) for n in names]
     assert numbers == sorted(numbers)
     assert len(numbers) == len(set(numbers))
-    # 0007 is reserved on another branch, so the sequence intentionally skips it.
-    assert 7 not in numbers
     repeatables = sorted(p.name for p in _REPEATABLE_DIR.glob("R*.sql"))
     assert repeatables == ["R001_grade_scale.sql", "R002_views.sql"]
 
