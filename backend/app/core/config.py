@@ -190,6 +190,16 @@ class Settings(BaseSettings):
     CHUNK_OVERLAP_TOKENS: int = Field(
         50, ge=0, description="Token overlap between consecutive chunks of a file."
     )
+    CHUNK_MAX_TOKENS: int = Field(
+        600,
+        ge=1,
+        description=(
+            "Hard upper bound per chunk (content budget, not the model "
+            "window); the embedder window is larger to leave room for the "
+            "hoisted label sentence and <s>/</s>. Overlap and oversized "
+            "units are trimmed to fit."
+        ),
+    )
 
     # ------------------------------------------------------------------ #
     # RAG retrieval service

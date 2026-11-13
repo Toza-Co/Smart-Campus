@@ -8,13 +8,20 @@ from pathlib import Path
 import pytest
 
 from app.ingestion.chunker import TokenCounter
+from app.ingestion.embedder import FakeEmbedder
 from app.ingestion.run import (
+    EMBED_TEXT_VERSION,
+    FileMetadata,
+    _build_records,
     build_parser,
     discover_files,
     dry_run,
+    ingest,
+    record_hash,
     resolve_file_metadata,
     run_cli,
 )
+from app.ingestion.store import UpsertResult, content_hash
 
 
 # --------------------------------------------------------------------------- #
@@ -44,6 +51,13 @@ def test_parser_parses_arguments() -> None:
     assert args.no_prune is True
     assert args.batch_size == 32
     assert args.dry_run is False
+    assert args.force_reembed is False
+
+
+def test_parser_force_reembed_flag() -> None:
+    parser = build_parser()
+    args = parser.parse_args(["--input", "data", "--force-reembed"])
+    assert args.force_reembed is True
 
 
 def test_parser_rejects_bad_domain() -> None:
@@ -149,3 +163,108 @@ async def test_dry_run_validates_without_db(
     # The bad-domain file fails but does not abort the run.
     assert stats.files_failed == 1
     assert stats.failures
+
+
+@pytest.mark.asyncio
+async def test_force_reembed_reembeds_unchanged_chunks(
+    tmp_path: Path, tokenizer: TokenCounter
+) -> None:
+    source = tmp_path / "doc.md"
+    source.write_text(
+        "Sentence one about the program. Sentence two about credits.",
+        encoding="utf-8",
+    )
+    metadata = FileMetadata("advising", "CS", "2025-2026")
+    records, _ = _build_records(
+        "doc.md", metadata, tokenizer, source.read_text(encoding="utf-8")
+    )
+    existing = {record.chunk_id: record.content_hash for record in records}
+
+    class RecordingStore:
+        async def load_existing_hashes(self, source_file: str) -> dict[str, str]:
+            return existing
+
+        async def upsert_file(
+            self, records, *, source_file, prune, new_chunk_count
+        ) -> UpsertResult:
+            embedded = sum(1 for r in records if r.embedding is not None)
+            return UpsertResult(
+                embedded=embedded,
+                unchanged=len(records) - embedded,
+                pruned=0,
+            )
+
+    embedder = FakeEmbedder()
+    skipped = await ingest(
+        tmp_path,
+        domain="advising",
+        department="CS",
+        academic_year="2025-2026",
+        store=RecordingStore(),
+        tokenizer=tokenizer,
+        embedder=embedder,
+        prune=False,
+        batch_size=8,
+    )
+    assert skipped.chunks_embedded == 0
+
+    forced = await ingest(
+        tmp_path,
+        domain="advising",
+        department="CS",
+        academic_year="2025-2026",
+        store=RecordingStore(),
+        tokenizer=tokenizer,
+        embedder=embedder,
+        prune=False,
+        batch_size=8,
+        force_reembed=True,
+    )
+    assert forced.chunks_embedded == len(records)
+
+
+# --------------------------------------------------------------------------- #
+# Embedding-text hash (stale-vector guard)
+# --------------------------------------------------------------------------- #
+def test_record_hash_covers_embedding_text() -> None:
+    base = record_hash("body", "Label. body")
+    assert base == record_hash("body", "Label. body")
+    # A change to the hoisted label changes the hash even when content is equal.
+    assert base != record_hash("body", "Other label. body")
+    # Content is still covered.
+    assert base != record_hash("other body", "Label. body")
+    # A content-only hash is not enough to detect a hoist change.
+    assert base != content_hash("body")
+
+
+def test_record_hash_includes_version() -> None:
+    assert isinstance(EMBED_TEXT_VERSION, str) and EMBED_TEXT_VERSION
+    # The version/separator is part of the digest, so plain concatenation is
+    # not equivalent.
+    assert record_hash("body", "body") != content_hash("bodybody")
+
+
+def test_build_records_hash_changes_when_embedding_text_changes(
+    tmp_path: Path, tokenizer: TokenCounter, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = (
+        "| Code | Title | Credits |\n"
+        "| --- | --- | --- |\n"
+        "| C000 | Course 0 | 3 |\n"
+        "| Pool 1 – General Pool |  |  |\n"
+        "| P000 | Pool course 0 | 3 |\n"
+    )
+    metadata = FileMetadata("advising", "CS", "2025-2026")
+    before, _ = _build_records("doc.md", metadata, tokenizer, source)
+
+    import app.ingestion.chunker as chunker
+
+    monkeypatch.setattr(
+        chunker,
+        "_embedding_label_lines",
+        lambda content: ["Different hoisted label"],
+    )
+    after, _ = _build_records("doc.md", metadata, tokenizer, source)
+
+    assert [r.content for r in before] == [r.content for r in after]
+    assert [r.content_hash for r in before] != [r.content_hash for r in after]

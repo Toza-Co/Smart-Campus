@@ -8,7 +8,8 @@ from types import SimpleNamespace
 import pytest
 
 from app.core.config import settings
-from app.ingestion.embedder import BgeM3Embedder
+from app.ingestion.chunker import _EMBED_SENTENCE_MAX_WORDS, _EMBEDDER_MAX_TOKENS
+from app.ingestion.embedder import EMBED_MAX_SEQ_LENGTH, BgeM3Embedder
 
 
 class _FakeSentenceTransformer:
@@ -75,3 +76,21 @@ def test_bge_m3_embedder_happy_path(
     assert len(vectors) == 2
     assert all(len(v) == settings.EMBEDDING_DIM for v in vectors)
     assert embedder.embed([]) == []
+
+
+def test_embedder_context_exceeds_chunk_cap() -> None:
+    """The window must cover content + hoisted prefix + <s>/</s>.
+
+    ``CHUNK_MAX_TOKENS`` is a content budget, not the model window.  The
+    embedder sees the chunk plus a hoisted label sentence (capped at
+    ``_EMBED_SENTENCE_MAX_WORDS`` words) and two special tokens, so raising
+    the content cap without raising the window would truncate chunk tails.
+    """
+    assert (
+        _EMBEDDER_MAX_TOKENS + _EMBED_SENTENCE_MAX_WORDS + 2
+        <= EMBED_MAX_SEQ_LENGTH
+    )
+    assert (
+        settings.CHUNK_MAX_TOKENS + _EMBED_SENTENCE_MAX_WORDS + 2
+        <= EMBED_MAX_SEQ_LENGTH
+    )
