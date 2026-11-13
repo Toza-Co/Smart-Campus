@@ -119,6 +119,8 @@ _COLUMNS = (
     "language",
     "token_count",
     "embedding",
+    "page_start",
+    "page_end",
 )
 _COLUMN_NAMES = ", ".join(_COLUMNS)
 _PLACEHOLDERS = ", ".join(f"${i}" for i in range(1, len(_COLUMNS) + 1))
@@ -137,6 +139,8 @@ ON CONFLICT (chunk_id) DO UPDATE SET
     language = EXCLUDED.language,
     token_count = EXCLUDED.token_count,
     embedding = EXCLUDED.embedding,
+    page_start = EXCLUDED.page_start,
+    page_end = EXCLUDED.page_end,
     updated_at = now()
 """
 
@@ -150,6 +154,8 @@ UPDATE {_TABLE} SET
     chunk_index = $6,
     language = $7,
     token_count = $8,
+    page_start = $9,
+    page_end = $10,
     updated_at = now()
 WHERE chunk_id = $1
 """
@@ -191,6 +197,8 @@ class ChunkRecord:
     language: str
     token_count: int
     embedding: list[float] | None
+    page_start: int | None = None
+    page_end: int | None = None
 
 
 @dataclass(frozen=True)
@@ -215,6 +223,8 @@ def _record_row(record: ChunkRecord) -> tuple[Any, ...]:
         record.language,
         record.token_count,
         record.embedding,
+        record.page_start,
+        record.page_end,
     )
 
 
@@ -228,6 +238,8 @@ def _metadata_row(record: ChunkRecord) -> tuple[Any, ...]:
         record.chunk_index,
         record.language,
         record.token_count,
+        record.page_start,
+        record.page_end,
     )
 
 

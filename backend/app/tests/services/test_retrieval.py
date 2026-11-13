@@ -39,6 +39,8 @@ def _make_record(
     department: str | None = "CS",
     academic_year: str | None = "2024-2025",
     embedding: list[float] | None = None,
+    page_start: int | None = None,
+    page_end: int | None = None,
 ) -> ChunkRecord:
     embedder = FakeEmbedder()
     vec = (
@@ -58,6 +60,8 @@ def _make_record(
         language=detect_language(content),
         token_count=max(1, len(content.split())),
         embedding=vec,
+        page_start=page_start,
+        page_end=page_end,
     )
 
 
@@ -356,3 +360,22 @@ async def test_arabic_normalization_consistency_retrieves_undiacritized_chunk_fi
     assert chunks[0].content == stored_undiacritized
     assert chunks[0].score == pytest.approx(1.0, abs=1e-5)
     assert chunks[0].language == "ar"
+
+
+@pytest.mark.asyncio
+async def test_page_metadata_is_returned(
+    db_pool: asyncpg.Pool, store: KnowledgeStore
+) -> None:
+    record = _make_record(
+        source_file="cs_bylaws_2025.md",
+        chunk_index=0,
+        content="The academic plan starts on page 12.",
+        page_start=12,
+        page_end=13,
+    )
+    await _seed_corpus(store, [record])
+    service = RetrievalService(pool=db_pool, embedder=FakeQueryEmbedder())
+    chunks = await service.search("academic plan", top_k=1)
+    assert len(chunks) == 1
+    assert chunks[0].page_start == 12
+    assert chunks[0].page_end == 13
