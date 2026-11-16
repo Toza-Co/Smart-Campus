@@ -92,6 +92,36 @@ spec:
                 configMapKeyRef:
                   name: smartcampus-config
                   key: DEFAULT_EMBEDDING_MODEL
+            - name: EMBEDDING_MODEL
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: EMBEDDING_MODEL
+            - name: EMBEDDING_DIM
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: EMBEDDING_DIM
+            - name: EMBED_BATCH_SIZE
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: EMBED_BATCH_SIZE
+            - name: CHUNK_TOKENS
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: CHUNK_TOKENS
+            - name: CHUNK_OVERLAP_TOKENS
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: CHUNK_OVERLAP_TOKENS
+            - name: ALLOWED_ORIGINS
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: ALLOWED_ORIGINS
             - name: BACKEND_HOST
               valueFrom:
                 configMapKeyRef:
@@ -102,6 +132,11 @@ spec:
                 configMapKeyRef:
                   name: smartcampus-config
                   key: BACKEND_PORT
+            - name: HF_HOME
+              value: "/home/appuser/.cache/huggingface"
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /home/appuser/.cache/huggingface
           livenessProbe:
             httpGet:
               path: /api/v1/health
@@ -125,6 +160,9 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      volumes:
+        - name: hf-cache
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service

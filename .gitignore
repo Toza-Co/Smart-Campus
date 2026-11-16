@@ -231,3 +231,21 @@ yarn-error.log*
 .pnpm-debug.log*
 # Python template ignores `lib/`; keep frontend lib folders tracked
 !frontend/**/lib/
+
+# Raw and extracted document artifacts
+backend/data/raw/*
+backend/data/extracted/*
+!backend/data/raw/.gitkeep
+!backend/data/extracted/.gitkeep
+
+# Model weights and caches
+models/
+*.pt
+*.bin
+*.onnx
+.cache/
+
+# Local databases & Docker storage
+postgres_data/
+*.sqlite3
+*.db

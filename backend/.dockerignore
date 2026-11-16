@@ -1,6 +1,5 @@
 # =============================================================================
 # Smart Campus - Docker build context exclusions
-# NOTE: Keep backend/.dockerignore and cv_service/.dockerignore IDENTICAL.
 # =============================================================================
 
 # --- Python bytecode / caches ------------------------------------------------
@@ -31,6 +30,10 @@ ENV/
 .pytest_cache
 .coverage
 htmlcov/
+
+# --- Local data artifacts (keep raw PDFs & extracted text out of image) ------
+data/raw
+data/extracted
 
 # --- Docs not required at runtime --------------------------------------------
 *.md
