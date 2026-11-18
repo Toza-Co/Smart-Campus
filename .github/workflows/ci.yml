@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     name: Test Backend
@@ -81,8 +85,8 @@ jobs:
       - name: "Guard: Verify no Hugging Face model download occurred"
         if: always()
         run: |
-          if [ -f pytest.log ] && grep -E -i "Downloading.*huggingface\.co|huggingface\.co.*Downloading" pytest.log; then
-            echo "::error::Detected Hugging Face model download in pytest output! Tests must use FakeEmbedder / FakeTokenizer."
+          if [ -f pytest.log ] && grep -E -i "Downloading.*(huggingface\.co|bge-m3)|(huggingface\.co|bge-m3).*Downloading" pytest.log; then
+            echo "::error::Detected Hugging Face / bge-m3 model download in pytest output! Tests must use FakeEmbedder / FakeTokenizer."
             exit 1
           fi
 
@@ -113,7 +117,6 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            frontend/.next/cache
             frontend/node_modules/.vite
           key: ${{ runner.os }}-frontend-build-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**') }}
           restore-keys: |
@@ -121,6 +124,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
 
       - name: Production build
         run: npm run build
