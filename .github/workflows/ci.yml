@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, test]
   pull_request:
-    branches: [main, test]
+    branches: [main, test, DevOps-track]
 
 permissions:
   contents: read
@@ -117,7 +117,6 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            frontend/.next/cache
             frontend/node_modules/.vite
           key: ${{ runner.os }}-frontend-build-${{ hashFiles('frontend/package-lock.json') }}-${{ hashFiles('frontend/src/**') }}
           restore-keys: |
@@ -125,6 +124,9 @@ jobs:
 
       - name: Install frontend dependencies
         run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
 
       - name: Production build
         run: npm run build
