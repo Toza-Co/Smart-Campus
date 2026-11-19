@@ -37,6 +37,9 @@ _REPO_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 
 EnvironmentName = Literal["development", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+LLMProviderName = Literal["fake", "openai_compatible"]
+EmbeddingBackend = Literal["local", "fake"]
+AuthMode = Literal["dev", "none"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -106,6 +109,14 @@ class Settings(BaseSettings):
         repr=False,  # contains the password; keep it out of repr()/logs
         description="Async DSN. Auto-built from POSTGRES_* when omitted or empty.",
     )
+    DB_POOL_SIZE: int = Field(
+        5, ge=1, description="Connections kept open in the shared database pool."
+    )
+    DB_MAX_OVERFLOW: int = Field(
+        10,
+        ge=0,
+        description="Extra connections allowed above DB_POOL_SIZE under load.",
+    )
 
     # ------------------------------------------------------------------ #
     # AI & LLM services
@@ -122,6 +133,43 @@ class Settings(BaseSettings):
     DEFAULT_LLM_MODEL: str = Field(
         "gpt-4o-mini", min_length=1, description="Default chat/LLM model id."
     )
+    LLM_PROVIDER: LLMProviderName = Field(
+        "fake",
+        description="LLM backend: 'fake' (deterministic, offline) or "
+        "'openai_compatible' (OpenAI, Gemini, Groq, OpenRouter, Ollama...).",
+    )
+    LLM_BASE_URL: str = Field(
+        "https://api.openai.com/v1",
+        min_length=1,
+        description="Base URL of an OpenAI-compatible API (without /chat/completions).",
+    )
+    LLM_API_KEY: SecretStr = Field(
+        SecretStr(""),
+        description="API key for LLM_BASE_URL (may be empty for local Ollama).",
+    )
+    LLM_TIMEOUT_SECONDS: float = Field(
+        30.0,
+        gt=0,
+        description="Per-request timeout (connect/read/write) for LLM calls.",
+    )
+    LLM_MAX_RETRIES: int = Field(
+        2,
+        ge=0,
+        le=10,
+        description="Retries after the first attempt on transient errors.",
+    )
+    LLM_RETRY_BACKOFF_SECONDS: float = Field(
+        0.5,
+        ge=0,
+        description="Base delay for exponential backoff between retries.",
+    )
+    LLM_RETRY_MAX_BACKOFF_SECONDS: float = Field(
+        8.0,
+        ge=0,
+        description="Upper bound for a single backoff / Retry-After wait.",
+    )
+    LLM_TEMPERATURE: float = Field(0.2, ge=0, le=2, description="Sampling temperature.")
+    LLM_MAX_TOKENS: int = Field(1024, ge=1, description="Max tokens per completion.")
 
     # ------------------------------------------------------------------ #
     # RAG ingestion: chunking & embedding
@@ -142,6 +190,109 @@ class Settings(BaseSettings):
     )
     CHUNK_OVERLAP_TOKENS: int = Field(
         50, ge=0, description="Token overlap between consecutive chunks of a file."
+    )
+    CHUNK_MAX_TOKENS: int = Field(
+        600,
+        ge=1,
+        description=(
+            "Hard upper bound per chunk (content budget, not the model "
+            "window); the embedder window is larger to leave room for the "
+            "hoisted label sentence and <s>/</s>. Overlap and oversized "
+            "units are trimmed to fit."
+        ),
+    )
+
+    # ------------------------------------------------------------------ #
+    # RAG retrieval service
+    # ------------------------------------------------------------------ #
+    EMBEDDING_BACKEND: EmbeddingBackend = Field(
+        "local",
+        description="Query embedding backend: 'local' (BAAI/bge-m3 on CPU) or 'fake'.",
+    )
+    RETRIEVAL_TOP_K: int = Field(
+        10, ge=1, description="Default number of chunks returned by retrieval search."
+    )
+    RETRIEVAL_MAX_TOP_K: int = Field(
+        50, ge=1, description="Maximum allowed top_k per retrieval search request."
+    )
+    RETRIEVAL_EF_SEARCH: int = Field(
+        100,
+        ge=1,
+        description="pgvector hnsw.ef_search candidate pool size for retrieval.",
+    )
+    RETRIEVAL_MAX_QUERY_CHARS: int = Field(
+        2000,
+        ge=1,
+        description="Maximum allowed character length for a retrieval query.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # ------------------------------------------------------------------ #
+    # Chat endpoint & orchestration (Task 7.2)
+    # ------------------------------------------------------------------ #
+    CHAT_MAX_MESSAGE_CHARS: int = Field(
+        4000,
+        ge=1,
+        description="Maximum allowed character length for a user chat message.",
+    )
+    CHAT_HISTORY_TURNS: int = Field(
+        10,
+        ge=0,
+        description="Maximum number of recent user/assistant messages loaded as history.",
+    )
+    CHAT_HISTORY_MAX_CHARS: int = Field(
+        6000,
+        ge=0,
+        description="Maximum total character budget for loaded conversation history.",
+    )
+    CHAT_CONTEXT_CHUNKS: int = Field(
+        5,
+        ge=1,
+        description="Number of knowledge chunks retrieved per chat turn.",
+    )
+    SSE_HEARTBEAT_SECONDS: float = Field(
+        15.0,
+        gt=0,
+        description="Idle seconds before sending an SSE ': ping' heartbeat comment.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Authentication & student identity (Task 7.3 / Task 7.9 stand-in)
+    # ------------------------------------------------------------------ #
+    AUTH_MODE: AuthMode = Field(
+        "none",
+        description=(
+            "Authentication mode: 'none' (default, rejects unauthenticated requests) "
+            "or 'dev' (accepts X-Student-Id header in development only)."
+        ),
+    )
+
+    # ------------------------------------------------------------------ #
+    # Async transcript upload (Task 7.3 Part B)
+    # ------------------------------------------------------------------ #
+    TRANSCRIPT_UPLOAD_ENABLED: bool = Field(
+        False,
+        description="Enable POST /api/v1/transcripts/upload (404 feature_disabled when False).",
+    )
+    TRANSCRIPT_MAX_MB: int = Field(
+        10,
+        ge=1,
+        description="Maximum allowed PDF file size in megabytes for transcript upload.",
+    )
+    TRANSCRIPT_MAX_PAGES: int = Field(
+        30,
+        ge=1,
+        description="Maximum allowed page count for uploaded transcript PDFs.",
+    )
+    TRANSCRIPT_WORKER_CONCURRENCY: int = Field(
+        2,
+        ge=1,
+        description="Maximum concurrent background transcript parsing workers.",
+    )
+    TRANSCRIPT_JOB_TIMEOUT_SECONDS: float = Field(
+        120.0,
+        gt=0,
+        description="Timeout in seconds for a single background transcript upload job.",
     )
 
     # ------------------------------------------------------------------ #
@@ -188,6 +339,26 @@ class Settings(BaseSettings):
             raise ValueError("must not be empty")
         return value
 
+    @field_validator("LLM_PROVIDER", mode="before")
+    @classmethod
+    def _normalize_llm_provider(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("AUTH_MODE", mode="before")
+    @classmethod
+    def _normalize_auth_mode(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("LLM_BASE_URL")
+    @classmethod
+    def _validate_llm_base_url(cls, value: str) -> str:
+        cleaned = value.strip().rstrip("/")
+        if not cleaned.startswith(("http://", "https://")):
+            raise ValueError(
+                f"invalid LLM_BASE_URL {value!r}: must start with http:// or https://"
+            )
+        return cleaned
+
     @field_validator("ALLOWED_ORIGINS", mode="before")
     @classmethod
     def _parse_allowed_origins(cls, value: Any) -> Any:
@@ -209,7 +380,12 @@ class Settings(BaseSettings):
         if not origins:
             raise ValueError("must contain at least one origin")
         for origin in origins:
-            if origin != "*" and not origin.startswith(("http://", "https://")):
+            if origin == "*":
+                raise ValueError(
+                    "wildcard '*' is not allowed in ALLOWED_ORIGINS when credentials "
+                    "are enabled; specify explicit http:// or https:// origins"
+                )
+            if not origin.startswith(("http://", "https://")):
                 raise ValueError(
                     f"invalid origin {origin!r}: must start with http:// or https://"
                 )
@@ -238,6 +414,16 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _enforce_auth_mode_safety(self) -> "Settings":
+        """Reject dev-only header authentication in staging or production."""
+        if self.AUTH_MODE == "dev" and self.ENVIRONMENT in ("staging", "production"):
+            raise ValueError(
+                f"AUTH_MODE='dev' is forbidden when ENVIRONMENT={self.ENVIRONMENT!r}; "
+                "X-Student-Id header stand-in may only be used in development"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _enforce_production_safety(self) -> "Settings":
         """Reject insecure development defaults when ENVIRONMENT=production."""
         if self.ENVIRONMENT != "production":
@@ -248,7 +434,7 @@ class Settings(BaseSettings):
             problems.append("DEBUG must be False")
         if self.POSTGRES_PASSWORD.get_secret_value() == _DEFAULT_DB_PASSWORD:
             problems.append("POSTGRES_PASSWORD must not be the .env.example default")
-        for name in ("OPENAI_API_KEY", "HUGGINGFACE_API_KEY"):
+        for name in ("OPENAI_API_KEY", "HUGGINGFACE_API_KEY", "LLM_API_KEY"):
             secret = getattr(self, name).get_secret_value().lower()
             if any(marker in secret for marker in _PLACEHOLDER_MARKERS):
                 problems.append(f"{name} is still a placeholder value")
@@ -285,6 +471,9 @@ class Settings(BaseSettings):
             "huggingface_key_set": bool(self.HUGGINGFACE_API_KEY.get_secret_value()),
             "embedding_model": self.DEFAULT_EMBEDDING_MODEL,
             "llm_model": self.DEFAULT_LLM_MODEL,
+            "llm_provider": self.LLM_PROVIDER,
+            "llm_base_url": self.LLM_BASE_URL,
+            "llm_key_set": bool(self.LLM_API_KEY.get_secret_value()),
         }
 
 

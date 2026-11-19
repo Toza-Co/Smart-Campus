@@ -1,4 +1,3 @@
-
 import { useEffect, useRef } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
@@ -7,7 +6,6 @@ import {
   MessageCircle,
   Sparkles,
   ShieldCheck,
-  PanelLeft,
 } from "lucide-react";
 
 import AssistantExperience from "./AssistantExperience";
@@ -240,7 +238,6 @@ export default function AssistantChat({ initialQuestion }) {
     </div>
   );
 }
-
 // Small reusable sidebar brand icon.
 function BrainIcon() {
   return <Sparkles size={21} />;

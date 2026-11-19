@@ -1,0 +1,34 @@
+[
+  {"q": "CSC 381 prerequisites", "domain": "advising", "expect": ["CSC 381"]},
+  {"q": "What are the prerequisites for Digital Signal Processing?", "domain": "advising", "expect": ["CSC 381", "Digital Signal Processing"]},
+  {"q": "MATH 202 prerequisite", "domain": "advising", "expect": ["MATH 202"]},
+  {"q": "What do I need before taking Machine Learning AIS 301?", "domain": "advising", "expect": ["AIS 301"]},
+  {"q": "Prerequisite for CSEC 311 Introduction to Cryptography", "domain": "advising", "expect": ["CSEC 311"]},
+  {"q": "CSEC 341 Network Security Fundamentals prerequisites", "domain": "advising", "expect": ["CSEC 341"]},
+  {"q": "How many credit hours must I complete before Senior Project I?", "domain": "advising", "expect": ["87"]},
+  {"q": "Sophomore standing industrial training prerequisite", "domain": "advising", "expect": ["Sophomore"]},
+  {"q": "CSC 351 Digital Image Processing prerequisite", "domain": "advising", "expect": ["CSC 351"]},
+  {"q": "MATH 223 Differential Equations prerequisite", "domain": "advising", "expect": ["MATH 223"]},
+  {"q": "HUMA 203 Ethics in Information Technology", "domain": "advising", "expect": ["HUMA 203"]},
+
+  {"q": "total credits for Basic Computing Sciences", "domain": "advising", "department": "CS", "expect": ["Basic Computing Sciences"]},
+  {"q": "Applied Artificial Intelligence and Computing Sciences compulsory credits", "domain": "advising", "department": "AI", "expect": ["Applied Artificial Intelligence"]},
+  {"q": "BMD Biomedical Informatics elective credits", "domain": "advising", "department": "BMD", "expect": ["Elective"]},
+  {"q": "Cybersecurity Program Pools credits", "domain": "advising", "department": "CSEC", "expect_all": ["Select 15", "Pool 1"], "max_rank": 3},
+  {"q": "How many credits do I select from Pool 1 and Pool 2 in cybersecurity?", "domain": "advising", "department": "CSEC", "expect_all": ["Pool 2", "Select 9"], "max_rank": 3},
+  {"q": "Select 15 credit hours cybersecurity general pool specialization pool", "domain": "advising", "department": "CSEC", "expect_all": ["Select 15", "Pool 1"], "max_rank": 3},
+  {"q": "Industrial Research Training and Graduation Project credit hours", "domain": "advising", "expect": ["Senior Project"]},
+  {"q": "Mathematics requirement credit hours Calculus Linear Algebra", "domain": "advising", "expect": ["MATH 121"]},
+
+  {"q": "ما هي المتطلبات السابقة لمقرر CSC 381", "domain": "advising", "expect": ["CSC 381"]},
+  {"q": "المتطلب السابق لمقرر MATH 202 الاحتمالات والإحصاء", "domain": "advising", "expect": ["MATH 202"]},
+  {"q": "كم عدد الساعات المعتمدة المطلوبة قبل مشروع التخرج الأول", "domain": "advising", "expect": ["87"]},
+  {"q": "المتطلبات السابقة لمقرر CSEC 341 أمن الشبكات", "domain": "advising", "expect": ["CSEC 341"]},
+  {"q": "كم ساعة معتمدة في مجموعات المقررات الاختيارية للأمن السيبراني", "domain": "advising", "department": "CSEC", "expect": ["Pool"]},
+
+  {"q": "AIS 201 Introduction to Artificial Intelligence prerequisites", "domain": "advising", "expect_all": ["AIS 201", "CSC 204"], "max_rank": 3},
+  {"q": "BMD 323 Biomedical Data Acquisition prerequisite", "domain": "advising", "expect_all": ["BMD 323", "BMD 203"], "max_rank": 3},
+  {"q": "CSEC 494 Senior Project II prerequisite", "domain": "advising", "expect_all": ["CSEC 494", "CSEC 493"], "max_rank": 3},
+  {"q": "MATH 321 Linear Algebra prerequisite", "domain": "advising", "expect_all": ["MATH 321", "MATH 121"], "max_rank": 3},
+  {"q": "ما معنى تقدير غير مكتمل INC", "domain": "advising", "expect_all": ["غير مكتمل", "INC"], "max_rank": 3}
+]

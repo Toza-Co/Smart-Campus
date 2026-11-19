@@ -9,8 +9,8 @@ and their vectors into the `campus_knowledge` table (PostgreSQL + pgvector).
 Run from `backend/` (or from the repo root with the `app` package importable).
 
 ```bash
-# 1. Apply the idempotent migration (creates the table + indexes once).
-psql "$DATABASE_URL" -f scripts/migrations/0001_campus_knowledge.sql
+# 1. Apply pending migrations and repeatable views (tracked in schema_migrations).
+python -m app.db.migrate
 
 # 2. Dry run (no database writes, no embedding model download).
 python -m app.ingestion.run \

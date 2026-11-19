@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 
 import AssistantChat from "../components/AssistantChat";
 
@@ -7,7 +7,7 @@ export default function AssistantPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const question = location.state?.suggestedQuestion;
-  const initialQuestion = useRef(question);
+  const [initialQuestion] = useState(question);
 
   useEffect(() => {
     if (question) {
@@ -28,7 +28,7 @@ export default function AssistantPage() {
         </div>
       </div>
 
-      <AssistantChat initialQuestion={initialQuestion.current} />
+      <AssistantChat initialQuestion={initialQuestion} />
     </div>
   );
 }
