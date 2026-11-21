@@ -21,6 +21,11 @@ from app.db.chat_repository import AsyncpgChatRepository
 from app.db.session import DB_UNAVAILABLE_ERRORS, get_pool
 from app.llm.base import ChatMessage, LLMClient
 from app.llm.factory import get_llm_client
+from app.prompts.advising import (
+    ADVISING_PROMPT_VERSION,
+    AdvisingPromptBuilder,
+    build_advising_system_prompt,
+)
 from app.prompts.chat_placeholder import (
     PLACEHOLDER_PROMPT_VERSION,
     build_placeholder_system_prompt,
@@ -127,13 +132,24 @@ class DefaultContextRetriever:
 
 
 class PlaceholderPromptBuilder:
-    """Default :class:`PromptBuilder` using the Task 7.2 placeholder prompt.
+    """Default :class:`PromptBuilder` routing ``advising`` turns to :mod:`app.prompts.advising`.
 
-    Replaced by Tasks 3.2 and 3.3.
+    When ``decision.domain == 'advising'``, builds the Task 3.2 strict-citation
+    advising prompt bundle (with ``prompt_version`` defaulting to
+    ``PLACEHOLDER_PROMPT_VERSION`` unless overridden, or ``ADVISING_PROMPT_VERSION``
+    via :class:`AdvisingPromptBuilder`). Non-advising domains continue to use
+    the Task 7.2 placeholder prompt until Task 3.3 (internships prompt) lands.
     """
 
     def __init__(self, prompt_version: str = PLACEHOLDER_PROMPT_VERSION) -> None:
         self.prompt_version = prompt_version
+        self._advising_builder = AdvisingPromptBuilder(
+            prompt_version=(
+                ADVISING_PROMPT_VERSION
+                if prompt_version == ADVISING_PROMPT_VERSION
+                else prompt_version
+            )
+        )
 
     def build(
         self,
@@ -143,8 +159,10 @@ class PlaceholderPromptBuilder:
         message: str,
     ) -> PromptBundle:
         """Build a ``PromptBundle`` with numbered context blocks and history."""
-        _ = decision
-        system_prompt = build_placeholder_system_prompt(chunks)
+        if decision.domain == "advising":
+            system_prompt = build_advising_system_prompt(chunks)
+        else:
+            system_prompt = build_placeholder_system_prompt(chunks)
         messages: List[ChatMessage] = [
             ChatMessage(role=turn.role, content=turn.content)
             for turn in history
