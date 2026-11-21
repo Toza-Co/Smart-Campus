@@ -40,10 +40,11 @@ unless ``--check`` is also given. ``--track`` limits the listing to one track.
 FUNCTION GUIDE
 --------------
 Independent readers (do not use the loader's requirement logic)
-    description_blocks   {code: (title, prerequisite text, line)} from the
+    description_blocks   imported from app.ingestion.course_descriptions:
+                         {code: (title, prerequisite text, line)} from the
                          description blocks. Titles and prerequisites wrap onto
                          following rows, so all cells are joined until the next
-                         "Course Aim" / "Course contents" row
+                         "Course Aim" / "Course contents" / "Aim:" row
     raw_row_codes        {code: page} for every code that starts a table row on
                          the selected pages
     study_plan_codes     {code: page} for codes inside study plan tables. A plan
@@ -51,7 +52,6 @@ Independent readers (do not use the loader's requirement logic)
                          next requirement label
 
 Helpers
-    _cells               split a pipe row into stripped cells
     _norm                lowercase and strip non-alphanumerics, for title comparison
     _prereq_text         one-line display of parsed prerequisites
                          (AND between groups, "or" inside, "*" = corequisite)
@@ -98,67 +98,21 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.ingestion.load_academic_plan import (  # noqa: E402
     _PAGE_RE,
-    _course_shape,
     _is_separator,
     _split_row,
     parse_plan_markdown,
     parse_ranges,
     plans_by_track,
 )
+from app.ingestion.course_descriptions import description_blocks  # noqa: E402
 from app.services.prereq_parser import normalize_code, parse_prerequisites  # noqa: E402
 
-_CODE = re.compile(r"[A-Z]{2,5}\s?\d{3,4}")
 _norm = lambda s: re.sub(r"[^a-z0-9]", "", (s or "").lower())  # noqa: E731
-
-
-def _cells(line: str) -> list[str]:
-    return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
 # --------------------------------------------------------------------------- #
 # Independent readers
 # --------------------------------------------------------------------------- #
-def description_blocks(lines: list[str]) -> dict[str, tuple[str, str, int]]:
-    """``{code: (title, prerequisite text, line)}`` from the course description blocks.
-
-    Titles and prerequisites wrap onto the following rows, so every cell until the next
-    ``Course Aim`` / ``Course contents`` row is joined.
-    """
-    out: dict[str, tuple[str, str, int]] = {}
-    for i, line in enumerate(lines):
-        if not (line.startswith("|") and "Course Code:" in line):
-            continue
-        cells = _cells(line)
-        code = next((c for c in cells if _CODE.fullmatch(c)), None)
-        if not code:
-            continue
-        k = next((j for j, c in enumerate(cells) if c.startswith("Course Title")), None)
-        title = [c for c in cells[k + 1 :] if c] if k is not None else []
-        prereq: list[str] = []
-        seen_prereq = False
-        j = i + 1
-        while j < len(lines) and lines[j].startswith("|"):
-            row = _cells(lines[j])
-            if row and row[0].startswith(
-                ("Course Aim", "Course contents", "Course Contents")
-            ):
-                break
-            if not _is_separator(row):
-                head = next(
-                    (n for n, c in enumerate(row) if c.startswith("Prerequisite")), None
-                )
-                if head is not None:
-                    seen_prereq = True
-                    prereq += [c for c in row[head + 1 :] if c]
-                else:
-                    (prereq if seen_prereq else title).extend(c for c in row if c)
-            j += 1
-        out.setdefault(
-            normalize_code(code), (" ".join(title), " ".join(prereq).strip(), i + 1)
-        )
-    return out
-
-
 def raw_row_codes(lines: list[str], pages: set[int] | None) -> dict[str, int]:
     """Every course code that starts a table row on the selected pages (``{code: page}``)."""
     found: dict[str, int] = {}

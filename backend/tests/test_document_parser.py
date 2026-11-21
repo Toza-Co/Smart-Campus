@@ -91,6 +91,7 @@ try:  # flat layout
         prepare_ligature_chars,
         remove_recurring_lines,
         render_markdown,
+        repair_arabic_word_spacing,
     )
 except ModuleNotFoundError:  # package layout
     from app.services import document_parser as dp
@@ -116,6 +117,7 @@ except ModuleNotFoundError:  # package layout
         prepare_ligature_chars,
         remove_recurring_lines,
         render_markdown,
+        repair_arabic_word_spacing,
     )
 
 # --- Optional python-bidi -----------------------------------------------------
@@ -430,6 +432,14 @@ class TestLooksVisualOrder:
     def test_visual_with_embedded_latin_and_digits(self):
         assert looks_visual_order((AR_LOGICAL + " 2024 CS101")[::-1]) is True
 
+    def test_weak_signal_defaults_to_logical(self):
+        # No common logical-order word or "ال" prefix appears here, so the old
+        # get_display fallback returned True for *any* Arabic text.  Logical
+        # order is the safe assumption when there is no evidence.
+        text = "محمد أحمد خالد"
+        assert looks_visual_order(text) is False
+        assert looks_visual_order(get_display(text)) is False
+
 
 class TestFixArabicBidi:
     def test_empty_string(self):
@@ -553,6 +563,14 @@ class TestCleanPageLines:
     @pytest.mark.parametrize("roman", ["i", "iv", "XII", "xlii"])
     def test_roman_page_numbers_at_edges_removed(self, roman):
         assert clean_page_lines(["body", "more", roman]) == ["body", "more"]
+
+    @pytest.mark.parametrize("token", ["MD", "CD", "DC", "MM", "mix"])
+    def test_roman_lookalike_words_at_edges_are_kept(self, token):
+        assert clean_page_lines(["body", "more", token]) == ["body", "more", token]
+        assert clean_page_lines([token, "body", "more"]) == [token, "body", "more"]
+
+    def test_strip_edges_can_be_disabled_for_bands(self):
+        assert clean_page_lines(["2025"], strip_edges=False) == ["2025"]
 
     def test_five_digit_numbers_are_not_page_numbers(self):
         assert clean_page_lines(["body", "12345"]) == ["body", "12345"]
@@ -878,6 +896,50 @@ class TestFormatMarkdownTable:
         out = format_markdown_table([["a", "b"]])
         assert out.splitlines() == ["| a | b |", "| --- | --- |"]
 
+    def test_multi_row_course_header_is_consolidated(self):
+        # Plan tables often leave the first row blank and spread the column
+        # labels over several rows.  The blank row must not become the header.
+        rows = [
+            ["", "", "", ""],
+            ["Summer Semester", "", "", ""],
+            ["Course", "", "", ""],
+            ["", "Course Title", "Credit", "Prerequisites"],
+            ["Code", "", "", ""],
+            ["BMD 391", "Industrial/ Research Training II", "3", "Junior Standing"],
+        ]
+        out = format_markdown_table(rows)
+        lines = out.splitlines()
+        assert lines[0] == "Summer Semester"
+        assert lines[2] == (
+            "| Course Code | Course Title | Credit | Prerequisites |"
+        )
+        assert lines[3] == "| --- | --- | --- | --- |"
+        assert lines[4].startswith("| BMD 391 |")
+
+    def test_normal_course_header_is_unchanged(self):
+        rows = [["Code", "Title"], ["MATH 120", "Pre-calculus"]]
+        out = format_markdown_table(rows)
+        assert out.splitlines()[0] == "| Code | Title |"
+
+    def test_partial_course_code_starts_the_body(self):
+        rows = [
+            ["", ""],
+            ["Course", ""],
+            ["", "Course Title"],
+            ["Code", ""],
+            ["CSC/AIS 4xx", "Track Technical Elective 1"],
+        ]
+        out = format_markdown_table(rows)
+        assert out.splitlines()[0] == "| Course Code | Course Title |"
+        assert out.splitlines()[2].startswith("| CSC/AIS 4xx |")
+
+    def test_course_row_requires_a_numeric_suffix(self):
+        assert dp._looks_like_course_row(["CSC 313", "Title"])
+        assert dp._looks_like_course_row(["CSC/AIS 4xx", "Title"])
+        assert not dp._looks_like_course_row(["Course", "Title"])
+        assert not dp._looks_like_course_row(["CREDIT", "Hours"])
+        assert not dp._looks_like_course_row(["TOTAL", "138"])
+
     @needs_bidi
     def test_arabic_bidi_modes(self):
         rows = [[AR_VISUAL, "x"], ["1", "2"]]
@@ -1023,6 +1085,24 @@ class TestCharsToTableData:
         )
         assert dp._chars_to_table_data(body, table) == [["A", "B"]]
 
+    def test_char_gaps_become_word_spaces(self):
+        chars = [
+            {"text": "H", "x0": 1, "x1": 7, "top": 1},
+            {"text": "i", "x0": 7, "x1": 10, "top": 1},
+            {"text": "W", "x0": 15, "x1": 22, "top": 1},
+            {"text": "o", "x0": 22, "x1": 27, "top": 1},
+            {"text": "r", "x0": 27, "x1": 31, "top": 1},
+            {"text": "l", "x0": 31, "x1": 34, "top": 1},
+            {"text": "d", "x0": 34, "x1": 40, "top": 1},
+        ]
+        body = SimpleNamespace(chars=chars)
+        table = SimpleNamespace(rows=[SimpleNamespace(cells=[(0, 0, 100, 10)])])
+        assert dp._chars_to_table_data(body, table) == [["Hi World"]]
+
+    def test_bom_is_not_arabic_but_extended_range_is(self):
+        assert dp._AR_RE.search("\ufeff") is None
+        assert dp._ARABIC_TOKEN_RE.search("\u08a0") is not None
+
 
 # =============================================================================
 # 10. remove_recurring_lines
@@ -1100,7 +1180,7 @@ class TestRemoveRecurringLines:
         for p in range(5):
             pages[p][0] = "Five Times"
         out = remove_recurring_lines(pages)
-        assert all("Five Times" not in l for l in out)
+        assert all("Five Times" not in ln for ln in out)
 
     def test_ratio_threshold_rounds_up(self):
         cfg = ExtractionConfig(recurring_min_pages=1, recurring_page_ratio=0.5)
@@ -1109,7 +1189,7 @@ class TestRemoveRecurringLines:
         assert remove_recurring_lines(pages, cfg) == pages
         pages[2][0] = "Banner On Two Pages"
         out = remove_recurring_lines(pages, cfg)
-        assert all("Banner On Two Pages" not in l for l in out)
+        assert all("Banner On Two Pages" not in ln for ln in out)
 
     def test_ratio_one_requires_every_page(self):
         cfg = ExtractionConfig(recurring_min_pages=2, recurring_page_ratio=1.0)
@@ -1137,7 +1217,7 @@ class TestRemoveRecurringLines:
         table = ["Name      Age", "Alice     30"]
         pages = [table + [f"b{p}{i}" for i in range(6)] for p in range(5)]
         out = remove_recurring_lines(pages)
-        assert all(l[:2] == table for l in out)
+        assert all(ln[:2] == table for ln in out)
 
     def test_blank_lines_ignored_when_finding_edges(self):
         pages = [
@@ -1155,7 +1235,7 @@ class TestRemoveRecurringLines:
             for p in range(5)
         ]
         out = remove_recurring_lines(pages)
-        assert all("Faculty of Engineering" not in l for l in out)
+        assert all("Faculty of Engineering" not in ln for ln in out)
 
     def test_distinct_text_kept(self):
         pages = [
@@ -1169,7 +1249,7 @@ class TestRemoveRecurringLines:
         # The line is *not* a heading (too long) and is *recurring* → should be removed.
         pages = [[long_line, f"a{p}", f"b{p}"] for p in range(5)]
         out = remove_recurring_lines(pages, cfg)
-        assert all(long_line not in l for l in out)
+        assert all(long_line not in ln for ln in out)
 
 
 # =============================================================================
@@ -1637,7 +1717,7 @@ class TestParsePdfBilingual:
             )
         ]
         r = parse_pdf(make_pdf("heads.pdf", [stored]))
-        lines = [l for l in r.pages[0].markdown.splitlines() if l]
+        lines = [ln for ln in r.pages[0].markdown.splitlines() if ln]
         assert lines[0] == "# الباب الأول"
         assert lines[1] == "## المادة 5"
         assert lines[2] == "### أولاً: التعريفات"
@@ -1738,6 +1818,16 @@ class TestPlanTreeDetection:
         )
         assert dp._is_plan_tree_page(text) is False
 
+    def test_summary_credit_rows_are_not_course_codes(self):
+        assert dp._plan_code_count("TOTAL 138\nGRAND 136\nSUM 274") == 0
+
+    @pytest.mark.parametrize(
+        "title",
+        ["Big Data & Data Science", "Big Data and Data Science"],
+    )
+    def test_track_title_ampersand_and_word_forms(self, title):
+        assert dp._TRACK_TITLE_RE.search(title) is not None
+
 
 @needs_pdfplumber
 class TestExtractPlanTree:
@@ -1830,6 +1920,28 @@ class TestExtractPlanTree:
         )
         result = dp._extract_plan_tree(body, ExtractionConfig(), "logical")
         assert result is None
+
+    def test_detect_tables_false_skips_ruled_tables(self):
+        def _must_not_find_tables():
+            raise AssertionError("_valid_tables must not run with detect_tables=False")
+
+        body = SimpleNamespace(
+            height=800,
+            width=600,
+            find_tables=_must_not_find_tables,
+            extract_words=lambda **k: [
+                {"text": "CSCI", "top": 10},
+                {"text": "451", "top": 10},
+                {"text": "CSCI", "top": 30},
+                {"text": "452", "top": 30},
+            ],
+            crop=lambda *a, **k: None,
+        )
+        result = dp._extract_plan_tree(
+            body, ExtractionConfig(detect_tables=False), "logical"
+        )
+        assert result is not None
+        assert "**Courses (as listed):**" in result
 
 
 # =============================================================================
@@ -2199,6 +2311,334 @@ class TestRealisticHandbook:
 # 21. Regression tests for known bugs found in the analysis
 # =============================================================================
 @needs_pdfplumber
+class TestPlanTreeFalsePositiveGuards:
+    def test_electives_and_credit_alone_not_plan_tree(self):
+        text = (
+            "Students must complete elective courses. Each elective carries "
+            "3 credit hours. CSC 493 is recommended for advanced study."
+        )
+        assert dp._is_plan_tree_page(text) is False
+
+    @needs_pdfplumber
+    def test_prose_page_is_not_replaced_by_code_list(self, make_pdf):
+        def page(c):
+            c.drawString(72, 760, "Students must complete elective courses.")
+            c.drawString(72, 740, "Each elective carries 3 credit hours.")
+            c.drawString(72, 720, "CSC 493 is recommended for advanced study.")
+
+        md = parse_pdf(make_pdf("prose.pdf", [page])).pages[0].markdown
+        assert "Students must complete elective courses." in md
+        assert "**Courses (as listed):**" not in md
+
+    @needs_pdfplumber
+    def test_fallback_code_list_is_appended_to_prose(self, make_pdf):
+        def page(c):
+            c.drawString(72, 780, "Media Informatics Track")
+            c.drawString(72, 760, "Students must complete the following courses.")
+            c.drawString(72, 740, "CSCI 451 Digital Image Processing")
+            c.drawString(72, 720, "CSCI 452 3D Computer Graphics")
+            c.drawString(72, 700, "CSCI 455 Computer Vision")
+            c.drawString(72, 680, "CSCI 456 Multimedia Systems")
+
+        md = parse_pdf(make_pdf("planprose.pdf", [page])).pages[0].markdown
+        assert "Students must complete the following courses." in md
+        assert "**Courses (as listed):**" in md
+        for code in ("CSCI 451", "CSCI 452", "CSCI 455", "CSCI 456"):
+            assert code in md
+
+
+class TestMergeWrappedPrereq:
+    def test_wrapped_tail_appends_to_previous_row(self):
+        data = [
+            ["Code", "Title", "Aim", "Contents", "Credits", "Prerequisite"],
+            ["CSC 101", "Intro", "Aim A", "Contents A", "3", "CSC 100"],
+            [None, None, None, None, None, "and lab"],
+            ["CSC 102", "Data", "Aim B", "Contents B", "3", "CSC 101"],
+        ]
+        out = dp._merge_wrapped_prereq(data)
+        rows = {row[0]: row for row in out if row and row[0]}
+        assert rows["CSC 101"][5] == "CSC 100 and lab"
+        assert rows["CSC 102"][5] == "CSC 101"
+        assert all(row[0] is not None for row in out)  # fragment row removed
+
+
+class TestSummaryTableCodeJoinGuard:
+    @pytest.mark.parametrize(
+        "label,value",
+        [("CS", "138"), ("TOTAL", "138"), ("AI", "132"), ("GRAND", "136")],
+    )
+    def test_summary_cells_are_not_merged(self, label, value):
+        out = format_markdown_table([["Subject", "Credits"], [label, value]])
+        assert f"| {label} | {value} |" in out
+        assert f"| {label} {value} |" not in out
+
+    def test_summary_table_with_hours_header_is_not_merged(self):
+        out = format_markdown_table(
+            [
+                ["Course Category", "Credit Hours"],
+                ["CS", "138"],
+                ["AI", "132"],
+                ["BMD", "136"],
+            ]
+        )
+        assert "| CS | 138 |" in out
+        assert "| AI | 132 |" in out
+        assert "| BMD | 136 |" in out
+
+    def test_course_table_still_merges_and_summary_prefix_is_rejected(self):
+        out = format_markdown_table(
+            [
+                ["Code", "Title", "Hours"],
+                ["CS", "101", "Intro"],
+                ["TOTAL", "138", ""],
+            ]
+        )
+        assert "| CS 101 |  | Intro |" in out
+        assert "| TOTAL | 138 |  |" in out
+
+    def test_multi_row_header_course_table_merges(self):
+        out = format_markdown_table(
+            [
+                ["Course", "", "", "Course Title", ""],
+                ["Code", "", "", "", ""],
+                ["", "CSEC 29", "1", "Industrial/Research Training I", "4"],
+                ["", "CSEC 39", "1", "Industrial/Research Training II", "4"],
+            ]
+        )
+        assert "|  | CSEC 291 |  | Industrial/Research Training I | 4 |" in out
+        assert "|  | CSEC 391 |  | Industrial/Research Training II | 4 |" in out
+
+
+class TestArabicSpacingPhraseGuards:
+    @pytest.mark.parametrize(
+        "left,right,joined",
+        [
+            ("كل", "ما", "كلما"),
+            ("في", "ما", "فيما"),
+            ("من", "ما", "منما"),
+            ("عن", "ما", "عنما"),
+        ],
+    )
+    def test_common_word_pairs_are_not_joined(self, left, right, joined):
+        text = (
+            f"{left} {right} يلي. {left} {right} يلي. "
+            f"{joined} يلي. {joined} يلي."
+        )
+        out = repair_arabic_word_spacing(text)
+        assert f"{left} {right}" in out
+        assert joined in out
+
+    def test_bigram_frequency_does_not_cross_line_breaks(self):
+        freq = dp._arabic_bigram_frequencies("كل\nما")
+        assert freq[("كل", "ما")] == 0
+
+    @pytest.mark.parametrize(
+        "split,joined",
+        [
+            ("العلمي ة", "العلمية"),
+            ("الدراس ة", "الدراسة"),
+            ("البرنام ج", "البرنامج"),
+            ("الرياضيا ت", "الرياضيات"),
+            ("معتم د", "معتمد"),
+        ],
+    )
+    def test_single_letter_fragments_are_rejoined(self, split, joined):
+        # The joined form is attested, while the single-letter fragment must
+        # never be treated as a standalone word just because it is frequent.
+        text = f"{split} هنا. {joined} هنا. {joined} هنا."
+        out = repair_arabic_word_spacing(text)
+        assert split not in out
+        assert joined in out
+
+    def test_multi_step_fragment_chain_is_rejoined(self):
+        text = (
+            "معتم د ة هنا. معتمد هنا. معتمد هنا. "
+            "معتمدة هنا. معتمدة هنا."
+        )
+        out = repair_arabic_word_spacing(text)
+        assert "معتم د ة" not in out
+        assert "معتمدة" in out
+
+
+class TestHeadingAnchoring:
+    def test_english_sentence_continuation_not_heading(self):
+        assert (
+            dp._heading_level("Article 15 requires approval of the dean") is None
+        )
+        assert (
+            dp._heading_level("Section 3 sets out the rules for admission") is None
+        )
+
+    def test_english_keyword_headings_still_detected(self):
+        assert dp._heading_level("Article 15: Approval") == 2
+        assert dp._heading_level("Chapter 12 Introduction") == 1
+
+    def test_arabic_sentence_continuation_not_heading(self):
+        assert dp._heading_level("المادة 5 تنص على أحكام القبول") is None
+        assert dp._heading_level("المادة 5: أحكام القبول") == 2
+
+    def test_long_arabic_keyword_not_heading(self):
+        line = (
+            "ثانياً: يشترط للحصول على درجة البكالوريوس أن يجتاز الطالب "
+            "جميع المقررات المطلوبة في البرنامج"
+        )
+        assert len(line) > 60
+        assert dp._heading_level(line) is None
+        assert dp._heading_level("ثانياً: يشترط") == 3
+
+    def test_empty_roman_numeral_not_heading(self):
+        assert dp._heading_level(") Notes") is None
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "2024. Student handbook",
+            "12. Approval by Dean required",
+            "2.0 GPA required",
+            "i) The student must attend",
+            "CSC 101",
+        ],
+    )
+    def test_heading_false_positives_are_rejected(self, line):
+        assert dp._heading_level(line) is None
+
+    def test_numbered_outline_headings_still_detected(self):
+        assert dp._heading_level("1. Introduction") == 2
+        assert dp._heading_level("1.2 Scope") == 3
+        assert dp._heading_level("1.2.3 Detail") == 4
+        assert dp._heading_level("I. Introduction") == 1
+
+    def test_arabic_document_title_is_heading(self):
+        assert dp._heading_level("اللائحة الداخلية") == 2
+        assert dp._heading_level("اللائحة التنفيذية") == 2
+
+    def test_visual_order_article_with_title_is_heading(self):
+        assert dp._heading_level("مادة )1(: رؤية الكلية:") == 2
+        assert dp._heading_level("مادة )2(: رسالة الكلية:") == 2
+
+
+class TestRecurringUnicodeNormalization:
+    def test_tatweel_and_zero_width_variants_are_removed(self):
+        headers = [
+            "تحصـــل رســـوم الخدمـــة",
+            "تحصل رسوم الخدمة",
+            "تحص\u200bل رسوم الخدمة",
+            "تحصل رســوم الخدمـة",
+            "تحصل رسوم الخدمة",
+        ]
+        pages = [[headers[i], f"body {i}"] for i in range(len(headers))]
+        out = remove_recurring_lines(pages)
+        for page in out:
+            assert all("تحص" not in line for line in page)
+            assert any(line.startswith("body") for line in page)
+
+
+class TestOffsetCropBox:
+    class _OffsetPage:
+        bbox = (10.0, 20.0, 610.0, 820.0)
+        width = 600.0
+        height = 800.0
+
+        def __init__(self):
+            self.called = None
+
+        def within_bbox(self, bbox, relative=False):
+            self.called = bbox
+            return "cropped"
+
+    def test_crop_uses_bbox_origin(self):
+        page = self._OffsetPage()
+        out = dp._crop_body(
+            page, ExtractionConfig(header_margin=50, footer_margin=50)
+        )
+        assert out == "cropped"
+        assert page.called == (10.0, 70.0, 610.0, 770.0)
+
+
+@needs_pdfplumber
+class TestSideTextBesideTables:
+    def test_text_beside_narrow_table_is_kept(self, make_pdf):
+        def draw(c):
+            _grid(c, 72, 740, [["A", "B"], ["1", "2"]], col_w=[50, 50])
+            c.drawString(300, 720, "Side note beside table")
+
+        md = parse_pdf(make_pdf("side.pdf", [draw])).pages[0].markdown
+        assert "Side note beside table" in md
+        assert "| A | B |" in md
+
+    def test_side_by_side_tables_are_ordered_left_to_right(self, make_pdf):
+        def draw(c):
+            _grid(c, 72, 740, [["Left", "X"], ["L1", "1"]], col_w=[50, 50])
+            _grid(c, 300, 740, [["Right", "Y"], ["R1", "2"]], col_w=[50, 50])
+
+        md = parse_pdf(make_pdf("side_tables.pdf", [draw])).pages[0].markdown
+        assert md.index("Left") < md.index("Right")
+
+    def test_standalone_number_between_tables_is_kept(self, make_pdf):
+        def draw(c):
+            _grid(c, 72, 760, [["A", "B"], ["1", "2"]], col_w=[60, 60])
+            c.drawString(72, 670, "2025")
+            _grid(c, 72, 630, [["C", "D"], ["3", "4"]], col_w=[60, 60])
+
+        md = parse_pdf(make_pdf("band_number.pdf", [draw])).pages[0].markdown
+        assert "2025" in md
+
+
+@needs_pdfplumber
+class TestRecurringLinesOnTablePages:
+    def test_letterhead_is_removed_from_table_pages(self, make_pdf):
+        def page(i):
+            def draw(c):
+                c.drawString(72, 780, "NILE UNIVERSITY")
+                _grid(c, 72, 700, [["Course", "Credits"], ["CS101", "3"]])
+                c.drawString(72, 600, f"Body {i}")
+
+            return draw
+
+        pdf = make_pdf("letterhead.pdf", [page(i) for i in range(5)])
+        result = parse_pdf(pdf)
+        for p in result.pages:
+            assert "NILE UNIVERSITY" not in p.markdown
+            assert "CS101" in p.markdown
+
+    def test_visual_order_letterhead_is_matched_after_bidi_repair(self):
+        cfg = ExtractionConfig(recurring_min_pages=3)
+        pages = [[AR_VISUAL, f"body {i}"] for i in range(5)]
+        out = remove_recurring_lines(pages, cfg, "visual")
+        assert all(AR_VISUAL not in lines for lines in out)
+
+        keys = dp._recurring_line_keys(pages, cfg, "visual")
+        rendered = dp.fix_arabic_bidi(AR_VISUAL, "visual")
+        md = rendered + "\n\nbody text"
+        cleaned = dp._drop_recurring_markdown_lines(md, keys, cfg)
+        assert rendered not in cleaned
+        assert "body text" in cleaned
+
+
+class TestCrossPageLinesRefresh:
+    def test_lines_are_refreshed_after_split_row_repair(self):
+        prev = PageResult(
+            24,
+            PageStatus.OK,
+            markdown=(
+                "| MATH | Probability and Statistics | 2 | 2 | 0 | 3 | "
+                "MATH 121 Calculus I and Analytical |"
+            ),
+        )
+        curr = PageResult(
+            25,
+            PageStatus.OK,
+            markdown=(
+                "| 202 |  |  |  |  |  | Geometry |\n"
+                "| --- | --- | --- | --- | --- | --- | --- |\n"
+                "| MATH 223 | Differential Equations | 2 | 2 | 0 | 3 | "
+                "MATH 122 Calculus II |"
+            ),
+        )
+        dp._repair_cross_page_tables([prev, curr])
+        assert any("MATH 202" in line for line in prev.lines)
+
+
 class TestKnownBugs:
     """Each test is xfail(strict=True) — remove the marker when the bug is fixed."""
 
@@ -2280,4 +2720,320 @@ class TestLigatureChars:
         parse_pdf(pdf, ExtractionConfig(bidi_mode="logical"))
         assert calls == []
         parse_pdf(pdf, ExtractionConfig(bidi_mode="visual"))
-        assert calls == [1]
+        # Once during the extraction pass, once again in the markdown pass
+        # because flush_cache() may make pdfplumber re-parse the page.
+        assert calls == [1, 1]
+
+
+# =============================================================================
+# 22. 2025 bylaws fixes: split course codes, cross-page tables, Arabic spacing
+# =============================================================================
+class TestJoinSplitCourseCodes:
+    def test_adjacent_cells_are_rejoined(self):
+        out = format_markdown_table(
+            [
+                ["Code", "Title", "Hours"],
+                ["", "AIS", "291", "Industrial/Research Training I", "4"],
+                ["", "CSEC 29", "1", "Industrial/Research Training I", "4"],
+            ]
+        )
+        assert "|  | AIS 291 |  | Industrial/Research Training I | 4 |" in out
+        assert "|  | CSEC 291 |  | Industrial/Research Training I | 4 |" in out
+
+    def test_full_code_is_not_changed(self):
+        out = format_markdown_table([["Code", "Title"], ["MATH 120", "Pre-calculus"]])
+        assert "| MATH 120 | Pre-calculus |" in out
+
+    def test_credit_columns_are_not_joined(self):
+        out = format_markdown_table(
+            [["Code", "Title", "L", "T"], ["MATH 120", "Pre-calculus", "2", "2"]]
+        )
+        assert "| MATH 120 | Pre-calculus | 2 | 2 |" in out
+
+
+class TestCrossPageTableRepair:
+    @staticmethod
+    def _page(number, markdown):
+        return PageResult(number, PageStatus.OK, markdown=markdown)
+
+    def test_split_row_is_merged_on_previous_page(self):
+        prev = (
+            "| MATH | Probability and Statistics | 2 | 2 | 0 | 3 | "
+            "MATH 121 Calculus I and Analytical |"
+        )
+        curr = (
+            "| 202 |  |  |  |  |  | Geometry |\n"
+            "| --- | --- | --- | --- | --- | --- | --- |\n"
+            "| MATH 223 | Differential Equations | 2 | 2 | 0 | 3 | "
+            "MATH 122 Calculus II |"
+        )
+        pages = [self._page(24, prev), self._page(25, curr)]
+        dp._repair_cross_page_tables(pages)
+        assert "MATH 202" in pages[0].markdown
+        assert "Analytical Geometry" in pages[0].markdown
+        assert "| 202 |" not in pages[1].markdown
+        assert "Table continues from page 24" in pages[1].markdown
+
+    def test_schema_change_is_labelled(self):
+        prev = (
+            "| Course Code | Course Title | Credits |\n"
+            "| --- | --- | --- |\n"
+            "| HUMA 111 | Logic | 3 |"
+        )
+        curr = (
+            "| HUMA 203 |  | Ethics in IT | 3 | 0 | 0 | 3 | High School |  |\n"
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+            "| SSCI 101 |  | Heritage | 3 | 0 | 0 | 3 | High School |  |"
+        )
+        pages = [self._page(46, prev), self._page(47, curr)]
+        dp._repair_cross_page_tables(pages)
+        assert "column layout changed from 3 to 9 columns" in pages[1].markdown
+
+    def test_new_table_after_a_table_is_not_labelled(self):
+        prev = (
+            "| Subject | Credits |\n| --- | --- |\n"
+            "| Total Credit Hours | 138 |"
+        )
+        curr = "|  | New Section Header |  |\n| --- | --- | --- |\n| A | B | C |"
+        pages = [self._page(23, prev), self._page(24, curr)]
+        dp._repair_cross_page_tables(pages)
+        assert "Table continues" not in pages[1].markdown
+
+
+class TestRepairArabicWordSpacing:
+    def test_attested_split_words_are_joined(self):
+        text = (
+            "المعلومات مفيدة. المعلومات مهمة. المعلوما ت مفيدة. "
+            "الحاسب آلة. الحاسب سريع. الحاس ب آلة."
+        )
+        out = repair_arabic_word_spacing(text)
+        assert "المعلوما ت" not in out
+        assert "الحاس ب" not in out
+        assert "المعلومات" in out
+        assert "الحاسب" in out
+
+    def test_real_word_boundaries_are_kept(self):
+        text = "من على الطاولة. من على الأرض."
+        assert repair_arabic_word_spacing(text) == text
+
+    def test_latin_and_table_pipes_untouched(self):
+        text = "| A | B |\n| --- | --- |\n| MATH 120 | Pre-calculus |"
+        assert repair_arabic_word_spacing(text) == text
+
+
+# =============================================================================
+# 23. 2025 bylaws header fixes
+# =============================================================================
+class TestBylaws2025CourseHeaderFixes:
+    def test_title_rows_are_emitted_as_prose_before_the_table(self):
+        rows = [
+            ["علوم الحاسب الأساسية", "", "", "", "", "", ""],
+            ["Basic Computing Sciences (38 credit hours)", "", "", "", "", "", ""],
+            ["Compulsory: 38 credit hours", "", "", "", "", "", ""],
+            ["Course", "", "Contact Hours", "", "", "Credit", ""],
+            ["", "Course Title", "", "", "", "", "Prerequisite"],
+            ["Code", "", "Lecture", "Tutorial", "Lab", "Hours", ""],
+            ["", "", "", "", "", "", ""],
+            [
+                "CSC 101",
+                "Introduction to Computational Thinking",
+                "2",
+                "2",
+                "1",
+                "3",
+                "High School certificate or equivalent",
+            ],
+        ]
+        out = format_markdown_table(rows)
+        lines = out.splitlines()
+        header = (
+            "| Course Code | Course Title | Contact Hours Lecture | Tutorial | "
+            "Lab | Credit Hours | Prerequisite |"
+        )
+        assert header in lines
+        assert "Basic Computing Sciences (38 credit hours)" in lines
+        assert "Compulsory: 38 credit hours" in lines
+        assert lines.index("Basic Computing Sciences (38 credit hours)") < lines.index(
+            header
+        )
+        assert "| CSC 101 |" in out
+
+    def test_split_header_fragments_join_without_a_space(self):
+        rows = [[""] * 15 for _ in range(5)]
+        rows[0][0] = "Basic Sciences and Mathematics (25 credit hours)"
+        rows[1][0] = "Course\nCode"
+        rows[1][2] = "Course Title"
+        rows[1][4] = "Contact Hours"
+        rows[1][11] = "Credit\nHours"
+        rows[1][13] = "Prerequisite"
+        rows[2][4] = "Lect"
+        rows[2][7] = "Tutor"
+        rows[2][9] = "Lab"
+        rows[3][4] = "ure"
+        rows[3][7] = "ial"
+        rows[4][0] = "MATH 120"
+        rows[4][2] = "Pre-calculus Mathematics"
+        rows[4][3] = "2"
+        rows[4][6] = "2"
+        rows[4][11] = "0"
+        rows[4][13] = "0"
+        rows[4][14] = "High School certificate"
+        out = format_markdown_table(rows)
+        header = (
+            "| Course Code |  | Course Title |  | Contact Hours Lecture |  |  | "
+            "Tutorial |  | Lab |  | Credit Hours |  | Prerequisite |"
+        )
+        assert header in out
+        assert "Lect ure" not in out
+        assert "Tutor ial" not in out
+
+    def test_course_data_first_row_gets_a_blank_header(self):
+        rows = [
+            [
+                "CSC 381",
+                "",
+                "Digital Signal Processing",
+                "2",
+                "",
+                "",
+                "0",
+                "",
+                "",
+                "2",
+                "",
+                "",
+                "3",
+                "",
+                "",
+                "MATH 313",
+                "",
+            ],
+            [
+                "AIS 305",
+                "",
+                "Machine learning",
+                "2",
+                "",
+                "",
+                "0",
+                "",
+                "",
+                "2",
+                "",
+                "",
+                "3",
+                "",
+                "",
+                "AIS 201",
+                "",
+            ],
+        ]
+        out = format_markdown_table(rows)
+        lines = out.splitlines()
+        assert lines[0] == "| " + " | ".join([""] * 17) + " |"
+        assert lines[1] == "| " + " | ".join(["---"] * 17) + " |"
+        assert lines[2].startswith("| CSC 381 |")
+
+
+class TestBylaws2025ParseAndChunkJoin:
+    """The parser fix and the chunker fix must work together (issues #1/#2)."""
+
+    def test_label_row_and_two_row_header_survive_parse_then_chunk(
+        self, make_pdf
+    ) -> None:
+        from app.ingestion.chunker import chunk_text
+
+        class _WordTokenizer:
+            def count_tokens(self, text: str) -> int:
+                return len(text.split())
+
+        def page(c):
+            c.setFont("Helvetica", 7)
+            _grid(
+                c,
+                40,
+                740,
+                [
+                    ["Code", "Title", "Credits"],
+                    ["AIS 201", "Intro to AI", "3"],
+                    ["CSC 204", "Data Structures", "3"],
+                    ["CSC 231", "Algorithms", "3"],
+                ],
+                col_w=100,
+            )
+            _grid(
+                c,
+                40,
+                560,
+                [
+                    ["Basic Computing Sciences", "", "", "", ""],
+                    ["Course", "", "Contact Hours", "", "Credit"],
+                    ["Code", "Course Title", "Lecture", "Lab", "Hours"],
+                    ["CSC 101", "Intro Computing", "2", "1", "3"],
+                    ["CSC 102", "Programming I", "2", "1", "3"],
+                    ["CSC 211", "Digital Logic", "2", "1", "3"],
+                ],
+                col_w=105,
+                row_h=26,
+            )
+
+        pdf = make_pdf("join.pdf", [page])
+        body = parse_pdf(pdf).body
+
+        # Stage 1 (parser, issues #1/#2): the label row becomes prose above
+        # the table and the two header rows collapse into one header row.
+        assert "\nBasic Computing Sciences\n" in body
+        assert (
+            "| Course Code | Course Title | Contact Hours Lecture | Lab | "
+            "Credit Hours |"
+        ) in body
+        assert "|  |  |  |  |  |" not in body
+
+        # Stage 2 (chunker): the label is packed with the table it introduces,
+        # not stranded at the end of the previous table's chunk.
+        chunks = chunk_text(body, _WordTokenizer(), chunk_tokens=40, overlap_tokens=0)
+        hit = [chunk for chunk in chunks if "Basic Computing Sciences" in chunk.content]
+        assert len(hit) == 1
+        assert "| Course Code | Course Title |" in hit[0].content
+        assert "| CSC 101 |" in hit[0].content
+        assert "| CSC 231 |" not in hit[0].content
+
+
+class TestBylaws2025CrossPageBlankHeader:
+    @staticmethod
+    def _page(number, markdown):
+        return PageResult(number, PageStatus.OK, markdown=markdown)
+
+    def test_blank_header_does_not_hide_a_schema_change(self):
+        prev = (
+            "| Course Code | Course Title | Credits |\n"
+            "| --- | --- | --- |\n"
+            "| HUMA 111 | Logic | 3 |"
+        )
+        curr = (
+            "|  |  |  |  |  |  |  |  |  |\n"
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+            "| HUMA 203 |  | Ethics in IT | 3 | 0 | 0 | 3 | High School |  |\n"
+            "| SSCI 101 |  | Heritage | 3 | 0 | 0 | 3 | High School |  |"
+        )
+        pages = [self._page(46, prev), self._page(47, curr)]
+        dp._repair_cross_page_tables(pages)
+        assert "column layout changed from 3 to 9 columns" in pages[1].markdown
+
+    def test_split_row_merges_when_continuation_has_a_blank_header(self):
+        prev = (
+            "| MATH | Probability and Statistics | 2 | 2 | 0 | 3 | "
+            "MATH 121 Calculus I and Analytical |"
+        )
+        curr = (
+            "|  |  |  |  |  |  |  |\n"
+            "| --- | --- | --- | --- | --- | --- | --- |\n"
+            "| 202 |  |  |  |  |  | Geometry |\n"
+            "| MATH 223 | Differential Equations | 2 | 2 | 0 | 3 | "
+            "MATH 122 Calculus II |"
+        )
+        pages = [self._page(24, prev), self._page(25, curr)]
+        dp._repair_cross_page_tables(pages)
+        assert "MATH 202" in pages[0].markdown
+        assert "| 202 |" not in pages[1].markdown
+        assert "Table continues from page 24" in pages[1].markdown

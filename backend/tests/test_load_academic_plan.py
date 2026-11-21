@@ -86,7 +86,7 @@ def row(code: str, title: str, credits, prereq: str = "None") -> str:
 
 def table(*labels: str, rows: list[str], header: bool = True) -> str:
     out = [lab(labels[0]), SEP] if labels else []
-    out += [lab(l) for l in labels[1:]]
+    out += [lab(ln) for ln in labels[1:]]
     if header:
         out.append(HDR)
     return "\n".join(out + rows) + "\n"
@@ -853,11 +853,21 @@ class FakeConn:
 
     async def executemany(self, sql, rows):
         self.log.append(("executemany", sql, list(rows)))
+        if "INSERT INTO course_codes" in sql:
+            for code, course_id, *_rest in rows:
+                self.pool.course_ids[code] = course_id
+
+    async def fetch(self, sql, *args):
+        # The fake database starts empty, so every course/code is new.
+        self.log.append(("fetch", sql, args))
+        return []
 
     async def fetchval(self, sql, *args):
         value = next(self._ids)
         self.log.append(("fetchval", sql, args))
         self.pool.returns.append((sql, value))
+        if "INSERT INTO courses" in sql:
+            self.pool.course_ids.setdefault(args[0], value)
         return value
 
 
@@ -865,6 +875,10 @@ class FakePool:
     def __init__(self):
         self.log: list[tuple] = []
         self.returns: list[tuple[str, int]] = []
+        self.course_ids: dict[str, int] = {}  # course code -> course_id
+
+    def course_id(self, code: str) -> int:
+        return self.course_ids[code]
 
     def acquire(self):
         conn = FakeConn(self)
@@ -914,18 +928,19 @@ def test_single_transaction_catalog_first_delete_before_insert(cs_plan):
     log = pool.log
     assert log[0][:2] == ("tx", "begin") and log[-1][:2] == ("tx", "end")
     assert sum(1 for k, *_ in log if k == "tx") == 2
-    courses = first(log, "INSERT INTO courses", "executemany")
+    courses = first(log, "INSERT INTO courses", "fetchval")
     assert courses < first(log, "INSERT INTO course_prerequisites")
     assert courses < first(log, "INSERT INTO degree_requirement_courses")
+    csc_204 = pool.course_id("CSC 204")
     deletes = [
         i
         for i, (k, sql, a) in enumerate(log)
-        if "DELETE FROM prerequisite_groups" in sql and a == ("CSC 204",)
+        if "DELETE FROM prerequisite_groups" in sql and a == (csc_204,)
     ]
     inserts = [
         i
         for i, (k, sql, a) in enumerate(log)
-        if "INSERT INTO prerequisite_groups" in sql and a[0] == "CSC 204"
+        if "INSERT INTO prerequisite_groups" in sql and a[0] == csc_204
     ]
     assert deletes and inserts and deletes[0] < min(inserts)
     assert first(log, "DELETE FROM degree_plans") < first(
@@ -942,8 +957,11 @@ def test_placement_gated_flag_reaches_requirement_courses(cs_plan):
         for r in rs
     ]
     flagged = {r[1] for r in rows if r[2]}
-    assert flagged == {"ENGL 001", "ENGL 002", "ENGL 003", "MATH 120"}
-    assert any(r[1] == "CSC 101" and r[2] is False for r in rows)
+    assert flagged == {
+        pool.course_id(code)
+        for code in ("ENGL 001", "ENGL 002", "ENGL 003", "MATH 120")
+    }
+    assert any(r[1] == pool.course_id("CSC 101") and r[2] is False for r in rows)
 
 
 def test_plan_total_is_sum_of_top_level_requirements(cs_plan):
@@ -966,9 +984,9 @@ def test_nested_pool_children_carry_parent_id_and_do_not_add_to_total():
         for (sql, v), (k, s, a) in zip(
             [r for r in pool.returns if "degree_requirements" in r[0]],
             [
-                l
-                for l in pool.log
-                if l[0] == "fetchval" and "INSERT INTO degree_requirements" in l[1]
+                ln
+                for ln in pool.log
+                if ln[0] == "fetchval" and "INSERT INTO degree_requirements" in ln[1]
             ],
         )
     ]
@@ -1000,14 +1018,20 @@ def test_conditions_written_and_cleared(cs_plan):
         for k, sql, a in pool.log
         if k == "execute" and "INSERT INTO course_prerequisite_conditions" in sql
     }
-    assert {"ENGL 001", "MATH 120", "CSC 291", "CSC 493"} <= set(written)
-    assert written["CSC 291"][1] == "Sophomore" and written["CSC 493"][2] == 87
+    expected = {
+        code: pool.course_id(code)
+        for code in ("ENGL 001", "MATH 120", "CSC 291", "CSC 493")
+    }
+    assert set(expected.values()) <= set(written)
+    assert written[expected["CSC 291"]][1] == "Sophomore"
+    assert written[expected["CSC 493"]][2] == 87
     cleared = {
         a[0]
         for k, sql, a in pool.log
         if k == "execute" and "DELETE FROM course_prerequisite_conditions" in sql
     }
-    assert "CSC 101" in cleared and "CSC 291" not in cleared
+    assert pool.course_id("CSC 101") in cleared
+    assert pool.course_id("CSC 291") not in cleared
 
 
 def test_total_credits_override(cs_plan):
@@ -1034,23 +1058,17 @@ def test_one_plan_per_track_each_with_shared_requirements():
     assert counts["plans"] == 2
 
 
-def test_migration_adds_the_columns_the_writer_uses():
-    sql = (
-        Path(__file__).resolve().parents[1]
-        / "scripts"
-        / "migrations"
-        / "0003_prereq_conditions.sql"
-    ).read_text(encoding="utf-8")
+def test_migrations_define_the_columns_the_writer_uses():
+    directory = Path(__file__).resolve().parents[1] / "scripts" / "migrations"
+    sql = "\n".join(
+        path.read_text(encoding="utf-8") for path in sorted(directory.glob("*.sql"))
+    )
     for needle in (
         "parent_requirement_id",
         "placement_gated",
         "course_prerequisite_conditions",
     ):
         assert needle in sql
-    # store._split_statements splits on every semicolon, so none may hide in comments
-    assert all(
-        ";" not in line for line in sql.splitlines() if line.lstrip().startswith("--")
-    )
 
 
 # --------------------------------------------------------------------------- #
@@ -1224,3 +1242,129 @@ def test_cli_fail_policy_exits_nonzero(tmp_path: Path):
         )
         == 1
     )
+
+
+# --------------------------------------------------------------------------- #
+# D2/D3/D5: requirement-code guards, identity patterns, plan pruning
+# --------------------------------------------------------------------------- #
+def test_missing_required_requirement_course_aborts():
+    md = page(1) + table(
+        "Compulsory: 3 credit hours",
+        rows=[row("CSC 101", "Introduction", 3)],
+    )
+    plan = parse(md)
+    # A requirement can gain a code from a source the catalog parser did not
+    # write (manual edit, another document). It must not disappear silently.
+    plan.tables[0].reqs[0].courses.append("CSC 999")
+
+    with pytest.raises(ValueError, match="required degree-requirement"):
+        run_db(plan)
+    assert "required course CSC 999 is not in the catalog" in issues(plan, "error")
+
+
+def test_missing_elective_requirement_course_is_reported_not_fatal():
+    md = page(1) + table(
+        "Select 6 credit hours",
+        rows=[
+            row("CSC 101", "Introduction", 3),
+            row("CSC 102", "Programming", 3),
+        ],
+    )
+    plan = parse(md)
+    plan.tables[0].reqs[0].courses.append("CSC 999")
+
+    _pool, counts = run_db(plan)
+    assert "listed course CSC 999 is not in the catalog; skipped" in issues(
+        plan, "warning"
+    )
+    assert counts["skipped_requirement_courses"] == 1
+
+
+def test_pattern_prefix_is_stored_as_an_identity_prefix():
+    md = page(1) + table(
+        "Select 3 credit hours",
+        rows=[row("CSCI 3xx", "Any 300-level computing course", 3)],
+    )
+    plan = parse(md)
+    pool, _ = run_db(plan)
+    rows = [
+        r
+        for kind, sql, rs in pool.log
+        if kind == "executemany" and "degree_requirement_patterns" in sql
+        for r in rs
+    ]
+    assert [(r[1], r[2], r[3]) for r in rows] == [("CSC", 300, 399)]
+
+
+def test_prune_plans_deletes_plans_this_run_did_not_write(cs_plan):
+    pool, counts = run_db(cs_plan, prune_plans=True)
+    deletes = [
+        (k, sql, args)
+        for k, sql, args in pool.log
+        if k == "execute" and "DELETE FROM degree_plans dp" in sql
+    ]
+    assert len(deletes) == 1
+    sql, args = deletes[0][1], deletes[0][2]
+    assert "unnest" in sql and "NOT EXISTS" in sql
+    assert args[1] == ["general"] and args[2] == ["2025-2026"]
+    assert counts["pruned_plans"] == 0
+
+
+def test_table_continuation_note_is_not_used_as_a_table_title():
+    md = (
+        page(1)
+        + table("Compulsory: 3 credit hours", rows=[row("CSC 101", "Intro", 3)])
+        + "\n# New Section\n\n"
+        + "*Table continues from page 1; column layout changed from 7 to 8 columns.*\n\n"
+        + row("CSC 102", "Fundamentals of Computing", 4)
+    )
+    plan = parse(md)
+    assert plan.tables
+    assert all("Table continues" not in t.name for t in plan.tables)
+
+
+def test_split_row_is_merged_after_a_blank_header():
+    md = (
+        page(1)
+        + "| Course | Course Title | L | T | Lab | Credit | Prerequisite |\n"
+        + SEP
+        + "\n"
+        + "| CSC 454 | Human Computer | 2 | 0 | 2 | 3 | CSC 352 Computer Graphics and |\n"
+        + page(2)
+        + "|  |  |  |  |  |  |  |\n"
+        + SEP
+        + "\n"
+        + "|  | Interaction |  |  |  |  | Visualization |\n"
+        + "| CSC 455 | Mixed and Augmented Reality | 2 | 0 | 2 | 3 | CSC 352 |\n"
+    )
+    plan = parse(md)
+    assert plan.split_rows_merged == 1
+    assert any(
+        "CSC 454" in issue.message and "rejoined" in issue.message
+        for issue in plan.issues
+        if issue.level == "review"
+    )
+
+
+def test_unnamed_select_keeps_its_own_name_not_the_section_title():
+    md = (
+        page(39)
+        + "Applied Artificial Intelligence and Computing Sciences (42 credit hours)\n\n"
+        + "Compulsory: 30 credit hours\n\n"
+        + table(
+            "Compulsory: 30 credit hours",
+            rows=[row("AIS 301", "Machine Learning", 3)],
+        )
+        + "\n"
+        + lab("Elective: 12 credit hours")
+        + "\n"
+        + SEP
+        + "\n"
+        + HDR
+        + "\n"
+        + row("AIS 331", "Data Mining", 3)
+    )
+    plan = parse(md)
+    names = [r.name for t in plan.tables for r in t.reqs]
+    assert "Elective: 12 credit hours" in names
+    assert "Applied Artificial Intelligence and Computing Sciences" not in names

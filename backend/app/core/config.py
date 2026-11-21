@@ -39,6 +39,7 @@ EnvironmentName = Literal["development", "staging", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
+AuthMode = Literal["dev", "none"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -190,6 +191,16 @@ class Settings(BaseSettings):
     CHUNK_OVERLAP_TOKENS: int = Field(
         50, ge=0, description="Token overlap between consecutive chunks of a file."
     )
+    CHUNK_MAX_TOKENS: int = Field(
+        600,
+        ge=1,
+        description=(
+            "Hard upper bound per chunk (content budget, not the model "
+            "window); the embedder window is larger to leave room for the "
+            "hoisted label sentence and <s>/</s>. Overlap and oversized "
+            "units are trimmed to fit."
+        ),
+    )
 
     # ------------------------------------------------------------------ #
     # RAG retrieval service
@@ -213,6 +224,75 @@ class Settings(BaseSettings):
         2000,
         ge=1,
         description="Maximum allowed character length for a retrieval query.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # ------------------------------------------------------------------ #
+    # Chat endpoint & orchestration (Task 7.2)
+    # ------------------------------------------------------------------ #
+    CHAT_MAX_MESSAGE_CHARS: int = Field(
+        4000,
+        ge=1,
+        description="Maximum allowed character length for a user chat message.",
+    )
+    CHAT_HISTORY_TURNS: int = Field(
+        10,
+        ge=0,
+        description="Maximum number of recent user/assistant messages loaded as history.",
+    )
+    CHAT_HISTORY_MAX_CHARS: int = Field(
+        6000,
+        ge=0,
+        description="Maximum total character budget for loaded conversation history.",
+    )
+    CHAT_CONTEXT_CHUNKS: int = Field(
+        5,
+        ge=1,
+        description="Number of knowledge chunks retrieved per chat turn.",
+    )
+    SSE_HEARTBEAT_SECONDS: float = Field(
+        15.0,
+        gt=0,
+        description="Idle seconds before sending an SSE ': ping' heartbeat comment.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Authentication & student identity (Task 7.3 / Task 7.9 stand-in)
+    # ------------------------------------------------------------------ #
+    AUTH_MODE: AuthMode = Field(
+        "none",
+        description=(
+            "Authentication mode: 'none' (default, rejects unauthenticated requests) "
+            "or 'dev' (accepts X-Student-Id header in development only)."
+        ),
+    )
+
+    # ------------------------------------------------------------------ #
+    # Async transcript upload (Task 7.3 Part B)
+    # ------------------------------------------------------------------ #
+    TRANSCRIPT_UPLOAD_ENABLED: bool = Field(
+        False,
+        description="Enable POST /api/v1/transcripts/upload (404 feature_disabled when False).",
+    )
+    TRANSCRIPT_MAX_MB: int = Field(
+        10,
+        ge=1,
+        description="Maximum allowed PDF file size in megabytes for transcript upload.",
+    )
+    TRANSCRIPT_MAX_PAGES: int = Field(
+        30,
+        ge=1,
+        description="Maximum allowed page count for uploaded transcript PDFs.",
+    )
+    TRANSCRIPT_WORKER_CONCURRENCY: int = Field(
+        2,
+        ge=1,
+        description="Maximum concurrent background transcript parsing workers.",
+    )
+    TRANSCRIPT_JOB_TIMEOUT_SECONDS: float = Field(
+        120.0,
+        gt=0,
+        description="Timeout in seconds for a single background transcript upload job.",
     )
 
     # ------------------------------------------------------------------ #
@@ -262,6 +342,11 @@ class Settings(BaseSettings):
     @field_validator("LLM_PROVIDER", mode="before")
     @classmethod
     def _normalize_llm_provider(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("AUTH_MODE", mode="before")
+    @classmethod
+    def _normalize_auth_mode(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("LLM_BASE_URL")
@@ -325,6 +410,16 @@ class Settings(BaseSettings):
         elif not self.DATABASE_URL.startswith(f"{_ASYNC_PG_SCHEME}://"):
             raise ValueError(
                 f"DATABASE_URL must use the '{_ASYNC_PG_SCHEME}://' scheme"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _enforce_auth_mode_safety(self) -> "Settings":
+        """Reject dev-only header authentication in staging or production."""
+        if self.AUTH_MODE == "dev" and self.ENVIRONMENT in ("staging", "production"):
+            raise ValueError(
+                f"AUTH_MODE='dev' is forbidden when ENVIRONMENT={self.ENVIRONMENT!r}; "
+                "X-Student-Id header stand-in may only be used in development"
             )
         return self
 

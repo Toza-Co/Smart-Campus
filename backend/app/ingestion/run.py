@@ -43,6 +43,24 @@ EXIT_FAILURE = 1
 EXIT_USAGE = 2
 _FRONTMATTER_RE = re.compile(r"\A---\nsource_file:.*?\n---\n\n?", re.DOTALL)
 
+# Bump when the embedder, its normalization, or the way a vector is derived
+# changes.  It is part of ``record_hash`` so every stored row is re-embedded
+# automatically instead of silently keeping a stale vector.
+EMBED_TEXT_VERSION = "2"
+
+
+def record_hash(content: str, embedding_text: str) -> str:
+    """Hash everything that determines the stored vector.
+
+    A content-only hash misses a change to ``Chunk.embedding_text`` (the
+    label-hoisting logic), so the pipeline would mark every row "unchanged"
+    and keep stale vectors.  This digest covers the chunk body, the text that
+    is actually embedded, and ``EMBED_TEXT_VERSION``.
+    """
+    return content_hash(
+        f"{EMBED_TEXT_VERSION}\x00{content}\x00{embedding_text}"
+    )
+
 
 def read_source_text(path: Path) -> str:
     """Read a source file, dropping the extractor's YAML frontmatter."""
@@ -119,6 +137,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-prune",
         action="store_true",
         help="Do not delete stale chunks when a document shrinks.",
+    )
+    parser.add_argument(
+        "--force-reembed",
+        action="store_true",
+        help="Re-embed every chunk even when its content hash is unchanged.",
     )
     parser.add_argument(
         "--batch-size",
@@ -216,6 +239,7 @@ def _build_records(
         tokenizer,
         chunk_tokens=settings.CHUNK_TOKENS,
         overlap_tokens=settings.CHUNK_OVERLAP_TOKENS,
+        max_tokens=settings.CHUNK_MAX_TOKENS,
     )
     records: list[ChunkRecord] = []
     to_embed: list[tuple[int, str]] = []
@@ -230,13 +254,15 @@ def _build_records(
                 source_file=source_file,
                 chunk_index=chunk.index,
                 content=chunk.content,
-                content_hash=content_hash(chunk.content),
+                content_hash=record_hash(chunk.content, chunk.embedding_text),
                 language=detect_language(chunk.content),
                 token_count=chunk.token_count,
+                page_start=chunk.page_start,
+                page_end=chunk.page_end,
                 embedding=None,
             )
         )
-        to_embed.append((len(records) - 1, normalize_text(chunk.content)))
+        to_embed.append((len(records) - 1, normalize_text(chunk.embedding_text)))
     return records, to_embed
 
 
@@ -260,6 +286,7 @@ async def dry_run(
                 tokenizer,
                 chunk_tokens=settings.CHUNK_TOKENS,
                 overlap_tokens=settings.CHUNK_OVERLAP_TOKENS,
+                max_tokens=settings.CHUNK_MAX_TOKENS,
             )
             lang_counts = LanguageCounts()
             file_tokens = 0
@@ -297,6 +324,7 @@ async def ingest(
     embedder: Embedder,
     prune: bool,
     batch_size: int,
+    force_reembed: bool = False,
 ) -> RunStats:
     """Full ingestion: chunk, embed changed chunks, and upsert into Postgres."""
     stats = RunStats()
@@ -314,7 +342,7 @@ async def ingest(
             pending_texts: list[str] = []
             for idx, normalized in to_embed:
                 record = records[idx]
-                if existing.get(record.chunk_id) != record.content_hash:
+                if force_reembed or existing.get(record.chunk_id) != record.content_hash:
                     pending_records.append(idx)
                     pending_texts.append(normalized)
 
@@ -410,12 +438,12 @@ def run_cli(argv: list[str] | None = None) -> int:
     async def _real_run() -> RunStats:
         # Imported lazily so --dry-run never needs an embedder or store.
         from app.ingestion.embedder import BgeM3Embedder
-        from app.ingestion.store import apply_migration, create_pool
+        from app.ingestion.store import create_pool, migrate_database
 
         assert settings.DATABASE_URL is not None
+        await migrate_database(settings.DATABASE_URL)
         pool = await create_pool(settings.DATABASE_URL)
         try:
-            await apply_migration(pool)
             store = KnowledgeStore(pool)
             return await ingest(
                 args.input,
@@ -427,6 +455,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 embedder=BgeM3Embedder(),
                 prune=not args.no_prune,
                 batch_size=batch_size,
+                force_reembed=args.force_reembed,
             )
         finally:
             await pool.close()

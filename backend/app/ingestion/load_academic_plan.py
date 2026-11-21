@@ -77,7 +77,8 @@ Plans and validation (pure)
 
 Database writer
     _write_req           insert one requirement, its courses, patterns, children
-    load_into_db         single transaction: catalog first, then prerequisite
+    load_into_db         single transaction: courses and their codes first (so
+                         spelling variants share one course_id), then prerequisite
                          rules (replaced per course), conditions, then program,
                          plans and requirements (replaced per program/track/year)
 
@@ -150,10 +151,11 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from app.services.course_codes import identity_prefix, normalize_course_code
+from app.services.course_registry import CourseSpec, alias_map, sync_courses
 from app.services.prereq_parser import (
     ParsedPrereq,
     PrereqRef,
-    is_placeholder_code,
     normalize_code,
     parse_prerequisites,
 )
@@ -200,6 +202,7 @@ _HEADER_FILLER_RE = re.compile(
     r"|contact|weekly|student|workload|number|weeks|in|of|and|per|the|a)\b",
     re.IGNORECASE,
 )
+_CONTINUATION_NOTE_RE = re.compile(r"^\*Table continues from page\b.*\*$")
 
 DEFAULT_TRACK_MAP: tuple[tuple[str, str], ...] = (
     (r"general\s+track", "general"),
@@ -446,6 +449,8 @@ class _Scan:
         text = text.strip()
         if not text:
             return
+        if _CONTINUATION_NOTE_RE.match(text):
+            return
         low = text.lower()
         if "study plan" in low:
             self.plan_pending, self.plan_pending_page = True, self.page
@@ -541,8 +546,18 @@ class _Builder:
                 self.active = child
                 self.pool_name = None
             else:
+                # A plain "Select N credit hours" row takes the section title
+                # ("Cybersecurity Program Pools"), but an "Elective: N credit
+                # hours" row keeps its own wording: once issue #2 moves the
+                # section title out of the table header, using it here would
+                # name the elective pool after the whole specialization.
+                fallback = (
+                    text
+                    if re.search(r"\belective\b", text, re.IGNORECASE)
+                    else self.title
+                )
                 req = Req(
-                    name=name or self.title or text,
+                    name=name or fallback or text,
                     rule="choose_credits",
                     category="elective",
                     credits=n,
@@ -802,7 +817,9 @@ def _is_header_fragment_row(cells: list[str]) -> bool:
     for cell in nonempty:
         if not cell.isalpha() or len(cell) > 5:
             return False
-        if not any(word.endswith(cell) for word in _HEADER_WORDS):
+        if not any(
+            word.startswith(cell) or word.endswith(cell) for word in _HEADER_WORDS
+        ):
             return False
     return True
 
@@ -821,7 +838,7 @@ def _is_summary_table(rows: list[list[str]]) -> bool:
 
 def _process_table(lines: list[str], st: _Scan) -> None:
     plan = st.plan
-    rows = [_split_row(l) for l in lines]
+    rows = [_split_row(ln) for ln in lines]
     rows = [r for r in rows if not _is_separator(r)]
 
     announced = st.plan_pending and st.plan_pending_page == st.page
@@ -886,7 +903,7 @@ def _process_table(lines: list[str], st: _Scan) -> None:
         st.pending_labels.clear()
         st.records.append((b, st.context, st.page))
     st.carry = b
-    if leftover_fragment:
+    if leftover_fragment and first is not None:
         # The extractor left the tail of the previous page's last cell on its
         # own row (a wrapped prerequisite such as "CSC 313 Operating Systems").
         # It carries no row data, so drop it instead of reading it as a label.
@@ -1084,6 +1101,7 @@ def merge_split_rows(
     last_row: int | None = None  # index in ``out`` of the last table row
     last_page: int | None = None  # page that row is on
     crossed = False  # a page marker was seen since that row
+    after_blank_header = False  # a header-less table started on this page
     i = 0
     while i < len(lines):
         s = lines[i].strip()
@@ -1093,24 +1111,41 @@ def merge_split_rows(
                 page, crossed = int(m.group(1)), True
         elif s.startswith("|"):
             cells = _split_row(s)
+            nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+            if (
+                not any(c.strip() for c in cells)
+                and nxt.startswith("|")
+                and _is_separator(_split_row(nxt))
+            ):
+                # Issue #1 renders a header-less continuation table with a
+                # blank header.  It carries no data: keep looking at the body.
+                out.extend((lines[i], lines[i + 1]))
+                after_blank_header = True
+                i += 2
+                continue
             if not _is_separator(cells):
-                nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
+                body_fragment = after_blank_header
                 if (
                     last_row is not None
                     and crossed
-                    and nxt.startswith("|")
                     and (pages is None or (page in pages and last_page in pages))
-                    and _is_separator(_split_row(nxt))
+                    and (
+                        body_fragment
+                        or (nxt.startswith("|") and _is_separator(_split_row(nxt)))
+                    )
                     and _is_row_fragment(cells, _split_row(out[last_row]))
                 ):
                     out[last_row] = _join_cells(_split_row(out[last_row]), cells)
                     merged.append((page, out[last_row]))
                     crossed = False
-                    i += 2
+                    after_blank_header = False
+                    i += 1 if body_fragment else 2
                     continue
                 last_row, last_page, crossed = len(out), page, False
+                after_blank_header = False
         elif s:
-            last_row, crossed = None, False  # prose between tables ends the carry
+            # prose between tables ends the carry
+            last_row, crossed, after_blank_header = None, False, False
         out.append(lines[i])
         i += 1
     return out, merged
@@ -1375,6 +1410,36 @@ def table_summaries(plan: ParsedPlan) -> list[dict[str, Any]]:
 # --------------------------------------------------------------------------- #
 # Database writer
 # --------------------------------------------------------------------------- #
+def _missing_requirement_codes(
+    reqs: list[Req], code_to_course_id: dict[str, int]
+) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
+    """Return ``(required, optional)`` listed codes absent from the catalog.
+
+    ``all_of`` courses are mandatory: a typo there silently removes a graduation
+    requirement, so the loader must fail. Missing courses in an elective pool are
+    reported but do not block, because the pool can still be satisfied by its
+    other courses.
+    """
+    required: list[tuple[str, str]] = []
+    optional: list[tuple[str, str]] = []
+
+    def walk(req: Req) -> None:
+        for code in req.courses:
+            if normalize_course_code(code) in code_to_course_id:
+                continue
+            entry = (code, req.name)
+            if req.rule == "all_of":
+                required.append(entry)
+            else:
+                optional.append(entry)
+        for child in req.children:
+            walk(child)
+
+    for req in reqs:
+        walk(req)
+    return required, optional
+
+
 _REQ_SQL = (
     "INSERT INTO degree_requirements "
     "(plan_id, category, name, rule_type, min_credits, parent_requirement_id, "
@@ -1390,6 +1455,7 @@ async def _write_req(
     parent_id: int | None,
     source_file: str | None,
     counts: dict[str, int],
+    code_to_course_id: dict[str, int],
 ) -> None:
     rid = await conn.fetchval(
         _REQ_SQL,
@@ -1404,22 +1470,35 @@ async def _write_req(
     )
     counts["requirements"] += 1
     if req.courses:
-        await conn.executemany(
-            "INSERT INTO degree_requirement_courses (requirement_id, course_code, placement_gated) "
-            "VALUES ($1, $2, $3)",
-            [(rid, c, c in req.placement_gated) for c in req.courses],
-        )
+        # A requirement lists courses, not spellings. If two listed codes are
+        # aliases of the same course, keep one row and preserve a placement flag.
+        listed: dict[int, bool] = {}
+        for code in req.courses:
+            course_id = code_to_course_id.get(normalize_course_code(code))
+            if course_id is None:
+                continue
+            listed[course_id] = listed.get(course_id, False) or (
+                code in req.placement_gated
+            )
+        if listed:
+            await conn.executemany(
+                "INSERT INTO degree_requirement_courses "
+                "(requirement_id, course_id, placement_gated) VALUES ($1, $2, $3)",
+                [(rid, course_id, gated) for course_id, gated in listed.items()],
+            )
     if req.pattern is not None and req.pattern.kind == "prefix":
+        # Patterns are stored with the identity prefix so CSC 3xx matches both
+        # CSC and CSCI spellings. Deduplicate after mapping.
+        prefixes = sorted({identity_prefix(p) for p in req.pattern.prefixes})
         await conn.executemany(
             "INSERT INTO degree_requirement_patterns "
             "(requirement_id, subject_prefix, min_level, max_level) VALUES ($1, $2, $3, $4)",
-            [
-                (rid, p, req.pattern.min_level, req.pattern.max_level)
-                for p in req.pattern.prefixes
-            ],
+            [(rid, p, req.pattern.min_level, req.pattern.max_level) for p in prefixes],
         )
     for child in req.children:
-        await _write_req(conn, plan_id, child, rid, source_file, counts)
+        await _write_req(
+            conn, plan_id, child, rid, source_file, counts, code_to_course_id
+        )
 
 
 async def load_into_db(
@@ -1432,6 +1511,7 @@ async def load_into_db(
     catalog_year: str,
     default_track: str,
     total_credits_override: Decimal | None,
+    prune_plans: bool = False,
 ) -> dict[str, int]:
     counts = {
         "courses": 0,
@@ -1441,51 +1521,97 @@ async def load_into_db(
         "conditions": 0,
         "plans": 0,
         "requirements": 0,
+        "skipped_requirement_courses": 0,
+        "pruned_plans": 0,
     }
     by_track = plans_by_track(plan, default_track)
     source = plan.source_file or None
+    aliases = alias_map()
+    specs = [
+        CourseSpec(c.code, c.title or c.code, c.credits) for c in plan.courses.values()
+    ]
+    specs.extend(
+        CourseSpec(
+            code,
+            f"{code} (referenced as prerequisite, not in catalog)",
+            Decimal("3.00"),
+            is_stub=True,
+        )
+        for code in resolved.stubs
+    )
 
     async with pool.acquire() as conn:
         async with conn.transaction():
-            # 1. Catalog first: edges and requirement rows reference courses(course_code).
-            await conn.executemany(
-                "INSERT INTO courses (course_code, title, default_credits) VALUES ($1, $2, $3) "
-                "ON CONFLICT (course_code) DO UPDATE SET "
-                "title = EXCLUDED.title, default_credits = EXCLUDED.default_credits",
-                [(c.code, c.title or c.code, c.credits) for c in plan.courses.values()],
+            # 1. Courses and all their codes. Every later row points at course_id.
+            synced = await sync_courses(
+                conn, specs, aliases, source=source or "load_academic_plan"
             )
-            counts["courses"] = len(plan.courses)
-            if resolved.stubs:
-                await conn.executemany(
-                    "INSERT INTO courses (course_code, title, default_credits) "
-                    "VALUES ($1, $2, 3.00) ON CONFLICT (course_code) DO NOTHING",
-                    [
-                        (c, f"{c} (referenced as prerequisite, not in catalog)")
-                        for c in resolved.stubs
-                    ],
+            code_to_course_id = synced.code_to_course_id
+            counts["courses"] = len(set(code_to_course_id.values()))
+            counts["stubs"] = len(synced.stub_codes)
+
+            # D2: never silently drop a required course. All-of requirements are
+            # mandatory, so a missing catalog code aborts the transaction; an
+            # elective pool can still be satisfied by its other courses, so a
+            # missing entry is reported and counted.
+            missing_required, missing_optional = _missing_requirement_codes(
+                [req for reqs in by_track.values() for req in reqs],
+                code_to_course_id,
+            )
+            for code, where in missing_required:
+                plan.issue(
+                    "error",
+                    where,
+                    f"required course {code} is not in the catalog",
                 )
-                counts["stubs"] = len(resolved.stubs)
+            for code, where in missing_optional:
+                plan.issue(
+                    "warning",
+                    where,
+                    f"listed course {code} is not in the catalog; skipped",
+                )
+                counts["skipped_requirement_courses"] += 1
+            if missing_required:
+                raise ValueError(
+                    "required degree-requirement courses are missing from the "
+                    "catalog: "
+                    + ", ".join(sorted({code for code, _where in missing_required}))
+                )
+
+            def course_id_for(code: str) -> int:
+                course_id = code_to_course_id.get(normalize_course_code(code))
+                if course_id is None:
+                    raise ValueError(
+                        f"course code {code!r} was not written to the catalog"
+                    )
+                return course_id
 
             # 2. Prerequisite rules: replace per course so re-runs never duplicate groups.
             for code, groups in resolved.groups.items():
+                course_id = course_id_for(code)
                 cell = plan.prereqs[code]
                 await conn.execute(
-                    "DELETE FROM prerequisite_groups WHERE course_code = $1", code
+                    "DELETE FROM prerequisite_groups WHERE course_id = $1", course_id
                 )
                 note = ", ".join(cell.parsed.notes) or None
                 for group in groups:
                     gid = await conn.fetchval(
-                        "INSERT INTO prerequisite_groups (course_code, note, source_file, source_page) "
+                        "INSERT INTO prerequisite_groups "
+                        "(course_id, note, source_file, source_page) "
                         "VALUES ($1, $2, $3, $4) RETURNING group_id",
-                        code,
+                        course_id,
                         note,
                         source,
                         cell.page,
                     )
                     await conn.executemany(
                         "INSERT INTO course_prerequisites "
-                        "(group_id, course_code, requires_course_code, type) VALUES ($1, $2, $3, $4)",
-                        [(gid, code, ref.code, ref.type) for ref in group],
+                        "(group_id, course_id, requires_course_id, type) "
+                        "VALUES ($1, $2, $3, $4)",
+                        [
+                            (gid, course_id, course_id_for(ref.code), ref.type)
+                            for ref in group
+                        ],
                     )
                     counts["groups"] += 1
                     counts["edges"] += len(group)
@@ -1499,15 +1625,15 @@ async def load_into_db(
                 ):
                     await conn.execute(
                         "INSERT INTO course_prerequisite_conditions "
-                        "(course_code, min_standing, min_credits, non_course_alternative, "
+                        "(course_id, min_standing, min_credits, non_course_alternative, "
                         " non_course_text, raw_text, source_file, source_page) "
                         "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
-                        "ON CONFLICT (course_code) DO UPDATE SET "
+                        "ON CONFLICT (course_id) DO UPDATE SET "
                         "min_standing = EXCLUDED.min_standing, min_credits = EXCLUDED.min_credits, "
                         "non_course_alternative = EXCLUDED.non_course_alternative, "
                         "non_course_text = EXCLUDED.non_course_text, raw_text = EXCLUDED.raw_text, "
                         "source_file = EXCLUDED.source_file, source_page = EXCLUDED.source_page",
-                        code,
+                        course_id,
                         p.min_standing,
                         p.min_credits,
                         p.non_course_alternative,
@@ -1519,8 +1645,9 @@ async def load_into_db(
                     counts["conditions"] += 1
                 else:
                     await conn.execute(
-                        "DELETE FROM course_prerequisite_conditions WHERE course_code = $1",
-                        code,
+                        "DELETE FROM course_prerequisite_conditions "
+                        "WHERE course_id = $1",
+                        course_id,
                     )
 
             # 3. Program, plans and requirements: replace per (program, track, year).
@@ -1530,6 +1657,7 @@ async def load_into_db(
                 program_code,
                 program_name,
             )
+            written_keys: list[tuple[str, str]] = []
             for track, reqs in by_track.items():
                 total = total_credits_override or sum(
                     (r.credits for r in reqs), Decimal(0)
@@ -1555,8 +1683,35 @@ async def load_into_db(
                     source,
                 )
                 counts["plans"] += 1
+                written_keys.append((track, catalog_year))
                 for req in reqs:
-                    await _write_req(conn, plan_id, req, None, source, counts)
+                    await _write_req(
+                        conn,
+                        plan_id,
+                        req,
+                        None,
+                        source,
+                        counts,
+                        code_to_course_id,
+                    )
+
+            # D5: optional declarative cleanup. Only prune when this run wrote at
+            # least one plan, so an accidental empty parse cannot wipe a program.
+            if prune_plans and written_keys:
+                status = await conn.execute(
+                    "DELETE FROM degree_plans dp "
+                    "WHERE dp.program_id = $1 "
+                    "  AND NOT EXISTS ("
+                    "    SELECT 1 FROM unnest($2::text[], $3::text[]) "
+                    "      AS loaded(track, catalog_year) "
+                    "    WHERE loaded.track = dp.track "
+                    "      AND loaded.catalog_year = dp.catalog_year"
+                    "  )",
+                    program_id,
+                    [track for track, _year in written_keys],
+                    [year for _track, year in written_keys],
+                )
+                counts["pruned_plans"] = int(status.rsplit(" ", 1)[-1]) if status else 0
     return counts
 
 
@@ -1618,6 +1773,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--dry-run", action="store_true", help="Parse and validate only, no DB access."
+    )
+    p.add_argument(
+        "--prune-plans",
+        action="store_true",
+        help="Delete plans of this program that this run did not write "
+        "(removed tracks or catalog years).",
     )
     p.add_argument(
         "--report", type=Path, default=None, help="Write a JSON report here."
@@ -1698,12 +1859,12 @@ async def _run(args: argparse.Namespace) -> int:
     db_counts: dict[str, int] | None = None
     if not args.dry_run and not blocked:
         from app.core.config import settings
-        from app.ingestion.store import apply_migration, create_pool
+        from app.ingestion.store import create_pool, migrate_database
 
         assert settings.DATABASE_URL is not None
+        await migrate_database(settings.DATABASE_URL)
         pool = await create_pool(settings.DATABASE_URL)
         try:
-            await apply_migration(pool)
             db_counts = await load_into_db(
                 pool,
                 plan,
@@ -1713,7 +1874,11 @@ async def _run(args: argparse.Namespace) -> int:
                 catalog_year=args.catalog_year,
                 default_track=args.default_track,
                 total_credits_override=args.total_credits,
+                prune_plans=args.prune_plans,
             )
+        except ValueError as exc:
+            logger.error("%s", exc)
+            return EXIT_FAILURE
         finally:
             await pool.close()
 
