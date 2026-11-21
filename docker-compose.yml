@@ -51,6 +51,25 @@ services:
     image: pgvector/pgvector:pg16
     container_name: smartcampus-postgres
     restart: unless-stopped
+    # Memory tuning for pgvector (HNSW build + low-latency retrieval).
+    #   shared_buffers       -> page cache shared by all backends (keeps the
+    #                           HNSW graph hot in memory)
+    #   work_mem             -> per-sort/hash memory for query execution
+    #   maintenance_work_mem -> CREATE INDEX / REINDEX memory, so HNSW builds
+    #                           stay in RAM instead of spilling to disk
+    # hnsw.ef_search is set per-database in backend/scripts/init.sql.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=256MB
+    # Docker's default /dev/shm is 64MB. Parallel HNSW builds allocate their
+    # graph in dynamic shared memory (up to maintenance_work_mem), so a larger
+    # segment avoids "could not resize shared memory segment" errors.
+    shm_size: 512mb
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_secret_2026}
