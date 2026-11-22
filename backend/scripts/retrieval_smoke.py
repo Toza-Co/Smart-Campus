@@ -5,6 +5,8 @@ Usage (from repository root or ``backend/``)::
     python backend/scripts/retrieval_smoke.py --query "industrial training hours"
     python backend/scripts/retrieval_smoke.py --query "الساعات المعتمدة للتخرج" \\
         --domain advising --top-k 5
+    python backend/scripts/retrieval_smoke.py --smoke
+    python backend/scripts/retrieval_smoke.py --smoke --domain advising --top-k 3
     python backend/scripts/retrieval_smoke.py --benchmark
 """
 
@@ -12,10 +14,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import statistics
 import sys
+from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 # Ensure ``app.*`` is importable when run directly as a script.
 _BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -80,11 +84,289 @@ _BENCHMARK_QUERIES: tuple[tuple[str, DomainName | None], ...] = (
 )
 
 
+@dataclass(frozen=True)
+class SmokeCase:
+    """One retrieval smoke check with the terms its results must contain."""
+
+    query: str
+    domain: DomainName
+    expected: tuple[str, ...]
+
+
+_INTERNSHIPS_SMOKE_CASES: tuple[SmokeCase, ...] = (
+    SmokeCase(
+        "How many hours must a student commit to the COMM401 external course?",
+        "internships",
+        ("120", "COMM401"),
+    ),
+    SmokeCase(
+        "How many hours are required for CSCI490 external courses?",
+        "internships",
+        ("80", "CSCI490"),
+    ),
+    SmokeCase(
+        "What are the requirements for the BMD490 external course?",
+        "internships",
+        ("BMD490", "120", "certificate"),
+    ),
+    SmokeCase(
+        "Can AIS390 and AIS490 both be taken as external courses?",
+        "internships",
+        ("AIS390", "AIS490", "not both"),
+    ),
+    SmokeCase(
+        "How long is the internship presentation and what should it include?",
+        "internships",
+        ("15-minute", "presentation"),
+    ),
+    SmokeCase(
+        "What must be submitted after industrial training?",
+        "internships",
+        ("evaluation report", "student"),
+    ),
+    SmokeCase(
+        "What reports are required after a research internship?",
+        "internships",
+        ("research", "evaluation report"),
+    ),
+    SmokeCase(
+        "Who approves the internship request?",
+        "internships",
+        ("ITCS Training", "Committee"),
+    ),
+    SmokeCase(
+        "When should course registration be finalized?",
+        "internships",
+        ("registration", "semester"),
+    ),
+    SmokeCase(
+        "What are the durations of the internship courses?",
+        "internships",
+        ("1 month", "2 months"),
+    ),
+    SmokeCase(
+        "Which platforms are accepted for external courses?",
+        "internships",
+        ("Udacity", "Coursera"),
+    ),
+    SmokeCase(
+        "What does the examination committee evaluate?",
+        "internships",
+        ("examination committee", "three times a year"),
+    ),
+    # Arabic queries against an English document: checks multilingual retrieval
+    # as well as the expected facts.
+    SmokeCase(
+        "كم عدد الساعات المطلوبة لمقرر COMM401 الخارجي؟",
+        "internships",
+        ("120", "COMM401"),
+    ),
+    SmokeCase(
+        "هل يمكن اعتبار AIS390 و AIS490 دورات خارجية في نفس الوقت؟",
+        "internships",
+        ("AIS390", "AIS490"),
+    ),
+    SmokeCase(
+        "ما هي مدة العرض التقديمي للتدريب؟",
+        "internships",
+        ("15-minute", "presentation"),
+    ),
+    SmokeCase(
+        "ما هي المنصات المعتمدة للدورات الخارجية؟",
+        "internships",
+        ("Udacity", "Coursera"),
+    ),
+)
+
+# Expected terms below come from the 2025 bylaws (``bylaws_2025_*.md``).  The
+# bylaws are Arabic-heavy, so several English queries still assert on Arabic
+# tokens or on language-neutral numbers/codes.  These only run once the
+# ``advising`` domain has been ingested; otherwise the suite is skipped.
+_ADVISING_SMOKE_CASES: tuple[SmokeCase, ...] = (
+    SmokeCase(
+        "How many credit hours are required to graduate?",
+        "advising",
+        ("138",),
+    ),
+    SmokeCase(
+        "كم عدد الساعات المعتمدة المطلوبة للتخرج؟",
+        "advising",
+        ("138",),
+    ),
+    SmokeCase(
+        "What are the specialization tracks in the Computer Science program?",
+        "advising",
+        ("Quantum Computing",),
+    ),
+    SmokeCase(
+        "ما هي المسارات التخصصية في برنامج علوم الحاسب؟",
+        "advising",
+        ("Quantum Computing",),
+    ),
+    SmokeCase(
+        "What happens when a student's CGPA falls below 2.00?",
+        "advising",
+        ("2.00",),
+    ),
+    SmokeCase(
+        "ما هي قواعد الإنذار الأكاديمي؟",
+        "advising",
+        ("إنذار",),
+    ),
+    SmokeCase(
+        "What is the maximum credit load for a student with a CGPA above 3.3?",
+        "advising",
+        ("21",),
+    ),
+    SmokeCase(
+        "How many hours may a student register in the summer semester?",
+        "advising",
+        ("6 ساعات",),
+    ),
+    SmokeCase(
+        "What attendance percentage is required to sit the final exam?",
+        "advising",
+        ("75", "حضور"),
+    ),
+    SmokeCase(
+        "What are the rules for withdrawing from a course?",
+        "advising",
+        ("الانسحاب",),
+    ),
+    SmokeCase(
+        "What are the grade point values in the grading scale?",
+        "advising",
+        ("3.00",),
+    ),
+)
+
+_SMOKE_SUITES: dict[str, tuple[SmokeCase, ...]] = {
+    "advising": _ADVISING_SMOKE_CASES,
+    "internships": _INTERNSHIPS_SMOKE_CASES,
+}
+
+
+_PREVIEW_TERM_RE = re.compile(r"[^\W_]+", re.UNICODE)
+_PREVIEW_STOPWORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "do",
+        "does",
+        "for",
+        "from",
+        "how",
+        "in",
+        "is",
+        "it",
+        "many",
+        "much",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "was",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "who",
+        "why",
+        "with",
+        "هل",
+        "ما",
+        "هي",
+        "هو",
+        "في",
+        "من",
+        "على",
+        "إلى",
+        "عن",
+        "مع",
+        "أو",
+        "التي",
+        "الذي",
+        "كم",
+        "عدد",
+        "كيف",
+        "متى",
+        "أين",
+        "لماذا",
+    }
+)
+
+
 def _preview(text: str, max_chars: int = 160) -> str:
+    """Return a collapsed, truncated preview starting at the beginning."""
     collapsed = " ".join(text.split())
     if len(collapsed) <= max_chars:
         return collapsed
     return collapsed[: max_chars - 3] + "..."
+
+
+def _query_preview(text: str, query: str, max_chars: int = 160) -> str:
+    """Return a preview window around the most specific matching query term.
+
+    A plain head preview often shows an overlap prefix or an unrelated
+    paragraph, hiding the sentence that actually matched.  Prefer terms with
+    digits/codes (``COMM401``, ``120``) over generic words, then centre the
+    window on the first occurrence of that term.
+    """
+    collapsed = " ".join(text.split())
+    if len(collapsed) <= max_chars:
+        return collapsed
+
+    terms = {
+        term
+        for term in _PREVIEW_TERM_RE.findall(query)
+        if len(term) >= 2 and term.casefold() not in _PREVIEW_STOPWORDS
+    }
+    if not terms:
+        return _preview(collapsed, max_chars)
+
+    folded = collapsed.casefold()
+    matches: list[tuple[float, int, str]] = []
+    for term in terms:
+        needle = term.casefold()
+        position = folded.find(needle)
+        if position < 0:
+            continue
+        weight = len(term)
+        if any(char.isdigit() for char in term):
+            weight += 20
+        if term.isupper():
+            weight += 10
+        elif any(char.isupper() for char in term):
+            weight += 5
+        # Penalise frequent words: "internship" is rarely the best anchor in
+        # an internship document, while "approval"/"request" often is.
+        score = weight / (1 + folded.count(needle))
+        matches.append((score, position, term))
+
+    if not matches:
+        return _preview(collapsed, max_chars)
+
+    # Highest-scoring term; earliest occurrence breaks ties.
+    _score, position, _term = max(matches, key=lambda item: (item[0], -item[1]))
+    start = max(0, position - max_chars // 3)
+    end = min(len(collapsed), start + max_chars)
+    if end - start < max_chars:
+        start = max(0, end - max_chars)
+
+    snippet = collapsed[start:end].strip()
+    if start > 0:
+        snippet = f"...{snippet}"
+    if end < len(collapsed):
+        snippet = f"{snippet}..."
+    return snippet
 
 
 def _percentile(sorted_values: list[float], pct: float) -> float:
@@ -130,6 +412,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--benchmark",
         action="store_true",
         help="Run cold + warm latency benchmark (5 warmup + 100 timed runs).",
+    )
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+        help="Run the retrieval smoke suites and fail on missing expected terms. "
+        "Runs every ingested domain unless --domain is set.",
     )
     parser.add_argument(
         "--backend",
@@ -190,7 +478,7 @@ async def _run_single_query(args: argparse.Namespace) -> int:
                 f"domain={chunk.domain} | dept={chunk.department} | "
                 f"year={chunk.academic_year}"
             )
-            print(f"    preview: {_preview(chunk.content, 160)}")
+            print(f"    preview: {_query_preview(chunk.content, args.query, 160)}")
         return 0
     finally:
         await pool.close()
@@ -312,15 +600,99 @@ async def _run_benchmark(args: argparse.Namespace) -> int:
         await pool.close()
 
 
+def _missing_terms(case: SmokeCase, chunks) -> list[str]:
+    """Return the expected terms absent from the retrieved chunks."""
+    haystack = " ".join(chunk.content for chunk in chunks).casefold()
+    return [term for term in case.expected if term.casefold() not in haystack]
+
+
+async def _ingested_domains(pool: Any) -> set[str]:
+    """Return the domains that currently have at least one stored chunk."""
+    rows = await pool.fetch("SELECT DISTINCT domain FROM campus_knowledge")
+    return {row["domain"] for row in rows if row["domain"]}
+
+
+async def _run_smoke(args: argparse.Namespace) -> int:
+    """Run the smoke suites whose domain is actually ingested.
+
+    A suite with no rows in ``campus_knowledge`` is skipped rather than failed,
+    so ``--smoke`` stays usable while only part of the corpus is loaded.  When
+    no suite runs at all the command exits non-zero: an empty database must not
+    look like a passing gate.
+    """
+    assert settings.DATABASE_URL is not None
+    pool = await create_pool(settings.DATABASE_URL)
+    embedder = _select_single_embedder(args.backend)
+    try:
+        await apply_migration(pool)
+        service = RetrievalService(pool=pool, embedder=embedder, app_settings=settings)
+        ingested = await _ingested_domains(pool)
+        if args.domain:
+            selected = [(args.domain, _SMOKE_SUITES[args.domain])]
+        else:
+            selected = list(_SMOKE_SUITES.items())
+
+        print(f"=== SMOKE: retrieval (top_k={args.top_k}) ===\n")
+        passed = 0
+        failed = 0
+        skipped = 0
+        for domain, cases in selected:
+            if domain not in ingested:
+                skipped += 1
+                print(f"[SKIP] {domain}: no chunks ingested for this domain\n")
+                continue
+            print(f"--- {domain} ({len(cases)} cases) ---")
+            for case in cases:
+                result = await service.search_with_timings(
+                    case.query,
+                    domain=case.domain,
+                    department=args.department,
+                    academic_year=args.academic_year,
+                    top_k=args.top_k,
+                )
+                chunks = result.chunks
+                missing = _missing_terms(case, chunks)
+                status = "PASS" if not missing else "FAIL"
+                top = chunks[0] if chunks else None
+                if top is None:
+                    location = "no results"
+                else:
+                    location = (
+                        f"{top.source_file} p{top.page_start}-{top.page_end} "
+                        f"score={top.score:.4f}"
+                    )
+                print(f"[{status}] {case.query}\n       {location}")
+                if missing:
+                    failed += 1
+                    print(f"       missing: {', '.join(missing)}")
+                else:
+                    passed += 1
+            print()
+
+        print(
+            f"Smoke result: {passed} passed, {failed} failed, "
+            f"{skipped} suite(s) skipped"
+        )
+        if passed + failed == 0:
+            print("No suite ran; ingest a corpus before using --smoke as a gate.")
+            return 1
+        return 1 if failed else 0
+    finally:
+        await embedder.aclose()
+        await pool.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.smoke:
+        return asyncio.run(_run_smoke(args))
     if args.benchmark:
         return asyncio.run(_run_benchmark(args))
     if not args.query:
-        parser.error("either --query or --benchmark is required")
+        parser.error("either --query, --smoke or --benchmark is required")
     return asyncio.run(_run_single_query(args))
 
 
