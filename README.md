@@ -46,19 +46,19 @@ edge cases, GPA verification queries and safety rules.
 
 ## Continuous Integration (CI)
 
-GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs two parallel jobs on pushes and pull requests targeting `main` and `test`:
+GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`Smart Campus CI`) runs two parallel jobs on pushes to `main` and `test` and on pull requests targeting `main`, `test`, and `DevOps-track`:
 
 | Job ID | Required Status Check Name | What It Checks |
 | :--- | :--- | :--- |
-| `lint-and-test` | **`Lint & Test Backend`** | Python 3.11 (with `pip` cache and CPU-only PyTorch wheels), `pgvector/pgvector:pg16` service container, `black --check`, `flake8`, `mypy --ignore-missing-imports`, and `pytest` with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` (plus a log guard verifying zero Hugging Face model downloads). |
-| `frontend` | **`frontend`** | Node.js 20 LTS (with `npm` and build caches), `npm ci`, `npm run lint` (ESLint), and `npm run build` (production bundle). |
+| `backend` | **`Test Backend`** | Python 3.11 (with `pip` cache on `backend/requirements.txt` and CPU-only PyTorch wheels), `pgvector/pgvector:pg16` service container, and `pytest backend/` with `HF_HUB_OFFLINE=1` and `TRANSFORMERS_OFFLINE=1` plus a post-test log guard verifying zero Hugging Face / `bge-m3` model downloads. |
+| `frontend` | **`Build Frontend`** | Node.js 20 LTS (with `npm` and Vite build caches keyed on `frontend/package-lock.json`), `npm ci`, `npm run lint` (ESLint), and `npm run build` (Vite production bundle). |
 
 ### Running CI Checks Locally
 
 **Backend (from repository root):**
 ```bash
-black --check backend/
-flake8 backend/ --max-line-length=88 --extend-ignore=E203,W503
+black --check backend
+flake8 backend
 mypy backend/app/ --ignore-missing-imports
 PYTHONPATH=backend HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 pytest backend/
 ```

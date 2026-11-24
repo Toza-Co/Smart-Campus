@@ -2,7 +2,9 @@
 
 * ``PassthroughRouter`` -> Replaced by Task 3.4 (intent & domain router).
 * ``DefaultContextRetriever`` -> Wraps :class:`RetrievalService` (Task 3.7).
-* ``PlaceholderPromptBuilder`` -> Replaced by Tasks 3.2 and 3.3.
+* ``PlaceholderPromptBuilder`` -> Dispatches ``advising`` (Task 3.2) and
+  ``internships`` (Task 3.3) turns to their dedicated prompt builders, falling
+  back to the general placeholder prompt for unrouted turns.
 """
 
 from __future__ import annotations
@@ -24,11 +26,14 @@ from app.llm.factory import get_llm_client
 from app.prompts.advising import (
     ADVISING_PROMPT_VERSION,
     AdvisingPromptBuilder,
-    build_advising_system_prompt,
 )
 from app.prompts.chat_placeholder import (
     PLACEHOLDER_PROMPT_VERSION,
     build_placeholder_system_prompt,
+)
+from app.prompts.internships import (
+    INTERNSHIPS_PROMPT_VERSION,
+    InternshipsPromptBuilder,
 )
 from app.schemas.chat import ChatDomain
 from app.services.chat.orchestrator import DefaultChatOrchestrator
@@ -132,23 +137,22 @@ class DefaultContextRetriever:
 
 
 class PlaceholderPromptBuilder:
-    """Default :class:`PromptBuilder` routing ``advising`` turns to :mod:`app.prompts.advising`.
+    """Default :class:`PromptBuilder` dispatching advising and internships turns.
 
-    When ``decision.domain == 'advising'``, builds the Task 3.2 strict-citation
-    advising prompt bundle (with ``prompt_version`` defaulting to
-    ``PLACEHOLDER_PROMPT_VERSION`` unless overridden, or ``ADVISING_PROMPT_VERSION``
-    via :class:`AdvisingPromptBuilder`). Non-advising domains continue to use
-    the Task 7.2 placeholder prompt until Task 3.3 (internships prompt) lands.
+    Routes ``decision.domain == 'advising'`` to :class:`AdvisingPromptBuilder`
+    (Task 3.2), ``decision.domain == 'internships'`` to
+    :class:`InternshipsPromptBuilder` (Task 3.3), and unrouted/general turns to
+    the placeholder system prompt.
     """
 
-    def __init__(self, prompt_version: str = PLACEHOLDER_PROMPT_VERSION) -> None:
-        self.prompt_version = prompt_version
+    def __init__(self, prompt_version: Optional[str] = None) -> None:
+        self._version_override = prompt_version
+        self.prompt_version = prompt_version or PLACEHOLDER_PROMPT_VERSION
         self._advising_builder = AdvisingPromptBuilder(
-            prompt_version=(
-                ADVISING_PROMPT_VERSION
-                if prompt_version == ADVISING_PROMPT_VERSION
-                else prompt_version
-            )
+            prompt_version=prompt_version or ADVISING_PROMPT_VERSION
+        )
+        self._internships_builder = InternshipsPromptBuilder(
+            prompt_version=prompt_version or INTERNSHIPS_PROMPT_VERSION
         )
 
     def build(
@@ -158,11 +162,13 @@ class PlaceholderPromptBuilder:
         chunks: Sequence[RetrievedChunk],
         message: str,
     ) -> PromptBundle:
-        """Build a ``PromptBundle`` with numbered context blocks and history."""
+        """Build a ``PromptBundle`` using the domain-specific prompt builder."""
         if decision.domain == "advising":
-            system_prompt = build_advising_system_prompt(chunks)
-        else:
-            system_prompt = build_placeholder_system_prompt(chunks)
+            return self._advising_builder.build(decision, history, chunks, message)
+        if decision.domain == "internships":
+            return self._internships_builder.build(decision, history, chunks, message)
+
+        system_prompt = build_placeholder_system_prompt(chunks)
         messages: List[ChatMessage] = [
             ChatMessage(role=turn.role, content=turn.content)
             for turn in history
@@ -172,7 +178,7 @@ class PlaceholderPromptBuilder:
         return PromptBundle(
             system=system_prompt,
             messages=messages,
-            prompt_version=self.prompt_version,
+            prompt_version=self._version_override or PLACEHOLDER_PROMPT_VERSION,
         )
 
 

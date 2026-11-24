@@ -21,6 +21,18 @@ from app.prompts.chat_placeholder import (
     build_placeholder_system_prompt,
     format_context_blocks,
 )
+from app.prompts.internships import (
+    INTERNSHIPS_FEW_SHOT_EXAMPLES,
+    INTERNSHIPS_INSUFFICIENT_CONTEXT_AR,
+    INTERNSHIPS_INSUFFICIENT_CONTEXT_EN,
+    INTERNSHIPS_PROMPT_VERSION,
+    INTERNSHIPS_SYSTEM_INSTRUCTIONS,
+    InternshipsPromptBuilder,
+    build_internships_system_prompt,
+    format_internships_context_blocks,
+    format_internships_few_shot_examples,
+    infer_internships_chunk_section,
+)
 
 __all__ = [
     "ADVISING_FEW_SHOT_EXAMPLES",
@@ -32,13 +44,23 @@ __all__ = [
     "FALLBACK_NOT_FOUND_AR",
     "FALLBACK_NOT_FOUND_EN",
     "FewShotExample",
+    "INTERNSHIPS_FEW_SHOT_EXAMPLES",
+    "INTERNSHIPS_INSUFFICIENT_CONTEXT_AR",
+    "INTERNSHIPS_INSUFFICIENT_CONTEXT_EN",
+    "INTERNSHIPS_PROMPT_VERSION",
+    "INTERNSHIPS_SYSTEM_INSTRUCTIONS",
+    "InternshipsPromptBuilder",
     "PLACEHOLDER_PROMPT_VERSION",
     "PLACEHOLDER_SYSTEM_INSTRUCTIONS",
     "build_advising_system_prompt",
+    "build_internships_system_prompt",
     "build_placeholder_system_prompt",
     "format_advising_context_blocks",
     "format_context_blocks",
     "format_few_shot_examples",
+    "format_internships_context_blocks",
+    "format_internships_few_shot_examples",
     "infer_chunk_section",
+    "infer_internships_chunk_section",
 ]
 
