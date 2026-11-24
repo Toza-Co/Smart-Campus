@@ -102,9 +102,16 @@ class Citation(BaseModel):
             elif isinstance(hierarchy, str) and hierarchy.strip():
                 section = hierarchy.strip()
             else:
-                from app.prompts.advising import infer_chunk_section
+                if chunk.domain == "internships":
+                    from app.prompts.internships import (
+                        infer_internships_chunk_section,
+                    )
 
-                section = infer_chunk_section(chunk)
+                    section = infer_internships_chunk_section(chunk)
+                else:
+                    from app.prompts.advising import infer_chunk_section
+
+                    section = infer_chunk_section(chunk)
 
         raw_pages = getattr(chunk, "page_numbers", None)
         page_numbers: list[int] | None = None

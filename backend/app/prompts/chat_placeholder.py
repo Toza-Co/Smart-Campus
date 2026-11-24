@@ -1,6 +1,7 @@
-"""Placeholder system prompt and context formatting for Task 7.2.
+"""General/unrouted fallback system prompt and context formatting (Task 7.2).
 
-NOTE: Replaced by Tasks 3.2 and 3.3 (real advising and internships prompts).
+Serves as the fallback prompt for unrouted or ``general`` chat turns alongside
+the dedicated advising (Task 3.2) and internships (Task 3.3) prompts.
 """
 
 from __future__ import annotations
@@ -9,7 +10,8 @@ from typing import Sequence
 
 from app.services.retrieval import RetrievedChunk
 
-# Replaced by Tasks 3.2 and 3.3
+# Fallback prompt version for unrouted/general turns (advising and internships
+# use dedicated prompts from Tasks 3.2 and 3.3).
 PLACEHOLDER_PROMPT_VERSION = "placeholder-v0"
 
 PLACEHOLDER_SYSTEM_INSTRUCTIONS = (
