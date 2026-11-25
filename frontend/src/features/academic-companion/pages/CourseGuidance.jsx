@@ -1,16 +1,12 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
-  Search,
-  SlidersHorizontal,
-  GraduationCap,
   AlertTriangle,
   CheckCircle2,
   Sparkles,
   RotateCcw,
 } from "lucide-react";
-
+import SmartPlanningWorkspace from "../components/SmartPlanningWorkspace";
 import Card from "../../../components/ui/Card";
-import CourseCard from "../components/CourseCard";
 import GPAChart from "../components/GPAChart";
 
 import {
@@ -44,28 +40,12 @@ export default function CourseGuidance() {
 
   const [activePlan, setActivePlan] = useState("balanced");
 
-  const filteredCourses = useMemo(() => {
-    return courses.filter((course) => {
-      const matchesSearch =
-        course.name.toLowerCase().includes(search.toLowerCase()) ||
-        course.id.toLowerCase().includes(search.toLowerCase());
+  
 
-      const matchesCategory =
-        category === "All" || course.category === category;
+  const selectedCourses = courses.filter((course) =>
+  selectedIds.includes(course.id)
+);
 
-      return matchesSearch && matchesCategory;
-    });
-  }, [search, category]);
-
-  const selectedCourses = useMemo(
-    () => courses.filter((course) => selectedIds.includes(course.id)),
-    [selectedIds]
-  );
-
-  const totalCredits = selectedCourses.reduce(
-    (sum, course) => sum + course.credits,
-    0
-  );
 
   const projectedGPA = calculateProjectedGPA(
     selectedCourses,
@@ -74,9 +54,6 @@ export default function CourseGuidance() {
 
   const conflicts = findConflicts(selectedCourses);
 
-  const ineligibleSelected = selectedCourses.filter(
-    (course) => !isEligible(course)
-  );
 
   function toggleCourse(courseId) {
     setActivePlan("");
@@ -166,133 +143,14 @@ export default function CourseGuidance() {
           ))}
         </div>
       </section>
-
-      <div className="planner-layout">
-        <section className="course-catalog">
-          <div className="section-heading">
-            <div>
-              <h2>Available Demo Courses</h2>
-              <p>Select courses to build your semester.</p>
-            </div>
-
-            <span className="result-count">
-              {filteredCourses.length} courses
-            </span>
-          </div>
-
-          <div className="course-filters">
-            <div className="search-field">
-              <Search size={19} />
-
-              <input
-                type="search"
-                placeholder="Search by course name or code..."
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </div>
-
-            <div className="filter-select">
-              <SlidersHorizontal size={18} />
-
-              <select
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-                aria-label="Filter by course category"
-              >
-                <option value="All">All Courses</option>
-                <option value="Core">Core Courses</option>
-                <option value="Elective">Electives</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="course-grid">
-            {filteredCourses.map((course) => (
-              <CourseCard
-                key={course.id}
-                course={course}
-                eligible={isEligible(course)}
-                selected={selectedIds.includes(course.id)}
-                onToggle={toggleCourse}
-              />
-            ))}
-          </div>
-
-          {filteredCourses.length === 0 && (
-            <Card>
-              <p>No courses match your search.</p>
-            </Card>
-          )}
-        </section>
-
-        <aside className="planner-summary">
-          <Card className="semester-card">
-            <div className="section-heading">
-              <h2>My Semester Plan</h2>
-              <GraduationCap size={22} color="#087BF5" />
-            </div>
-
-            <div className="semester-stats">
-              <div>
-                <strong>{selectedCourses.length}</strong>
-                <span>Courses</span>
-              </div>
-
-              <div>
-                <strong>{totalCredits}</strong>
-                <span>Credits</span>
-              </div>
-            </div>
-
-            {selectedCourses.length === 0 ? (
-              <p className="muted">
-                Select courses to build your semester plan.
-              </p>
-            ) : (
-              <div className="selected-course-list">
-                {selectedCourses.map((course) => (
-                  <div key={course.id} className="selected-course">
-                    <div>
-                      <strong>{course.id}</strong>
-                      <small>{course.name}</small>
-                    </div>
-
-                    <button
-                      onClick={() => toggleCourse(course.id)}
-                      aria-label={`Remove ${course.name}`}
-                    >
-                      ×
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {conflicts.length > 0 && (
-              <div className="conflict-alert">
-                <AlertTriangle size={18} />
-
-                <div>
-                  <strong>Schedule Conflict</strong>
-
-                  {conflicts.map(([first, second]) => (
-                    <p key={`${first}-${second}`}>
-                      {first} overlaps with {second}.
-                    </p>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {ineligibleSelected.length > 0 && (
-              <div className="conflict-alert">
-                <AlertTriangle size={18} />
-                Some selected courses have missing prerequisites.
-              </div>
-            )}
-          </Card>
-
+      <SmartPlanningWorkspace
+        courses={courses}
+        selectedIds={selectedIds}
+        onToggle={toggleCourse}
+        isEligible={isEligible}
+        conflicts={conflicts}
+      />
+      <section className="unified-gpa-section">
           <Card className="gpa-analysis-card">
             <div className="section-heading">
               <h2>GPA Scenario</h2>
@@ -359,8 +217,7 @@ export default function CourseGuidance() {
               university policies.
             </p>
           </Card>
-        </aside>
-      </div>
+      </section>
     </div>
   );
 }
