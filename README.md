@@ -27,9 +27,6 @@ Smart Campus is an integrated operating system designed to centralize academic s
   - **Important:** `/docker-entrypoint-initdb.d/00-init.sql` runs only when the data volume is empty (first initialization) to enable the `vector` extension. All versioned migrations (`backend/scripts/migrations/0001`–`0006`) and repeatable scripts (`backend/scripts/repeatable/R001`–`R002`) are applied automatically on startup by the `migrate` service (`python -m app.db.migrate`, or manually via `docker compose run --rm migrate`) and tracked by SHA-256 checksum in `schema_migrations`. Never edit an already-applied migration; always add a new migration number (or wipe a stale pre-runner local volume once with `docker compose down -v`).
 - **`smartcampus_hf_cache` (`hf_cache`):** Mounted at `/home/appuser/.cache/huggingface` (`HF_HOME`) with non-root ownership (`appuser`, UID `1001`) so the ~2 GB `BAAI/bge-m3` embedding model is downloaded once and reused across container restarts.
 
-### Note on Removed Services
-The computer-vision (parking) service was removed from the repository on 2026-10-22. It can be restored from commit `5a648c31f3e1626c0fcd12809bc9649447efdb43` (`git checkout 5a648c31f3e1626c0fcd12809bc9649447efdb43 -- cv_service/`).
-
 ## Demo Data
 
 A deterministic, synthetic dataset of 48 named students, their transcripts,
