@@ -54,15 +54,6 @@ class MessageRecord:
 
 
 @dataclass(frozen=True)
-class RoutingDecision:
-    """Output of :class:`IntentRouter` (replaced by Task 3.4)."""
-
-    domain: Optional[ChatDomain]
-    intent: str
-    confidence: float
-
-
-@dataclass(frozen=True)
 class RetrievalFilters:
     """Optional metadata filters forwarded to :class:`ContextRetriever`."""
 
@@ -77,6 +68,9 @@ class PromptBundle:
     system: str
     messages: List[ChatMessage]
     prompt_version: str
+
+
+from app.services.router.types import RoutingDecision  # noqa: E402
 
 
 @dataclass(frozen=True)

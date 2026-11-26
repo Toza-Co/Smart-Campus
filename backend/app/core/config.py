@@ -40,6 +40,7 @@ LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
 AuthMode = Literal["dev", "none"]
+RouterMode = Literal["llm", "passthrough"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -257,6 +258,42 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    # Intent classification & query router (Task 3.4)
+    # ------------------------------------------------------------------ #
+    ROUTER_MODE: RouterMode = Field(
+        "passthrough",
+        description=(
+            "Active intent router mode: 'passthrough' (default until live eval "
+            "sign-off) or 'llm' (Task 3.4 LLM + optional keyword pre-check router)."
+        ),
+    )
+    ROUTER_CONFIDENCE_THRESHOLD: float = Field(
+        0.7,
+        ge=0.0,
+        le=1.0,
+        description="Minimum confidence required to route without asking a clarifying question.",
+    )
+    ROUTER_TIMEOUT_SECONDS: float = Field(
+        8.0,
+        gt=0,
+        description="Per-attempt asyncio timeout in seconds for the router LLM call.",
+    )
+    ROUTER_HISTORY_TURNS: int = Field(
+        4,
+        ge=0,
+        description="Number of recent user/assistant turns included as router context.",
+    )
+    ROUTER_MAX_MESSAGE_CHARS: int = Field(
+        1000,
+        ge=1,
+        description="Maximum character length of the user message sent to the intent router.",
+    )
+    ROUTER_KEYWORD_PRECHECK: bool = Field(
+        False,
+        description="Enable high-precision keyword pre-check before calling the router LLM.",
+    )
+
+    # ------------------------------------------------------------------ #
     # Authentication & student identity (Task 7.3 / Task 7.9 stand-in)
     # ------------------------------------------------------------------ #
     AUTH_MODE: AuthMode = Field(
@@ -347,6 +384,11 @@ class Settings(BaseSettings):
     @field_validator("AUTH_MODE", mode="before")
     @classmethod
     def _normalize_auth_mode(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("ROUTER_MODE", mode="before")
+    @classmethod
+    def _normalize_router_mode(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("LLM_BASE_URL")

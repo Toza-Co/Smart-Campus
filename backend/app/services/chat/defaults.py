@@ -53,6 +53,8 @@ from app.services.retrieval import (
     RetrievalValidationError,
     build_retrieval_service,
 )
+from app.services.router.llm_router import LLMIntentRouter
+from app.services.router.types import RouteAction
 
 logger = logging.getLogger("smartcampus.chat")
 
@@ -76,7 +78,7 @@ class SessionNotFoundError(AppError):
 class PassthroughRouter:
     """Default router that trusts ``hint_domain`` and never guesses intent.
 
-    Replaced by Task 3.4.
+    Active when ``ROUTER_MODE == 'passthrough'``.
     """
 
     async def route(
@@ -85,12 +87,15 @@ class PassthroughRouter:
         hint_domain: Optional[ChatDomain],
         history: Sequence[ChatMessage],
     ) -> RoutingDecision:
-        """Pass ``hint_domain`` through with intent ``'unrouted'``."""
+        """Pass ``hint_domain`` through with intent ``'unrouted'`` and action ``retrieve``."""
         _ = (message, history)
         return RoutingDecision(
             domain=hint_domain,
             intent="unrouted",
             confidence=1.0 if hint_domain is not None else 0.0,
+            action=RouteAction.RETRIEVE,
+            method="hint" if hint_domain is not None else "fallback",
+            reason="passthrough",
         )
 
 
@@ -187,8 +192,11 @@ def get_chat_repository(request: Request) -> ChatRepository:
     return AsyncpgChatRepository(get_pool(request))
 
 
-def get_intent_router() -> IntentRouter:
-    """FastAPI dependency returning the active :class:`IntentRouter`."""
+def get_intent_router(request: Request = None) -> IntentRouter:  # type: ignore[assignment]
+    """FastAPI dependency returning :class:`LLMIntentRouter` or :class:`PassthroughRouter` by ``ROUTER_MODE``."""
+    if settings.ROUTER_MODE == "llm" and request is not None:
+        llm_client = get_llm_client(request)
+        return LLMIntentRouter(llm_client=llm_client, app_settings=settings)
     return PassthroughRouter()
 
 
