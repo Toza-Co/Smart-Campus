@@ -1,51 +1,127 @@
-export async function getAssistantResponse(message) {
-  const text = message.toLowerCase();
+import { API_BASE_URL } from "../../../services/api";
 
-  let reply;
+const CHAT_ENDPOINT = `${API_BASE_URL}/api/v1/chat`;
 
-  if (
-    text.includes("gpa") ||
-    text.includes("grade")
-  ) {
-    reply =
-      "To explore your GPA, open Course Guidance and select courses with expected grades. The planner will calculate an illustrative projected GPA. Actual results depend on your university's grading and repeat policies.";
-  } else if (
-    text.includes("course") ||
-    text.includes("semester") ||
-    text.includes("prerequisite")
-  ) {
-    reply =
-      "I can help you explore next-semester courses. Visit Course Guidance to compare sample courses, prerequisites, credits, and schedule conflicts. Actual eligibility must be checked against your verified transcript and study plan.";
-  } else if (
-    text.includes("internship") ||
-    text.includes("training")
-  ) {
-    reply =
-      "For internship planning, check the Internship Guidance page. You should confirm required hours, eligible internship types, registration courses, forms, and deadlines using official university sources.";
-  } else if (
-    text.includes("deadline") ||
-    text.includes("drop") ||
-    text.includes("registration")
-  ) {
-    reply =
-      "You can review the Deadlines page for planning tasks. Official registration and add/drop dates have not been connected yet, so please verify dates through the university's published announcements.";
-  } else if (
-    text.includes("section") ||
-    text.includes("schedule")
-  ) {
-    reply =
-      "To explore section changes, review the Course Schedules page. In the full system, I will compare published sections, available alternatives, and timetable clashes before suggesting an option.";
-  } else {
-    reply =
-      "I can help with academic planning, course recommendations, GPA scenarios, internships, deadlines, and university regulations. What would you like to explore?";
+/**
+ * Send a chat turn to the backend assistant endpoint (POST /api/v1/chat).
+ *
+ * The endpoint may respond either with a Server-Sent Events stream
+ * (Content-Type: text/event-stream) or with a single JSON object — this
+ * client handles both transparently, so the backend can start plain and
+ * switch to streaming later without any frontend change.
+ *
+ * Request body:
+ *   { "message": string, "history": Array<{ role, content }> }
+ *
+ * Expected SSE frames (backend contract):
+ *   data: {"delta": "partial text"}      // one per token/chunk
+ *   data: {"sources": [{ title, url }]}  // optional, usually near the end
+ *   data: [DONE]                          // terminates the stream
+ * OpenAI-style frames ({"choices":[{"delta":{"content": "..."}}]}) — e.g. a
+ * vLLM/TGI Colab endpoint proxied verbatim — are also understood.
+ *
+ * Expected non-streaming JSON:
+ *   { "content": string, "sources"?: Array<{ title, url }> }
+ *
+ * @param {string} message                              latest user message
+ * @param {object} [opts]
+ * @param {Array<{role:string, content:string}>} [opts.history] prior turns
+ * @param {(delta: string, fullText: string) => void} [opts.onToken]
+ *        invoked for each streamed chunk (SSE responses only)
+ * @param {AbortSignal} [opts.signal]                   optional abort signal
+ * @returns {Promise<{ role: string, content: string, sources: Array }>}
+ */
+export async function getAssistantResponse(message, opts = {}) {
+  const { history = [], onToken, signal } = opts;
+
+  const response = await fetch(CHAT_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream, application/json",
+    },
+    body: JSON.stringify({ message, history }),
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Chat request failed: ${response.status}`);
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 450));
+  const contentType = response.headers.get("content-type") || "";
 
+  if (contentType.includes("text/event-stream") && response.body) {
+    return readSseStream(response, onToken);
+  }
+
+  // Plain JSON response (non-streaming backend).
+  return normalizeResult(await response.json());
+}
+
+function normalizeResult(data = {}) {
   return {
     role: "assistant",
-    content: reply,
-    sources: [],
-    demo: true,
+    content: data.content ?? data.reply ?? data.message ?? "",
+    sources: Array.isArray(data.sources) ? data.sources : [],
   };
+}
+
+async function readSseStream(response, onToken) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  let buffer = "";
+  let content = "";
+  let sources = [];
+
+  const pushDelta = (delta) => {
+    if (!delta) return;
+    content += delta;
+    onToken?.(delta, content);
+  };
+
+  // eslint-disable-next-line no-constant-condition
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+
+    // SSE events are separated by a blank line; keep the trailing partial.
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+
+    for (const event of events) {
+      for (const line of event.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+
+        let parsed;
+        try {
+          parsed = JSON.parse(payload);
+        } catch {
+          // A raw, unwrapped text token.
+          pushDelta(payload);
+          continue;
+        }
+
+        if (typeof parsed.delta === "string") {
+          pushDelta(parsed.delta);
+        } else if (typeof parsed.token === "string") {
+          pushDelta(parsed.token);
+        } else if (typeof parsed.choices?.[0]?.delta?.content === "string") {
+          pushDelta(parsed.choices[0].delta.content);
+        }
+
+        if (Array.isArray(parsed.sources)) {
+          sources = parsed.sources;
+        }
+      }
+    }
+  }
+
+  return { role: "assistant", content, sources };
 }
