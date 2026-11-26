@@ -32,7 +32,20 @@ const CHAT_ENDPOINT = `${API_BASE_URL}/api/v1/chat`;
  * @returns {Promise<{ role: string, content: string, sources: Array }>}
  */
 export async function getAssistantResponse(message, opts = {}) {
-  const { history = [], onToken, signal } = opts;
+  const {
+    sessionId = null,
+    domain = null,
+    department = null,
+    academicYear = null,
+    onToken,
+    signal,
+  } = opts;
+
+  const payload = { message };
+  if (sessionId) payload.session_id = sessionId;
+  if (domain) payload.domain = domain;
+  if (department) payload.department = department;
+  if (academicYear) payload.academic_year = academicYear;
 
   const response = await fetch(CHAT_ENDPOINT, {
     method: "POST",
@@ -40,7 +53,7 @@ export async function getAssistantResponse(message, opts = {}) {
       "Content-Type": "application/json",
       Accept: "text/event-stream, application/json",
     },
-    body: JSON.stringify({ message, history }),
+    body: JSON.stringify(payload),
     signal,
   });
 
@@ -49,30 +62,53 @@ export async function getAssistantResponse(message, opts = {}) {
   }
 
   const contentType = response.headers.get("content-type") || "";
+  const headerSessionId = response.headers.get("x-session-id") || sessionId;
 
   if (contentType.includes("text/event-stream") && response.body) {
-    return readSseStream(response, onToken);
+    return readSseStream(response, onToken, headerSessionId);
   }
 
   // Plain JSON response (non-streaming backend).
-  return normalizeResult(await response.json());
+  return normalizeResult(await response.json(), headerSessionId);
 }
 
-function normalizeResult(data = {}) {
+function formatCitationsAsSources(citations = []) {
+  return citations.map((c, idx) => {
+    const num = c.index ?? idx + 1;
+    const sectionPart = c.section ? ` · ${c.section}` : "";
+    const pagesPart =
+      Array.isArray(c.page_numbers) && c.page_numbers.length > 0
+        ? ` (p. ${c.page_numbers.join(", ")})`
+        : "";
+    return {
+      title: `[${num}] ${c.source_file}${sectionPart}${pagesPart}`,
+      url: `#citation-${c.chunk_id || num}`,
+    };
+  });
+}
+
+function normalizeResult(data = {}, sessionId = null) {
+  const rawSources = Array.isArray(data.sources)
+    ? data.sources
+    : Array.isArray(data.citations)
+      ? formatCitationsAsSources(data.citations)
+      : [];
   return {
     role: "assistant",
     content: data.content ?? data.reply ?? data.message ?? "",
-    sources: Array.isArray(data.sources) ? data.sources : [],
+    sources: rawSources,
+    sessionId: data.session_id ?? sessionId,
   };
 }
 
-async function readSseStream(response, onToken) {
+async function readSseStream(response, onToken, initialSessionId = null) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
 
   let buffer = "";
   let content = "";
   let sources = [];
+  let resolvedSessionId = initialSessionId;
 
   const pushDelta = (delta) => {
     if (!delta) return;
@@ -108,7 +144,9 @@ async function readSseStream(response, onToken) {
           continue;
         }
 
-        if (typeof parsed.delta === "string") {
+        if (typeof parsed.text === "string") {
+          pushDelta(parsed.text);
+        } else if (typeof parsed.delta === "string") {
           pushDelta(parsed.delta);
         } else if (typeof parsed.token === "string") {
           pushDelta(parsed.token);
@@ -116,12 +154,23 @@ async function readSseStream(response, onToken) {
           pushDelta(parsed.choices[0].delta.content);
         }
 
-        if (Array.isArray(parsed.sources)) {
+        if (Array.isArray(parsed.citations)) {
+          sources = formatCitationsAsSources(parsed.citations);
+        } else if (Array.isArray(parsed.sources)) {
           sources = parsed.sources;
+        }
+
+        if (typeof parsed.session_id === "string") {
+          resolvedSessionId = parsed.session_id;
         }
       }
     }
   }
 
-  return { role: "assistant", content, sources };
+  return {
+    role: "assistant",
+    content,
+    sources,
+    sessionId: resolvedSessionId,
+  };
 }

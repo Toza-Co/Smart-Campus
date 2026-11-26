@@ -12,6 +12,7 @@ export default function useAssistant() {
   const [messages, setMessages] = useState([welcomeMessage]);
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState([]);
+  const [sessionId, setSessionId] = useState(null);
 
   async function sendMessage(text) {
     const content = text.trim();
@@ -23,12 +24,6 @@ export default function useAssistant() {
       role: "user",
       content,
     };
-
-    // Conversation history for the backend: prior real turns only,
-    // reduced to { role, content } and excluding the welcome card.
-    const priorHistory = messages
-      .filter((message) => message.id !== "welcome")
-      .map((message) => ({ role: message.role, content: message.content }));
 
     const assistantId = crypto.randomUUID();
 
@@ -48,10 +43,14 @@ export default function useAssistant() {
 
     try {
       const response = await getAssistantResponse(content, {
-        history: priorHistory,
+        sessionId,
         // Live token streaming: grow the assistant bubble as chunks arrive.
         onToken: (_delta, fullText) => updateAssistant({ content: fullText }),
       });
+
+      if (response.sessionId) {
+        setSessionId(response.sessionId);
+      }
 
       updateAssistant({
         content: response.content,
@@ -73,6 +72,7 @@ export default function useAssistant() {
       setHistory((previous) => [
         {
           id: crypto.randomUUID(),
+          sessionId,
           title:
             messages.find((message) => message.role === "user")
               ?.content.slice(0, 35) || "Conversation",
@@ -82,11 +82,13 @@ export default function useAssistant() {
       ]);
     }
 
+    setSessionId(null);
     setMessages([welcomeMessage]);
   }
 
   function openConversation(conversation) {
     setMessages(conversation.messages);
+    setSessionId(conversation.sessionId || null);
 
     setHistory((previous) =>
       previous.filter((item) => item.id !== conversation.id)
