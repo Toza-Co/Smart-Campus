@@ -23,7 +23,11 @@ COPY requirements.txt .
 # NOTE: --no-deps is intentionally NOT used: the full dependency tree must be
 # wheeled here so the runner stage can install fully offline (--no-index)
 # without needing compilers or network access.
-RUN pip wheel --no-cache-dir -r requirements.txt -w /install
+# Use the PyTorch CPU index so sentence-transformers resolves CPU-only torch
+# (~180 MB) instead of pulling 3+ GB of unused CUDA/NVIDIA wheels.
+RUN pip wheel --no-cache-dir \
+    --extra-index-url https://download.pytorch.org/whl/cpu \
+    -r requirements.txt -w /install
 
 # -----------------------------------------------------------------------------
 # Stage 2: Runner - minimal runtime image, non-root
@@ -36,7 +40,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 # Runtime-only system packages: curl (health check) + libpq5 (Postgres client lib)
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl libpq5 \
+    && apt-get install -y --no-install-recommends curl libpq5 fonts-dejavu-core \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -73,4 +77,4 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
 # hands PID 1 to the CMD so signals (docker stop) still reach uvicorn directly.
 ENTRYPOINT ["sh", "-c", "python -m app.core.config && exec \"$@\"", "--"]
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

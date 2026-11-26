@@ -1,6 +1,5 @@
 # =============================================================================
 # Smart Campus - Docker build context exclusions
-# NOTE: Keep backend/.dockerignore and cv_service/.dockerignore IDENTICAL.
 # =============================================================================
 
 # --- Python bytecode / caches ------------------------------------------------
@@ -32,8 +31,18 @@ ENV/
 .coverage
 htmlcov/
 
-# --- Docs not required at runtime --------------------------------------------
+# --- Local data artifacts (keep raw PDFs, spreadsheets & extracted text out) --
+data/raw
+data/extracted
+*.xlsx
+*.xls
+*.pdf
+*.sqlite3
+*.db
+
+# --- Docs not required at runtime (keep tracked ingestion markdown corpus) ---
 *.md
+!data/ingest/**/*.md
 
 # --- Docker meta files (not needed inside the image) -------------------------
 Dockerfile*

@@ -16,6 +16,14 @@ from typing import Protocol
 
 from app.core.config import settings
 
+# bge-m3 supports a much longer context than the chunker's 600-token content
+# cap.  The embedder adds <s> and </s> and defect B prepends a hoisted label
+# sentence, so the text the model sees can be longer than the stored content.
+# A corpus audit found two chunks at 602 and 622 tokens with special tokens
+# when this was 600; 768 leaves room for the maximum hoisted prefix (48 words)
+# without changing the model or truncating the tail of a table.
+EMBED_MAX_SEQ_LENGTH = 768
+
 
 class Embedder(Protocol):
     """Minimal embedding interface used across the ingestion pipeline."""
@@ -49,9 +57,15 @@ class BgeM3Embedder:
         model: "SentenceTransformer" = SentenceTransformer(
             settings.EMBEDDING_MODEL, device="cpu"
         )
-        # bge-m3 needs long-context support for ~500-token chunks.
-        model.max_seq_length = 600
-        actual_dim = int(model.get_sentence_embedding_dimension())
+        # bge-m3 needs long-context support for ~500-token chunks.  This is
+        # deliberately above the chunker's 600-token content cap because the
+        # embedder sees content + hoisted labels + <s>/</s>.
+        model.max_seq_length = EMBED_MAX_SEQ_LENGTH
+        actual_dim = model.get_sentence_embedding_dimension()
+        if actual_dim is None:
+            raise RuntimeError(
+                "Could not determine the embedding dimension from the model"
+            )
         if actual_dim != settings.EMBEDDING_DIM:
             raise RuntimeError(
                 f"embedding model {settings.EMBEDDING_MODEL!r} produced "

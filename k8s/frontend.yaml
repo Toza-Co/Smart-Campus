@@ -30,6 +30,11 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
+            - name: VITE_API_BASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: smartcampus-config
+                  key: VITE_API_BASE_URL
             - name: NEXT_PUBLIC_API_URL
               valueFrom:
                 configMapKeyRef:

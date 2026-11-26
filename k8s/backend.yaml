@@ -21,87 +21,44 @@ spec:
         app.kubernetes.io/component: backend
         app.kubernetes.io/environment: staging
     spec:
+      initContainers:
+        - name: migrate
+          image: smartcampus-backend:staging
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "app.db.migrate"]
+          envFrom:
+            - configMapRef:
+                name: smartcampus-config
+            - secretRef:
+                name: smartcampus-secrets
       containers:
         - name: backend
           image: smartcampus-backend:staging
           imagePullPolicy: IfNotPresent
+          args:
+            - uvicorn
+            - app.main:app
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8000"
+            - --workers
+            - "1"
           ports:
             - name: http
               containerPort: 8000
               protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: smartcampus-config
+            - secretRef:
+                name: smartcampus-secrets
           env:
-            - name: ENVIRONMENT
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: ENVIRONMENT
-            - name: DEBUG
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: DEBUG
-            - name: LOG_LEVEL
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: LOG_LEVEL
-            - name: POSTGRES_SERVER
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: POSTGRES_SERVER
-            - name: POSTGRES_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: POSTGRES_PORT
-            - name: POSTGRES_DB
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: POSTGRES_DB
-            - name: POSTGRES_USER
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: POSTGRES_USER
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: smartcampus-secrets
-                  key: POSTGRES_PASSWORD
-            - name: DATABASE_URL
-              value: "postgresql+asyncpg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_SERVER):$(POSTGRES_PORT)/$(POSTGRES_DB)"
-            - name: OPENAI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: smartcampus-secrets
-                  key: OPENAI_API_KEY
-            - name: HUGGINGFACE_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: smartcampus-secrets
-                  key: HUGGINGFACE_API_KEY
-            - name: DEFAULT_LLM_MODEL
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: DEFAULT_LLM_MODEL
-            - name: DEFAULT_EMBEDDING_MODEL
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: DEFAULT_EMBEDDING_MODEL
-            - name: BACKEND_HOST
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: BACKEND_HOST
-            - name: BACKEND_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: smartcampus-config
-                  key: BACKEND_PORT
+            - name: HF_HOME
+              value: "/home/appuser/.cache/huggingface"
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /home/appuser/.cache/huggingface
           livenessProbe:
             httpGet:
               path: /api/v1/health
@@ -120,11 +77,15 @@ spec:
             failureThreshold: 3
           resources:
             requests:
-              cpu: 200m
-              memory: 256Mi
-            limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 2Gi
+            limits:
+              cpu: 2000m
+              memory: 4Gi
+      volumes:
+        - name: hf-cache
+          persistentVolumeClaim:
+            claimName: hf-cache-pvc
 ---
 apiVersion: v1
 kind: Service

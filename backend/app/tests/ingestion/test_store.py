@@ -10,20 +10,44 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import asyncpg
 import pytest
 import pytest_asyncio
 
 from app.core.config import settings
-from app.ingestion.chunker import TokenCounter
+from app.ingestion.chunker import Chunk, TokenCounter
 from app.ingestion.embedder import FakeEmbedder, assert_embedding_dim
-from app.ingestion.run import dry_run, ingest
+from app.ingestion.run import dry_run, ingest, record_hash
 from app.ingestion.store import (
     KnowledgeStore,
+    _candidate_dsns,
     apply_migration,
     chunk_id,
-    content_hash,
     create_pool,
 )
+
+
+async def _prepare_test_database(dsn: str) -> None:
+    """Ensure the pgvector extension exists (the pool codec needs it)."""
+    last_err: Exception | None = None
+    conn: asyncpg.Connection | None = None
+    for cand in _candidate_dsns(dsn):
+        try:
+            conn = await asyncpg.connect(cand, timeout=3.0)
+            break
+        except (OSError, asyncpg.PostgresError, asyncpg.InterfaceError) as err:
+            last_err = err
+            continue
+
+    if conn is None:
+        if last_err is not None:
+            raise last_err
+        raise RuntimeError(f"Could not connect to any candidate DSN for {dsn}")
+
+    try:
+        await conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    finally:
+        await conn.close()
 
 
 @pytest.fixture
@@ -37,11 +61,15 @@ def small_chunks(monkeypatch: pytest.MonkeyPatch) -> None:
 async def store() -> AsyncIterator[KnowledgeStore]:
     dsn = settings.DATABASE_URL
     assert dsn is not None
+    await _prepare_test_database(dsn)
     pool = await create_pool(dsn)
-    await apply_migration(pool)
-    await pool.execute("TRUNCATE campus_knowledge")
-    yield KnowledgeStore(pool)
-    await pool.close()
+    try:
+        await apply_migration(pool)
+        await pool.execute("TRUNCATE campus_knowledge")
+        yield KnowledgeStore(pool)
+    finally:
+        await pool.execute("TRUNCATE campus_knowledge")
+        await pool.close()
 
 
 def _make_file(directory: Path, name: str, n_sentences: int) -> Path:
@@ -84,7 +112,12 @@ async def test_first_run_inserts_all_metadata(
         assert row["source_file"] == "doc.md"
         assert row["chunk_id"] == chunk_id("doc.md", row["chunk_index"])
         assert row["content"]
-        assert row["content_hash"] == content_hash(row["content"])
+        # The stored hash covers the embedded text (and a version marker), not
+        # just the body, so a label-hoisting change re-embeds on its own.
+        chunk = Chunk(row["chunk_index"], row["content"], row["token_count"])
+        assert row["content_hash"] == record_hash(
+            row["content"], chunk.embedding_text
+        )
         assert row["language"] in ("ar", "en", "mixed")
         assert row["token_count"] > 0
         assert row["embedding"] is not None
@@ -223,3 +256,31 @@ def test_wrong_dimension_rejected() -> None:
         assert_embedding_dim([0.1, 0.2, 0.3], settings.EMBEDDING_DIM)
     # The correct dimension passes validation.
     assert_embedding_dim([0.0] * settings.EMBEDDING_DIM, settings.EMBEDDING_DIM)
+
+
+@pytest.mark.asyncio
+async def test_page_metadata_round_trip(
+    store: KnowledgeStore, tmp_path: Path, tokenizer: TokenCounter, small_chunks: None
+) -> None:
+    (tmp_path / "doc.md").write_text(
+        "<!-- Page 1 -->\n\nFirst page text.\n\n"
+        "<!-- Page 2 -->\n\nSecond page text.",
+        encoding="utf-8",
+    )
+    await ingest(
+        tmp_path,
+        domain="advising",
+        department="CS",
+        academic_year="2024-2025",
+        store=store,
+        tokenizer=tokenizer,
+        embedder=FakeEmbedder(),
+        prune=True,
+        batch_size=8,
+    )
+    rows = await store._pool.fetch(
+        "SELECT page_start, page_end FROM campus_knowledge ORDER BY chunk_index"
+    )
+    assert rows
+    assert rows[0]["page_start"] == 1
+    assert rows[0]["page_end"] == 2

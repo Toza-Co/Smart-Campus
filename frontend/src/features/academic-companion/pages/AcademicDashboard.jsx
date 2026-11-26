@@ -1,5 +1,6 @@
+import AcademicHero from "../components/AcademicHero";
 import { Link, useNavigate } from "react-router-dom";
-
+import Reveal from "../components/Reveal";
 import {
   Bot,
   ArrowRight,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   ClipboardList,
 } from "lucide-react";
+import AcademicInsights from "../components/AcademicInsights";
 
 import Card from "../../../components/ui/Card";
 import { student } from "../data/mockCourses";
@@ -22,12 +24,6 @@ const quickActions = [
     description: "Explore course recommendations and GPA scenarios.",
     icon: BookOpen,
     path: "/academic-companion/courses",
-  },
-  {
-    title: "Study Plan",
-    description: "Review your degree progress and remaining courses.",
-    icon: GraduationCap,
-    path: "/academic-companion/study-plan",
   },
   {
     title: "Internship Guidance",
@@ -49,6 +45,7 @@ const suggestedQuestions = [
   "What are the internship requirements?",
 ];
 
+
 export default function AcademicDashboard() {
   const navigate = useNavigate();
 
@@ -58,180 +55,176 @@ export default function AcademicDashboard() {
 
   return (
     <div className="academic-page dashboard-page">
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">ACADEMIC COMPANION</p>
-          <h1>Welcome back, {student.name} 👋</h1>
-          <p>Your personalized academic planning workspace.</p>
+      {/* New animated hero */}
+      <AcademicHero />
+
+      {/* Welcome heading */}
+      <Reveal delay={0.1}>
+        <div className="page-heading">
+          <div>
+            <p className="eyebrow">ACADEMIC COMPANION</p>
+            <h1>Welcome back, {student.name} 👋</h1>
+            <p>Your personalized academic planning workspace.</p>
+          </div>
+
+          <span className="demo-tag">Sample student data</span>
         </div>
-
-        <span className="demo-tag">Sample student data</span>
-      </div>
-
-      <section className="academic-hero">
-        <div className="hero-content">
-          <span className="hero-kicker">
-            <Sparkles size={16} />
-            YOUR AI ACADEMIC GUIDE
-          </span>
-
-          <h2>Plan smarter. Study confidently.</h2>
-
-          <p>
-            Explore courses, compare GPA scenarios, understand
-            internship requirements, and ask academic questions
-            in one place.
-          </p>
-
-          <Link
-            className="hero-button"
-            to="/academic-companion/assistant"
-          >
-            <Bot size={20} />
-            Ask NU Assistant
-            <ArrowRight size={18} />
-          </Link>
-        </div>
-
-        <div className="hero-illustration">
-          <div className="robot-circle">
-            <Bot size={84} strokeWidth={1.4} />
-          </div>
-          <div className="floating-note">
-            <Sparkles size={16} />
-            Here to help!
-          </div>
-        </div>
-      </section>
-
-      <div className="stats-grid">
-        <Card className="stat-card">
-          <div className="stat-icon blue">
-            <TrendingUp size={23} />
-          </div>
-
-          <span>Current GPA</span>
-          <strong>{student.currentGPA.toFixed(2)}</strong>
-          <small>Illustrative GPA · 4.0 scale</small>
-        </Card>
-
-        <Card className="stat-card">
-          <div className="stat-icon teal">
-            <GraduationCap size={23} />
-          </div>
-
-          <span>Completed Credits</span>
-          <strong>{student.completedCredits}</strong>
-          <small>of {student.requiredCredits} sample credits</small>
-        </Card>
-
-        <Card className="stat-card">
-          <div className="stat-icon purple">
-            <ClipboardList size={23} />
-          </div>
-
-          <span>Degree Progress</span>
-          <strong>{progress}%</strong>
-
-          <div className="progress-track">
-            <div style={{ width: `${progress}%` }} />
-          </div>
-        </Card>
-      </div>
-
-      <div className="dashboard-grid">
-        <section>
-          <div className="section-heading">
-            <h2>Explore Academic Tools</h2>
-            <span>Choose where to begin</span>
-          </div>
-
-          <div className="quick-actions-grid">
-            {quickActions.map(({ title, description, icon: Icon, path }) => (
-              <Link key={title} to={path} className="quick-action-card">
-                <div className="quick-action-icon">
-                  <Icon size={24} />
-                </div>
-
-                <h3>{title}</h3>
-                <p>{description}</p>
-
-                <span className="quick-action-link">
-                  Explore <ArrowRight size={16} />
-                </span>
-              </Link>
-            ))}
-          </div>
-
-          <Card className="suggested-questions">
-            <div className="section-heading">
-              <h2>Ask NU Assistant</h2>
-              <Bot size={24} color="#087BF5" />
+      </Reveal>
+      <AcademicInsights student={student} deadlines={deadlines} />
+      {/* Animated statistics cards */}
+      <Reveal delay={0.1}>
+        <div className="stats-grid">
+          <Card className="stat-card ac-interactive-card">
+            <div className="stat-icon blue">
+              <TrendingUp size={23} />
             </div>
 
-            <p>Not sure what to ask? Try one of these questions.</p>
+            <span>Current GPA</span>
+            <strong>{student.currentGPA.toFixed(2)}</strong>
+            <small>Illustrative GPA · 4.0 scale</small>
+          </Card>
 
-            <div className="question-list">
-              {suggestedQuestions.map((question) => (
-                <button
-                  key={question}
-                  onClick={() =>
-                    navigate("/academic-companion/assistant", {
-                      state: { suggestedQuestion: question },
-                    })
-                  }
-                >
-                  <span>{question}</span>
-                  <ArrowRight size={16} />
-                </button>
-              ))}
+          <Card className="stat-card ac-interactive-card">
+            <div className="stat-icon teal">
+              <GraduationCap size={23} />
+            </div>
+
+            <span>Completed Credits</span>
+            <strong>{student.completedCredits}</strong>
+            <small>
+              of {student.requiredCredits} sample credits
+            </small>
+          </Card>
+
+          <Card className="stat-card ac-interactive-card">
+            <div className="stat-icon purple">
+              <ClipboardList size={23} />
+            </div>
+
+            <span>Degree Progress</span>
+            <strong>{progress}%</strong>
+
+            <div className="progress-track">
+              <div style={{ width: `${progress}%` }} />
             </div>
           </Card>
+        </div>
+      </Reveal>
+
+      {/* Main dashboard content */}
+      <div className="dashboard-grid">
+        <section>
+          {/* Academic tools */}
+          <Reveal delay={0.15}>
+            <div className="section-heading">
+              <h2>Explore Academic Tools</h2>
+              <span>Choose where to begin</span>
+            </div>
+
+            <div className="quick-actions-grid">
+              {quickActions.map(
+                ({ title, description, icon: Icon, path }) => (
+                  <Link
+                    key={title}
+                    to={path}
+                    className="quick-action-card ac-interactive-card"
+                  >
+                    <div className="quick-action-icon">
+                      <Icon size={24} />
+                    </div>
+
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+
+                    <span className="quick-action-link">
+                      Explore <ArrowRight size={16} />
+                    </span>
+                  </Link>
+                )
+              )}
+            </div>
+          </Reveal>
+
+          {/* Suggested AI questions */}
+          <Reveal delay={0.2}>
+            <Card className="suggested-questions ac-interactive-card">
+              <div className="section-heading">
+                <h2>Ask NU Assistant</h2>
+                <Bot size={24} color="#087BF5" />
+              </div>
+
+              <p>
+                Not sure what to ask? Try one of these questions.
+              </p>
+
+              <div className="question-list">
+                {suggestedQuestions.map((question) => (
+                  <button
+                    key={question}
+                    onClick={() =>
+                      navigate("/academic-companion/assistant", {
+                        state: { suggestedQuestion: question },
+                      })
+                    }
+                  >
+                    <span>{question}</span>
+                    <ArrowRight size={16} />
+                  </button>
+                ))}
+              </div>
+            </Card>
+          </Reveal>
         </section>
 
         <aside>
-          <Card className="deadline-widget">
-            <div className="section-heading">
-              <h2>Planning Reminders</h2>
-              <CalendarDays size={21} color="#087BF5" />
-            </div>
-
-            {deadlines.map((deadline) => (
-              <div key={deadline.id} className="deadline-item">
-                <div className="deadline-dot" />
-
-                <div>
-                  <h4>{deadline.title}</h4>
-                  <p>{deadline.date}</p>
-                  <small>{deadline.category}</small>
-                </div>
+          {/* Planning reminders */}
+          <Reveal delay={0.2}>
+            <Card className="deadline-widget ac-interactive-card">
+              <div className="section-heading">
+                <h2>Planning Reminders</h2>
+                <CalendarDays size={21} color="#087BF5" />
               </div>
-            ))}
 
-            <Link
-              className="text-link"
-              to="/academic-companion/deadlines"
-            >
-              View all reminders <ArrowRight size={16} />
-            </Link>
-          </Card>
+              {deadlines.map((deadline) => (
+                <div key={deadline.id} className="deadline-item">
+                  <div className="deadline-dot" />
 
-          <Card className="tip-card">
-            <div className="tip-icon">
-              <Sparkles size={22} />
-            </div>
+                  <div>
+                    <h4>{deadline.title}</h4>
+                    <p>{deadline.date}</p>
+                    <small>{deadline.category}</small>
+                  </div>
+                </div>
+              ))}
 
-            <h3>Academic Planning Tip</h3>
+              <Link
+                className="text-link"
+                to="/academic-companion/deadlines"
+              >
+                View all reminders <ArrowRight size={16} />
+              </Link>
+            </Card>
+          </Reveal>
 
-            <p>
-              Before selecting courses, review prerequisites,
-              workload, and schedule conflicts together.
-            </p>
+          {/* Academic planning tip */}
+          <Reveal delay={0.3}>
+            <Card className="tip-card ac-interactive-card">
+              <div className="tip-icon">
+                <Sparkles size={22} />
+              </div>
 
-            <Link to="/academic-companion/courses">
-              Open Course Planner →
-            </Link>
-          </Card>
+              <h3>Academic Planning Tip</h3>
+
+              <p>
+                Before selecting courses, review prerequisites,
+                workload, and schedule conflicts together.
+              </p>
+
+              <Link to="/academic-companion/courses">
+                Open Course Planner →
+              </Link>
+            </Card>
+          </Reveal>
         </aside>
       </div>
     </div>
