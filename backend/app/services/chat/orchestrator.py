@@ -33,6 +33,8 @@ from app.services.chat.protocols import (
     PromptBuilder,
     RetrievalFilters,
 )
+from app.services.router.messages import ROUTER_FIXED_PROMPT_VERSION, get_fixed_message
+from app.services.router.types import RouteAction
 
 logger = logging.getLogger("smartcampus.chat")
 
@@ -151,6 +153,64 @@ class DefaultChatOrchestrator:
                 turn.message, turn.hint_domain, turn.history
             )
             route_ms = (time.perf_counter() - t_route) * 1000.0
+
+            # 1b. Non-retrieval router actions (Task 3.4: clarify, refuse_out_of_scope,
+            #     general_reply, unsupported_yet) bypass retrieval and the LLM.
+            decision_action = getattr(decision, "action", RouteAction.RETRIEVE)
+            if decision_action in (
+                RouteAction.CLARIFY,
+                RouteAction.REFUSE_OUT_OF_SCOPE,
+                RouteAction.GENERAL_REPLY,
+                RouteAction.UNSUPPORTED_YET,
+            ):
+                fixed_text = getattr(
+                    decision, "response_text", None
+                ) or get_fixed_message(
+                    decision_action,
+                    getattr(decision, "language", detect_language(turn.message)),
+                    turn.message,
+                )
+                assert fixed_text is not None
+                prompt_version = ROUTER_FIXED_PROMPT_VERSION
+                accumulated_parts.append(fixed_text)
+                token_count = 1
+                first_token_ms = (time.perf_counter() - turn_start) * 1000.0
+
+                yield TokenEvent(text=fixed_text)
+                yield CitationsEvent(citations=[])
+
+                latency_ms = max(0, int((time.perf_counter() - turn_start) * 1000.0))
+                record = await self._persist_turn_output(
+                    turn=turn,
+                    content=fixed_text,
+                    citations=[],
+                    prompt_version=prompt_version,
+                    token_count=token_count,
+                    latency_ms=latency_ms,
+                )
+                persisted = True
+                logger.info(
+                    "chat turn completed (router_fixed): session_id=%s "
+                    "user_message_id=%s message_id=%s msg_chars=%d domain=%s "
+                    "intent=%s action=%s route_ms=%.2f total_ms=%d",
+                    turn.session_id,
+                    turn.user_message_id,
+                    record.id if record else None,
+                    len(turn.message),
+                    decision.domain,
+                    decision.intent,
+                    decision_action.value,
+                    route_ms,
+                    latency_ms,
+                )
+                if record is not None:
+                    yield DoneEvent(
+                        session_id=turn.session_id,
+                        user_message_id=turn.user_message_id,
+                        message_id=record.id,
+                        latency_ms=latency_ms,
+                    )
+                return
 
             # 2. Retrieve relevant context chunks
             t_retrieve = time.perf_counter()
