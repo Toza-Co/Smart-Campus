@@ -104,7 +104,7 @@ spec:
             failureThreshold: 3
           # Measured in docs/embedder_warmup.md (Docker, --cpus 2 --memory 4g):
           # process peak RSS 2.0-2.1 GiB (load + long/concurrent queries);
-          # cold-start cgroup peak 3.8 GiB, mostly reclaimable page cache from
+          # cold-start cgroup peak 3.0 GiB, mostly reclaimable page cache from
           # writing the 2.1 GiB download; idle 0.06 cores; encoding saturates
           # 2 cores. Keep limits.cpu equal to OMP_NUM_THREADS above.
           resources:
