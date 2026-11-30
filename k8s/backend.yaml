@@ -21,6 +21,16 @@ spec:
         app.kubernetes.io/component: backend
         app.kubernetes.io/environment: staging
     spec:
+      # The image runs as appuser (uid/gid 1001). fsGroup makes the hf-cache PVC
+      # group-writable for that user (a fresh volume is usually root-owned);
+      # OnRootMismatch skips the recursive chown once ownership is right, so a
+      # ~2.3 GB cache is not re-walked on every start.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
       initContainers:
         - name: migrate
           image: smartcampus-backend:staging
@@ -56,31 +66,53 @@ spec:
           env:
             - name: HF_HOME
               value: "/home/appuser/.cache/huggingface"
+            # torch sizes its thread pool from the node's core count, not the
+            # cgroup CPU limit; match it to limits.cpu to avoid throttling.
+            - name: OMP_NUM_THREADS
+              value: "2"
+            - name: MKL_NUM_THREADS
+              value: "2"
+            - name: TOKENIZERS_PARALLELISM
+              value: "false"
           volumeMounts:
             - name: hf-cache
               mountPath: /home/appuser/.cache/huggingface
+          # Liveness and startup only check that uvicorn answers HTTP; neither
+          # looks at the model or the database, so a slow model download or
+          # load never restarts the container. Model state gates readiness only.
+          startupProbe:
+            httpGet:
+              path: /api/v1/health/live
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24  # 2 min for uvicorn to start listening
           livenessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/live
               port: 8000
-            initialDelaySeconds: 15
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+          # 503 while bge-m3 is warming up / failed, or the database is down.
           readinessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/health/ready
               port: 8000
-            initialDelaySeconds: 5
             periodSeconds: 5
-            timeoutSeconds: 5
+            timeoutSeconds: 3  # the endpoint caps its DB check at 2 s
             failureThreshold: 3
+          # Measured in docs/embedder_warmup.md (Docker, --cpus 2 --memory 4g):
+          # process peak RSS 2.0-2.1 GiB (load + long/concurrent queries);
+          # cold-start cgroup peak 3.8 GiB, mostly reclaimable page cache from
+          # writing the 2.1 GiB download; idle 0.06 cores; encoding saturates
+          # 2 cores. Keep limits.cpu equal to OMP_NUM_THREADS above.
           resources:
             requests:
-              cpu: 500m
-              memory: 2Gi
+              cpu: "1"
+              memory: 2560Mi
             limits:
-              cpu: 2000m
+              cpu: "2"
               memory: 4Gi
       volumes:
         - name: hf-cache
