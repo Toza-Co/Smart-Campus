@@ -54,10 +54,10 @@ backend/app/
 │   ├── __init__.py
 │   ├── chat/               # Pluggable chat orchestration package (Task 7.2)
 │   │   ├── __init__.py
-│   │   ├── defaults.py     # PassthroughRouter, DefaultContextRetriever, Depends factories
+│   │   ├── defaults.py     # PassthroughRouter, DefaultContextRetriever (+ Reranker), Depends factories
 │   │   ├── events.py       # TokenEvent, CitationsEvent, DoneEvent, ErrorEvent
 │   │   ├── orchestrator.py # DefaultChatOrchestrator with shielded finally persistence
-│   │   ├── protocols.py    # IntentRouter, ContextRetriever, PromptBuilder, ChatRepository
+│   │   ├── protocols.py    # IntentRouter, ContextRetriever, PromptBuilder, ChatRepository, ContextRetrievalOutcome
 │   │   └── sse.py          # Single-line SSE encoder, frame parser, and `: ping` heartbeat
 │   ├── course_codes.py
 │   ├── course_registry.py
@@ -66,6 +66,7 @@ backend/app/
 │   ├── embedding_client.py # Async QueryEmbedder (LocalQueryEmbedder & FakeQueryEmbedder)
 │   ├── prereq_eligibility.py
 │   ├── prereq_parser.py
+│   ├── reranker.py         # Pluggable Reranker protocol, BGEReranker, NoOpReranker, threshold filtering (Task 3.8)
 │   └── retrieval.py        # RetrievalService over campus_knowledge (pgvector)
 └── tests/                  # Unit and integration test suites
     ├── api/
