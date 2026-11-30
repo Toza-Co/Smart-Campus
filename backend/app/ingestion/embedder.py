@@ -12,6 +12,7 @@ tests so they never touch the network or load a model.
 from __future__ import annotations
 
 import hashlib
+import os
 from typing import Protocol
 
 from app.core.config import settings
@@ -51,11 +52,20 @@ class BgeM3Embedder:
     """
 
     def __init__(self) -> None:
+        # bge-m3 ships only pytorch_model.bin. After loading a .bin file,
+        # transformers starts a background thread that downloads
+        # model.safetensors from a community conversion PR (refs/pr/N), not from
+        # the pinned revision: ~2.2 GB of extra traffic and cache on every
+        # online start. The pinned .bin is what gets loaded, so turn it off.
+        os.environ.setdefault("DISABLE_SAFETENSORS_CONVERSION", "1")
+
         # Imported lazily so tests/CI never download sentence-transformers.
         from sentence_transformers import SentenceTransformer
 
         model: "SentenceTransformer" = SentenceTransformer(
-            settings.EMBEDDING_MODEL, device="cpu"
+            settings.EMBEDDING_MODEL,
+            device="cpu",
+            revision=settings.EMBEDDING_MODEL_REVISION or None,
         )
         # bge-m3 needs long-context support for ~500-token chunks.  This is
         # deliberately above the chunker's 600-token content cap because the

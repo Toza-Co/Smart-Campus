@@ -1,21 +1,46 @@
-"""Health check endpoint used by container and cluster probes."""
+"""Health endpoints used by container and cluster probes.
 
-from typing import Any
+* ``GET /api/v1/health/live``: liveness. 200 while the process can answer HTTP.
+  Checks neither the database nor the model, so a slow model load never makes
+  Kubernetes restart the container.
+* ``GET /api/v1/health/ready``: readiness. 200 only when the embedder reports
+  ``ready`` and the database answers ``SELECT 1`` within a short timeout;
+  otherwise 503. The body names each check's state but never exception text,
+  hostnames or connection strings.
+* ``GET /api/v1/health``: legacy database-only check, kept unchanged for the
+  Docker ``HEALTHCHECK``, Compose and the README.
+"""
 
-from fastapi import APIRouter, Depends
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.db.session import DB_UNAVAILABLE_ERRORS, DatabaseUnavailableError, get_db
+from app.services.embedding_client import EmbedderStatus
+
+logger = logging.getLogger("smartcampus.health")
 
 router = APIRouter(tags=["health"])
 
-# Upper bound for the probe query so a hung database fails fast with 503.
+# Upper bound for the legacy probe query so a hung database fails fast with 503.
 HEALTH_QUERY_TIMEOUT_SECONDS = 5.0
+
+# Readiness covers pool acquire + SELECT 1. Kept well under the probe's
+# timeoutSeconds so the probe gets a clean 503 instead of a client timeout.
+READY_DB_TIMEOUT_SECONDS = 2.0
+
+DatabaseStatus = Literal["ok", "unavailable"]
 
 
 @router.get("/health")
 async def health_check(conn: Any = Depends(get_db)) -> dict[str, str]:
-    """Readiness probe: returns 200 only if the database answers ``SELECT 1``."""
+    """Legacy check: returns 200 only if the database answers ``SELECT 1``."""
     try:
         await conn.fetchval("SELECT 1", timeout=HEALTH_QUERY_TIMEOUT_SECONDS)
     except DB_UNAVAILABLE_ERRORS as exc:
@@ -25,3 +50,57 @@ async def health_check(conn: Any = Depends(get_db)) -> dict[str, str]:
         "service": settings.SERVICE_NAME,
         "environment": settings.ENVIRONMENT,
     }
+
+
+@router.get("/health/live")
+async def liveness() -> dict[str, str]:
+    """Liveness probe: the event loop is running and answering requests."""
+    return {"status": "alive", "service": settings.SERVICE_NAME}
+
+
+def _embedder_status(request: Request) -> EmbedderStatus:
+    embedder = getattr(request.app.state, "embedder", None)
+    if embedder is None:
+        return "warming_up"
+    status: EmbedderStatus = embedder.status
+    return status
+
+
+async def _database_status(request: Request) -> DatabaseStatus:
+    pool = getattr(request.app.state, "db_pool", None)
+    if pool is None:
+        return "unavailable"
+
+    async def _probe() -> None:
+        conn = await pool.acquire()
+        try:
+            await conn.fetchval("SELECT 1")
+        finally:
+            await pool.release(conn)
+
+    try:
+        await asyncio.wait_for(_probe(), timeout=READY_DB_TIMEOUT_SECONDS)
+    except Exception as exc:  # any failure means "not ready"; never echo it
+        logger.warning("readiness database check failed: %s", type(exc).__name__)
+        return "unavailable"
+    return "ok"
+
+
+@router.get(
+    "/health/ready",
+    responses={503: {"description": "Embedder not ready or database unavailable."}},
+)
+async def readiness(request: Request) -> JSONResponse:
+    """Readiness probe: 200 when the embedder is ready and the database is up."""
+    embedder = _embedder_status(request)
+    database = await _database_status(request)
+    ready = embedder == "ready" and database == "ok"
+    return JSONResponse(
+        status_code=200 if ready else 503,
+        content={
+            "status": "ready" if ready else "not_ready",
+            "service": settings.SERVICE_NAME,
+            "checks": {"embedder": embedder, "database": database},
+        },
+        headers={"Cache-Control": "no-store"},
+    )

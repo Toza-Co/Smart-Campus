@@ -448,6 +448,8 @@ async def _run_single_query(args: argparse.Namespace) -> int:
     try:
         await apply_migration(pool)
         embedder = _select_single_embedder(args.backend)
+        # embed_query never loads the model itself (Task 1.7): load it first.
+        await embedder.warmup()
         service = RetrievalService(pool=pool, embedder=embedder, app_settings=settings)
         domain = cast(DomainName | None, args.domain)
         result = await service.search_with_timings(
@@ -494,8 +496,10 @@ async def _benchmark_backend(
     top_k: int = 5,
 ) -> dict[str, float]:
     service = RetrievalService(pool=pool, embedder=embedder, app_settings=settings)
+    # embed_query never loads the model itself (Task 1.7): load it first.
+    await embedder.warmup()
 
-    # Cold first query (includes model load for LocalQueryEmbedder)
+    # Cold first query (first encode after the model load)
     first_q, first_dom = _BENCHMARK_QUERIES[0]
     cold = await service.search_with_timings(first_q, domain=first_dom, top_k=top_k)
 
@@ -625,6 +629,7 @@ async def _run_smoke(args: argparse.Namespace) -> int:
     embedder = _select_single_embedder(args.backend)
     try:
         await apply_migration(pool)
+        await embedder.warmup()
         service = RetrievalService(pool=pool, embedder=embedder, app_settings=settings)
         ingested = await _ingested_domains(pool)
         if args.domain:
