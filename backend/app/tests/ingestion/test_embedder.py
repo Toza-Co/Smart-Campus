@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from types import SimpleNamespace
 
@@ -112,3 +113,15 @@ def test_bge_m3_embedder_passes_pinned_revision(
     monkeypatch.setattr(settings, "EMBEDDING_MODEL_REVISION", "")
     BgeM3Embedder()
     assert loaded_revisions == ["abc123", None]
+
+
+def test_bge_m3_embedder_disables_safetensors_auto_conversion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # setenv first so monkeypatch restores the original state at teardown.
+    monkeypatch.setenv("DISABLE_SAFETENSORS_CONVERSION", "0")
+    monkeypatch.delenv("DISABLE_SAFETENSORS_CONVERSION")
+    _install_fake_sentence_transformer(monkeypatch, settings.EMBEDDING_DIM)
+    BgeM3Embedder()
+
+    assert os.environ["DISABLE_SAFETENSORS_CONVERSION"] == "1"
