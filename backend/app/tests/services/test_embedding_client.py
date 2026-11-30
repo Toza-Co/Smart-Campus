@@ -5,18 +5,21 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import pytest
 
 from app.core.config import settings
 from app.services.embedding_client import (
+    WARMUP_PROBE_TEXT,
+    EmbedderNotReadyError,
     FakeQueryEmbedder,
     LocalQueryEmbedder,
     QueryEmbedder,
     get_embedder,
     prepare_query_text,
     validate_embedding_vector,
+    warmup_with_retry,
 )
 
 
@@ -80,15 +83,19 @@ async def test_local_embedder_runs_off_event_loop_thread() -> None:
         return stub
 
     embedder = LocalQueryEmbedder(embedder_factory=_factory)
+    await embedder.warmup()
     vec = await embedder.embed_query("  What are the graduation requirements?  ")
 
     assert len(vec) == settings.EMBEDDING_DIM
     assert len(created) == 1
     stub = created[0]
     assert stub.init_thread_id != event_loop_thread
-    assert stub.embed_thread_ids == [stub.embed_thread_ids[0]]
-    assert stub.embed_thread_ids[0] != event_loop_thread
-    assert stub.calls == [["What are the graduation requirements?"]]
+    assert len(stub.embed_thread_ids) == 2
+    assert event_loop_thread not in stub.embed_thread_ids
+    assert stub.calls == [
+        [WARMUP_PROBE_TEXT],
+        ["What are the graduation requirements?"],
+    ]
 
 
 @pytest.mark.asyncio
@@ -123,6 +130,7 @@ async def test_local_embedder_serializes_concurrent_calls() -> None:
         return stub
 
     embedder = LocalQueryEmbedder(embedder_factory=_factory)
+    await embedder.warmup()
     results = await asyncio.gather(
         embedder.embed_query("query 1"),
         embedder.embed_query("query 2"),
@@ -134,7 +142,7 @@ async def test_local_embedder_serializes_concurrent_calls() -> None:
     assert len(stub_holder) == 1
     stub = stub_holder[0]
     assert stub.max_concurrent_calls == 1
-    assert len(stub.calls) == 4
+    assert len(stub.calls) == 5  # warm-up probe + 4 queries
 
 
 @pytest.mark.asyncio
@@ -146,7 +154,11 @@ async def test_local_embedder_rejects_wrong_dimension_vector() -> None:
         )
 
     embedder = LocalQueryEmbedder(embedder_factory=_bad_dim_factory)
+    # The warm-up probe validates the vector, so a bad model never becomes ready.
     with pytest.raises(ValueError, match="dimension"):
+        await embedder.warmup()
+    assert embedder.status == "failed"
+    with pytest.raises(EmbedderNotReadyError):
         await embedder.embed_query("test query")
 
 
@@ -161,7 +173,8 @@ async def test_local_embedder_rejects_non_finite_vector() -> None:
         )
     )
     with pytest.raises(ValueError, match="non-finite"):
-        await embedder.embed_query("test query")
+        await embedder.warmup()
+    assert embedder.status == "failed"
 
 
 def test_validate_embedding_vector_rejects_inf() -> None:
@@ -196,3 +209,129 @@ def test_get_embedder_singleton_and_backend_switch(
     local_second = get_embedder()
     assert local_first is local_second
     assert isinstance(local_first, LocalQueryEmbedder)
+
+
+# --------------------------------------------------------------------------- #
+# Task 1.7: warm-up state, single-flight load, retry with capped backoff
+# --------------------------------------------------------------------------- #
+class _GatedFactory:
+    """Factory whose load blocks on an event and can fail the first N calls."""
+
+    def __init__(self, *, fail_times: int = 0, blocked: bool = False) -> None:
+        self.gate = threading.Event()
+        if not blocked:
+            self.gate.set()
+        self.fail_times = fail_times
+        self.calls = 0
+
+    def __call__(self) -> _StubSyncEmbedder:
+        self.calls += 1
+        call = self.calls
+        assert self.gate.wait(timeout=10)
+        if call <= self.fail_times:
+            raise OSError("simulated load failure")
+        return _StubSyncEmbedder(dim=settings.EMBEDDING_DIM)
+
+
+async def _wait_until(predicate: Callable[[], bool], timeout: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        assert time.monotonic() < deadline, "condition never became true"
+        await asyncio.sleep(0.005)
+
+
+@pytest.mark.asyncio
+async def test_embed_query_before_warmup_raises_503_and_never_loads() -> None:
+    factory = _GatedFactory()
+    embedder = LocalQueryEmbedder(embedder_factory=factory)
+
+    assert embedder.status == "warming_up"
+    with pytest.raises(EmbedderNotReadyError) as excinfo:
+        await embedder.embed_query("graduation requirements")
+    assert excinfo.value.status_code == 503
+    assert excinfo.value.code == "embedder_not_ready"
+    assert factory.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_early_request_during_load_gets_503_and_does_not_reload() -> None:
+    factory = _GatedFactory(blocked=True)
+    embedder = LocalQueryEmbedder(embedder_factory=factory)
+    try:
+        warm = asyncio.create_task(embedder.warmup())
+        await _wait_until(lambda: factory.calls == 1)
+
+        for _ in range(3):
+            with pytest.raises(EmbedderNotReadyError):
+                await embedder.embed_query("early query")
+        # A second warm-up caller joins the in-flight load instead of starting one.
+        second = asyncio.create_task(embedder.warmup())
+        await asyncio.sleep(0.05)
+        assert factory.calls == 1
+        assert embedder.status == "warming_up"
+
+        factory.gate.set()
+        await asyncio.gather(warm, second)
+    finally:
+        factory.gate.set()
+
+    assert factory.calls == 1
+    assert embedder.status == "ready"
+    assert len(await embedder.embed_query("after warm-up")) == settings.EMBEDDING_DIM
+
+
+@pytest.mark.asyncio
+async def test_failed_warmup_can_be_retried_and_recover() -> None:
+    factory = _GatedFactory(fail_times=2)
+    embedder = LocalQueryEmbedder(embedder_factory=factory)
+    delays: list[float] = []
+    statuses: list[str] = []
+
+    async def _fake_sleep(delay: float) -> None:
+        delays.append(delay)
+        statuses.append(embedder.status)
+
+    await warmup_with_retry(embedder, sleep=_fake_sleep)
+
+    assert factory.calls == 3
+    assert delays == [1.0, 2.0]
+    assert statuses == ["failed", "failed"]
+    assert embedder.status == "ready"
+
+
+@pytest.mark.asyncio
+async def test_warmup_retry_backoff_is_capped_at_60_seconds() -> None:
+    factory = _GatedFactory(fail_times=9)
+    embedder = LocalQueryEmbedder(embedder_factory=factory)
+    delays: list[float] = []
+
+    async def _fake_sleep(delay: float) -> None:
+        delays.append(delay)
+
+    await warmup_with_retry(embedder, sleep=_fake_sleep)
+
+    assert delays == [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0, 60.0]
+    assert embedder.status == "ready"
+
+
+@pytest.mark.asyncio
+async def test_cancelled_warmup_discards_late_result() -> None:
+    factory = _GatedFactory(blocked=True)
+    embedder = LocalQueryEmbedder(embedder_factory=factory)
+    task = asyncio.create_task(warmup_with_retry(embedder))
+    try:
+        await _wait_until(lambda: factory.calls == 1)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    finally:
+        # The load thread finishes after cancellation; its model must be dropped.
+        factory.gate.set()
+    await asyncio.sleep(0.1)
+    assert embedder.status == "warming_up"
+    with pytest.raises(EmbedderNotReadyError):
+        await embedder.embed_query("after shutdown")
+
+
+def test_fake_query_embedder_reports_ready() -> None:
+    assert FakeQueryEmbedder().status == "ready"

@@ -18,7 +18,7 @@ backend/app/
 │   └── v1/
 │       ├── __init__.py
 │       ├── router.py       # Exposes `api_router` mounted at `/api/v1`
-│       ├── health.py       # GET /api/v1/health: runs SELECT 1, 503 if DB is down
+│       ├── health.py       # GET /api/v1/health (DB only), /health/live, /health/ready
 │       ├── advising.py     # GET /api/v1/advising/... eligibility and degree audit
 │       ├── chat.py         # POST /api/v1/chat: streaming RAG chat over SSE
 │       ├── dashboard.py    # GET /api/v1/students/me/dashboard (Task 7.3)
@@ -76,7 +76,7 @@ backend/app/
 
 ## Registered v1 Routers (`app/api/v1/router.py`)
 
-* `health.router` (`GET /api/v1/health`)
+* `health.router` (`GET /api/v1/health`, `GET /api/v1/health/live`, `GET /api/v1/health/ready`; see `docs/embedder_warmup.md`)
 * `advising.router` (`GET /api/v1/advising/students/{student_id}/eligibility`, `GET /api/v1/advising/students/{student_id}/degree-audit`)
 * `chat.router` (`POST /api/v1/chat`)
 * `dashboard.router` (`GET /api/v1/students/me/dashboard`)

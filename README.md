@@ -17,7 +17,11 @@ Smart Campus is an integrated operating system designed to centralize academic s
    ```bash
    docker compose ps
    curl -f http://localhost:8000/api/v1/health
+   curl -i http://localhost:8000/api/v1/health/ready   # 503 until bge-m3 is loaded
    ```
+   `/api/v1/health` only checks the database. The embedding model loads in the
+   background after startup; `/api/v1/health/ready` turns 200 once it is ready
+   (see [docs/embedder_warmup.md](docs/embedder_warmup.md)).
    - **Frontend (React + Vite):** `http://localhost:3000`
    - **Backend API & Docs (FastAPI):** `http://localhost:8000/docs`
    - **PostgreSQL 16 + pgvector:** `localhost:5432`

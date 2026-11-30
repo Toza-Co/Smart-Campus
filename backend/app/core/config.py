@@ -40,6 +40,7 @@ LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
 AuthMode = Literal["dev", "none"]
+RouterMode = Literal["llm", "passthrough"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -179,6 +180,13 @@ class Settings(BaseSettings):
         min_length=1,
         description="Embedding model id used by the ingestion pipeline (bge-m3).",
     )
+    EMBEDDING_MODEL_REVISION: Optional[str] = Field(
+        # Commit of BAAI/bge-m3 "main" on the Hugging Face Hub (unchanged since
+        # 2024-07-03, verified 2026-11-30). Pinning it keeps the cached snapshot
+        # and the stored vectors on the same weights. Empty = follow "main".
+        "5617a9f61b028005a4858fdac845db406aefb181",
+        description="Hugging Face revision (commit hash) of EMBEDDING_MODEL.",
+    )
     EMBEDDING_DIM: int = Field(
         1024, ge=1, description="Dense embedding dimensionality produced by the model."
     )
@@ -254,6 +262,42 @@ class Settings(BaseSettings):
         15.0,
         gt=0,
         description="Idle seconds before sending an SSE ': ping' heartbeat comment.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Intent classification & query router (Task 3.4)
+    # ------------------------------------------------------------------ #
+    ROUTER_MODE: RouterMode = Field(
+        "passthrough",
+        description=(
+            "Active intent router mode: 'passthrough' (default until live eval "
+            "sign-off) or 'llm' (Task 3.4 LLM + optional keyword pre-check router)."
+        ),
+    )
+    ROUTER_CONFIDENCE_THRESHOLD: float = Field(
+        0.7,
+        ge=0.0,
+        le=1.0,
+        description="Minimum confidence required to route without asking a clarifying question.",
+    )
+    ROUTER_TIMEOUT_SECONDS: float = Field(
+        8.0,
+        gt=0,
+        description="Per-attempt asyncio timeout in seconds for the router LLM call.",
+    )
+    ROUTER_HISTORY_TURNS: int = Field(
+        4,
+        ge=0,
+        description="Number of recent user/assistant turns included as router context.",
+    )
+    ROUTER_MAX_MESSAGE_CHARS: int = Field(
+        1000,
+        ge=1,
+        description="Maximum character length of the user message sent to the intent router.",
+    )
+    ROUTER_KEYWORD_PRECHECK: bool = Field(
+        False,
+        description="Enable high-precision keyword pre-check before calling the router LLM.",
     )
 
     # ------------------------------------------------------------------ #
@@ -347,6 +391,11 @@ class Settings(BaseSettings):
     @field_validator("AUTH_MODE", mode="before")
     @classmethod
     def _normalize_auth_mode(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("ROUTER_MODE", mode="before")
+    @classmethod
+    def _normalize_router_mode(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("LLM_BASE_URL")
