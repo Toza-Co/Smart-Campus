@@ -180,6 +180,13 @@ class Settings(BaseSettings):
         min_length=1,
         description="Embedding model id used by the ingestion pipeline (bge-m3).",
     )
+    EMBEDDING_MODEL_REVISION: Optional[str] = Field(
+        # Commit of BAAI/bge-m3 "main" on the Hugging Face Hub (unchanged since
+        # 2024-07-03, verified 2026-11-30). Pinning it keeps the cached snapshot
+        # and the stored vectors on the same weights. Empty = follow "main".
+        "5617a9f61b028005a4858fdac845db406aefb181",
+        description="Hugging Face revision (commit hash) of EMBEDDING_MODEL.",
+    )
     EMBEDDING_DIM: int = Field(
         1024, ge=1, description="Dense embedding dimensionality produced by the model."
     )

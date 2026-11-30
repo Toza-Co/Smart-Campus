@@ -55,7 +55,9 @@ class BgeM3Embedder:
         from sentence_transformers import SentenceTransformer
 
         model: "SentenceTransformer" = SentenceTransformer(
-            settings.EMBEDDING_MODEL, device="cpu"
+            settings.EMBEDDING_MODEL,
+            device="cpu",
+            revision=settings.EMBEDDING_MODEL_REVISION or None,
         )
         # bge-m3 needs long-context support for ~500-token chunks.  This is
         # deliberately above the chunker's 600-token content cap because the

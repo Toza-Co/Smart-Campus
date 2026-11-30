@@ -33,10 +33,16 @@ class _FakeSentenceTransformer:
         return [[0.5] * dim for _ in texts]
 
 
+loaded_revisions: list[str | None] = []
+
+
 def _install_fake_sentence_transformer(
     monkeypatch: pytest.MonkeyPatch, dim: int | None
 ) -> None:
-    def _factory(model_name: str, device: str = "cpu") -> _FakeSentenceTransformer:
+    def _factory(
+        model_name: str, device: str = "cpu", revision: str | None = None
+    ) -> _FakeSentenceTransformer:
+        loaded_revisions.append(revision)
         return _FakeSentenceTransformer(dim)
 
     fake_module = SimpleNamespace(SentenceTransformer=_factory)
@@ -94,3 +100,15 @@ def test_embedder_context_exceeds_chunk_cap() -> None:
         settings.CHUNK_MAX_TOKENS + _EMBED_SENTENCE_MAX_WORDS + 2
         <= EMBED_MAX_SEQ_LENGTH
     )
+
+
+def test_bge_m3_embedder_passes_pinned_revision(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    loaded_revisions.clear()
+    monkeypatch.setattr(settings, "EMBEDDING_MODEL_REVISION", "abc123")
+    _install_fake_sentence_transformer(monkeypatch, settings.EMBEDDING_DIM)
+    BgeM3Embedder()
+    monkeypatch.setattr(settings, "EMBEDDING_MODEL_REVISION", "")
+    BgeM3Embedder()
+    assert loaded_revisions == ["abc123", None]
