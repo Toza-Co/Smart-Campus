@@ -50,6 +50,7 @@ from app.services.chat.protocols import (
     RetrievalFilters,
     RoutingDecision,
 )
+from app.services.embedding_client import EmbedderNotReadyError, get_embedder
 from app.services.reranker import (
     NoOpReranker,
     Reranker,
@@ -345,9 +346,17 @@ def get_context_retriever(
     request: Request,
     reranker: Reranker = Depends(get_reranker),
 ) -> ContextRetriever:
-    """FastAPI dependency returning the active :class:`ContextRetriever`."""
+    """FastAPI dependency returning the active :class:`ContextRetriever`.
+
+    Raises :class:`EmbedderNotReadyError` (503, shared error envelope) while
+    the embedding model is still warming up, before the chat route persists
+    anything or opens the SSE stream. It never starts a model load.
+    """
+    embedder = getattr(request.app.state, "embedder", None) or get_embedder()
+    if embedder.status != "ready":
+        raise EmbedderNotReadyError()
     pool = _VectorReadyPool(get_pool(request))
-    service = build_retrieval_service(pool)
+    service = build_retrieval_service(pool, embedder=embedder)
     return DefaultContextRetriever(
         service=service,
         app_settings=settings,
