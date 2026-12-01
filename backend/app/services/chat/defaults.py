@@ -28,6 +28,8 @@ from app.prompts.advising import (
     AdvisingPromptBuilder,
 )
 from app.prompts.chat_placeholder import (
+    FALLBACK_NOT_FOUND_AR,
+    FALLBACK_NOT_FOUND_EN,
     PLACEHOLDER_PROMPT_VERSION,
     build_placeholder_system_prompt,
 )
@@ -36,10 +38,11 @@ from app.prompts.internships import (
     InternshipsPromptBuilder,
 )
 from app.schemas.chat import ChatDomain
-from app.services.chat.orchestrator import DefaultChatOrchestrator
+from app.services.chat.orchestrator import DefaultChatOrchestrator, is_mostly_arabic
 from app.services.chat.protocols import (
     ChatOrchestrator,
     ChatRepository,
+    ContextRetrievalOutcome,
     ContextRetriever,
     IntentRouter,
     PromptBuilder,
@@ -48,6 +51,14 @@ from app.services.chat.protocols import (
     RoutingDecision,
 )
 from app.services.embedding_client import EmbedderNotReadyError, get_embedder
+from app.services.reranker import (
+    NoOpReranker,
+    Reranker,
+    RerankerError,
+    RerankResult,
+    build_reranker,
+    get_reranker,
+)
 from app.services.retrieval import (
     RetrievedChunk,
     RetrievalService,
@@ -101,15 +112,146 @@ class PassthroughRouter:
 
 
 class DefaultContextRetriever:
-    """Default :class:`ContextRetriever` adapter around :class:`RetrievalService`."""
+    """Default :class:`ContextRetriever` composing :class:`RetrievalService` and :class:`Reranker`.
+
+    Flow (Task 3.8):
+    1. When re-ranking is enabled (``RERANKER_ENABLED=true``), retrieve up to
+       ``RETRIEVAL_TOP_K`` (~20) candidate chunks from :class:`RetrievalService`
+       with all domain/department/academic_year filters preserved.
+    2. Re-rank the candidates with the configured :class:`Reranker` (default
+       :class:`BGEReranker` using ``BAAI/bge-reranker-v2-m3``), select the top
+       ``RERANKER_TOP_K`` (5) chunks, and apply ``RERANKER_THRESHOLD``.
+    3. If no candidates meet the threshold (or retrieval is empty), record an
+       explicit ``status="not_found"`` :class:`ContextRetrievalOutcome` and
+       return ``[]`` so the orchestrator emits the explicit not-found response
+       without calling the generation LLM.
+    4. When re-ranking is disabled (``RERANKER_ENABLED=false``), use
+       :class:`NoOpReranker` to keep original retrieval ordering and select up
+       to ``CHAT_CONTEXT_CHUNKS`` / ``RERANKER_TOP_K`` chunks.
+    5. Model loading or inference errors (:class:`RerankerError`) raise
+       :class:`RetrievalError` (503 ``retrieval_error``) and are never silently
+       treated as ``not_found``.
+    """
 
     def __init__(
         self,
         service: RetrievalService,
         app_settings: Settings = settings,
+        *,
+        reranker: Optional[Reranker] = None,
     ) -> None:
         self._service = service
         self._settings = app_settings
+        self._reranker: Optional[Reranker] = reranker
+        self._last_outcome: Optional[ContextRetrievalOutcome] = None
+        self._last_rerank_result: Optional[RerankResult] = None
+
+    @property
+    def last_outcome(self) -> Optional[ContextRetrievalOutcome]:
+        """Most recent :class:`ContextRetrievalOutcome` from :meth:`retrieve`."""
+        return self._last_outcome
+
+    @property
+    def last_rerank_result(self) -> Optional[RerankResult]:
+        """Most recent :class:`RerankResult` produced during :meth:`retrieve`."""
+        return self._last_rerank_result
+
+    def _resolve_reranker(self) -> Reranker:
+        if self._reranker is not None:
+            return self._reranker
+        if not self._settings.RERANKER_ENABLED:
+            return NoOpReranker(app_settings=self._settings)
+        if self._settings is settings:
+            return get_reranker()
+        return build_reranker(app_settings=self._settings)
+
+    async def retrieve_with_outcome(
+        self,
+        query: str,
+        decision: RoutingDecision,
+        filters: RetrievalFilters,
+    ) -> ContextRetrievalOutcome:
+        """Retrieve, re-rank, apply threshold, and return a :class:`ContextRetrievalOutcome`."""
+        max_query_chars = self._settings.RETRIEVAL_MAX_QUERY_CHARS
+        bounded_query = query.strip()[:max_query_chars]
+
+        active_reranker = self._resolve_reranker()
+        reranking_active = self._settings.RERANKER_ENABLED and not isinstance(
+            active_reranker, NoOpReranker
+        )
+
+        if reranking_active:
+            candidate_top_k = min(
+                self._settings.RETRIEVAL_TOP_K,
+                self._settings.RETRIEVAL_MAX_TOP_K,
+            )
+            final_top_k = min(
+                self._settings.RERANKER_TOP_K,
+                candidate_top_k,
+            )
+            threshold: Optional[float] = self._settings.RERANKER_THRESHOLD
+        else:
+            candidate_top_k = min(
+                self._settings.CHAT_CONTEXT_CHUNKS,
+                self._settings.RETRIEVAL_MAX_TOP_K,
+            )
+            final_top_k = candidate_top_k
+            threshold = None
+
+        try:
+            search_res = await self._service.search_with_timings(
+                bounded_query,
+                domain=decision.domain,
+                department=filters.department,
+                academic_year=filters.academic_year,
+                top_k=candidate_top_k,
+            )
+            rerank_res = await active_reranker.rerank(
+                bounded_query,
+                search_res.chunks,
+                top_k=final_top_k,
+                threshold=threshold,
+            )
+        except AppError:
+            raise
+        except (RerankerError, RetrievalValidationError, RuntimeError, ValueError) as exc:
+            logger.exception("Retrieval or re-ranking failed during chat turn")
+            raise RetrievalError() from exc
+        except DB_UNAVAILABLE_ERRORS as exc:
+            logger.exception("Database unavailable during chat retrieval")
+            raise RetrievalError() from exc
+
+        self._last_rerank_result = rerank_res
+        if rerank_res.status == "not_found" or not rerank_res.chunks:
+            fallback_answer = (
+                FALLBACK_NOT_FOUND_AR
+                if is_mostly_arabic(bounded_query)
+                else FALLBACK_NOT_FOUND_EN
+            )
+            outcome = ContextRetrievalOutcome(
+                status="not_found",
+                answer=fallback_answer,
+                sources=[],
+                candidate_count=rerank_res.candidate_count,
+                max_score=rerank_res.max_score,
+                threshold=rerank_res.threshold_applied,
+                retrieve_ms=search_res.total_ms,
+                rerank_ms=rerank_res.rerank_ms,
+            )
+        else:
+            outcome = ContextRetrievalOutcome(
+                status="ok",
+                answer=None,
+                sources=list(rerank_res.chunks),
+                candidate_count=rerank_res.candidate_count,
+                max_score=rerank_res.max_score,
+                threshold=rerank_res.threshold_applied,
+                retrieve_ms=search_res.total_ms,
+                rerank_ms=rerank_res.rerank_ms,
+            )
+
+        self._last_outcome = outcome
+        return outcome
 
     async def retrieve(
         self,
@@ -117,29 +259,9 @@ class DefaultContextRetriever:
         decision: RoutingDecision,
         filters: RetrievalFilters,
     ) -> List[RetrievedChunk]:
-        """Search ``campus_knowledge`` with ``CHAT_CONTEXT_CHUNKS`` top-k."""
-        max_query_chars = self._settings.RETRIEVAL_MAX_QUERY_CHARS
-        bounded_query = query.strip()[:max_query_chars]
-        top_k = min(
-            self._settings.CHAT_CONTEXT_CHUNKS,
-            self._settings.RETRIEVAL_MAX_TOP_K,
-        )
-        try:
-            return await self._service.search(
-                bounded_query,
-                domain=decision.domain,
-                department=filters.department,
-                academic_year=filters.academic_year,
-                top_k=top_k,
-            )
-        except AppError:
-            raise
-        except (RetrievalValidationError, RuntimeError, ValueError) as exc:
-            logger.exception("Retrieval failed during chat turn")
-            raise RetrievalError() from exc
-        except DB_UNAVAILABLE_ERRORS as exc:
-            logger.exception("Database unavailable during chat retrieval")
-            raise RetrievalError() from exc
+        """Retrieve and re-rank knowledge chunks; returns ``[]`` on ``not_found``."""
+        outcome = await self.retrieve_with_outcome(query, decision, filters)
+        return list(outcome.sources)
 
 
 class PlaceholderPromptBuilder:
@@ -220,7 +342,10 @@ class _VectorReadyPool:
             yield conn
 
 
-def get_context_retriever(request: Request) -> ContextRetriever:
+def get_context_retriever(
+    request: Request,
+    reranker: Reranker = Depends(get_reranker),
+) -> ContextRetriever:
     """FastAPI dependency returning the active :class:`ContextRetriever`.
 
     Raises :class:`EmbedderNotReadyError` (503, shared error envelope) while
@@ -232,7 +357,11 @@ def get_context_retriever(request: Request) -> ContextRetriever:
         raise EmbedderNotReadyError()
     pool = _VectorReadyPool(get_pool(request))
     service = build_retrieval_service(pool, embedder=embedder)
-    return DefaultContextRetriever(service=service, app_settings=settings)
+    return DefaultContextRetriever(
+        service=service,
+        app_settings=settings,
+        reranker=reranker,
+    )
 
 
 def get_prompt_builder() -> PromptBuilder:

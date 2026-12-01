@@ -28,14 +28,71 @@ READY = "/api/v1/health/ready"
 LEGACY = "/api/v1/health"
 
 
+class _Transaction:
+    async def __aenter__(self) -> None:
+        return None
+
+    async def __aexit__(self, *exc: object) -> None:
+        return None
+
+
 class _Conn:
+    """Records every SQL statement; answers like an empty database."""
+
     def __init__(self, fail: BaseException | None = None) -> None:
         self.fail = fail
+        self.queries: list[str] = []
 
-    async def fetchval(self, query: str, timeout: float | None = None) -> int:
+    def _run(self, query: str) -> None:
+        self.queries.append(query)
         if self.fail is not None:
             raise self.fail
+
+    async def fetchval(
+        self, query: str, *args: Any, timeout: float | None = None
+    ) -> Any:
+        self._run(query)
         return 1
+
+    async def fetchrow(
+        self, query: str, *args: Any, timeout: float | None = None
+    ) -> Any:
+        self._run(query)
+        return None
+
+    async def fetch(
+        self, query: str, *args: Any, timeout: float | None = None
+    ) -> list[Any]:
+        self._run(query)
+        return []
+
+    async def execute(
+        self, query: str, *args: Any, timeout: float | None = None
+    ) -> str:
+        self._run(query)
+        return "OK"
+
+    def transaction(self) -> _Transaction:
+        return _Transaction()
+
+
+class _Acquire:
+    """Like asyncpg's ``PoolAcquireContext``: usable with ``await`` and ``async with``."""
+
+    def __init__(self, pool: _Pool) -> None:
+        self._pool = pool
+        self._conn: _Conn | None = None
+
+    def __await__(self) -> Any:
+        return self._pool._acquire().__await__()
+
+    async def __aenter__(self) -> _Conn:
+        self._conn = await self._pool._acquire()
+        return self._conn
+
+    async def __aexit__(self, *exc: object) -> None:
+        if self._conn is not None:
+            await self._pool.release(self._conn)
 
 
 class _Pool:
@@ -44,7 +101,10 @@ class _Pool:
         self.conn = _Conn()
         self.closed = False
 
-    async def acquire(self) -> _Conn:
+    def acquire(self) -> _Acquire:
+        return _Acquire(self)
+
+    async def _acquire(self) -> _Conn:
         if self.acquire_error is not None:
             raise self.acquire_error
         return self.conn
@@ -268,6 +328,7 @@ def test_early_embedding_request_gets_503_without_second_load(
 
     with TestClient(create_app()) as client:
         _wait_for(client, READY, lambda r: loader.calls == 1)
+        fake_pool.conn.queries.clear()  # keep only SQL from the chat requests
         for _ in range(3):
             response = client.post(
                 "/api/v1/chat", json={"message": "What are the graduation rules?"}
@@ -281,6 +342,9 @@ def test_early_embedding_request_gets_503_without_second_load(
                 }
             }
         assert loader.calls == 1
+        # Rejected before persistence: no chat session (or any other row) written.
+        assert not [q for q in fake_pool.conn.queries if "chat_sessions" in q]
+        assert fake_pool.conn.queries == []
 
         loader.gate.set()
         _wait_for(client, READY, lambda r: r.status_code == 200)
