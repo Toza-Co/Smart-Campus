@@ -211,7 +211,7 @@ class Settings(BaseSettings):
         description="Query embedding backend: 'local' (BAAI/bge-m3 on CPU) or 'fake'.",
     )
     RETRIEVAL_TOP_K: int = Field(
-        10, ge=1, description="Default number of chunks returned by retrieval search."
+        20, ge=1, description="Default number of chunks returned by retrieval search."
     )
     RETRIEVAL_MAX_TOP_K: int = Field(
         50, ge=1, description="Maximum allowed top_k per retrieval search request."
@@ -225,6 +225,45 @@ class Settings(BaseSettings):
         2000,
         ge=1,
         description="Maximum allowed character length for a retrieval query.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # RAG re-ranking & relevance threshold (Task 3.8)
+    # ------------------------------------------------------------------ #
+    RERANKER_ENABLED: bool = Field(
+        True,
+        description=(
+            "Enable cross-encoder re-ranking and relevance threshold filtering "
+            "after candidate vector retrieval."
+        ),
+    )
+    RERANKER_MODEL: str = Field(
+        "BAAI/bge-reranker-v2-m3",
+        min_length=1,
+        description="Hugging Face model id for the multilingual cross-encoder re-ranker.",
+    )
+    RERANKER_TOP_K: int = Field(
+        5,
+        ge=1,
+        description="Maximum number of top-ranked chunks passed to answer generation.",
+    )
+    RERANKER_THRESHOLD: float = Field(
+        -1.5,
+        description=(
+            "Minimum raw BGE cross-encoder relevance logit score required for a "
+            "re-ranked chunk to be considered relevant evidence."
+        ),
+    )
+    RERANKER_BATCH_SIZE: int = Field(
+        20,
+        ge=1,
+        description="Batch size used when scoring query-document pairs on CPU.",
+    )
+    RERANKER_MAX_LENGTH: int = Field(
+        512,
+        ge=32,
+        le=8192,
+        description="Maximum token sequence length for cross-encoder pair scoring.",
     )
 
     # ------------------------------------------------------------------ #
@@ -390,6 +429,16 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_router_mode(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("RERANKER_THRESHOLD")
+    @classmethod
+    def _validate_reranker_threshold(cls, value: float) -> float:
+        import math
+
+        fval = float(value)
+        if not math.isfinite(fval):
+            raise ValueError("RERANKER_THRESHOLD must be a finite number")
+        return fval
 
     @field_validator("LLM_BASE_URL")
     @classmethod

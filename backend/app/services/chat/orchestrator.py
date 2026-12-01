@@ -235,9 +235,10 @@ class DefaultChatOrchestrator:
                 ) from exc
             retrieve_ms = (time.perf_counter() - t_retrieve) * 1000.0
 
-            # 3. Empty retrieval shortcut: do NOT call the LLM
+            # 3. Not-found / empty retrieval shortcut: do NOT call the LLM
             if not chunks:
-                fallback_text = (
+                last_outcome = getattr(self._retriever, "last_outcome", None)
+                fallback_text = getattr(last_outcome, "answer", None) or (
                     FALLBACK_NOT_FOUND_AR
                     if is_mostly_arabic(turn.message)
                     else FALLBACK_NOT_FOUND_EN
@@ -260,9 +261,10 @@ class DefaultChatOrchestrator:
                 )
                 persisted = True
                 logger.info(
-                    "chat turn completed (empty_retrieval): session_id=%s "
+                    "chat turn completed (not_found): session_id=%s "
                     "user_message_id=%s message_id=%s msg_chars=%d domain=%s "
-                    "intent=%s chunks=0 route_ms=%.2f retrieve_ms=%.2f "
+                    "intent=%s status=not_found candidates=%s max_score=%s "
+                    "threshold=%s chunks=0 route_ms=%.2f retrieve_ms=%.2f "
                     "first_token_ms=%.2f total_ms=%d",
                     turn.session_id,
                     turn.user_message_id,
@@ -270,6 +272,9 @@ class DefaultChatOrchestrator:
                     len(turn.message),
                     decision.domain,
                     decision.intent,
+                    getattr(last_outcome, "candidate_count", 0),
+                    getattr(last_outcome, "max_score", None),
+                    getattr(last_outcome, "threshold", None),
                     route_ms,
                     retrieve_ms,
                     first_token_ms,

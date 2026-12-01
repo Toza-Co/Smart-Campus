@@ -62,6 +62,46 @@ class RetrievalFilters:
 
 
 @dataclass(frozen=True)
+class ContextRetrievalOutcome:
+    """Structured outcome of retrieval + re-ranking + relevance threshold evaluation.
+
+    Attributes:
+        status: ``"ok"`` when sufficient relevant chunks exist for generation;
+            ``"not_found"`` when retrieval returned 0 chunks or all candidate
+            chunks fell below the calibrated relevance threshold.
+        answer: Localized fallback answer when ``status == "not_found"``, or
+            ``None`` when ``status == "ok"``.
+        sources: Selected top-k chunks passing the relevance threshold (empty
+            when ``status == "not_found"``).
+        candidate_count: Number of initial candidates retrieved from pgvector.
+        max_score: Highest relevance score observed before threshold filtering.
+        threshold: Relevance threshold applied (``None`` when re-ranking is disabled).
+        retrieve_ms: Time spent in initial vector retrieval (ms).
+        rerank_ms: Time spent in cross-encoder re-ranking (ms).
+    """
+
+    status: Literal["ok", "not_found"]
+    answer: Optional[str]
+    sources: List[RetrievedChunk]
+    candidate_count: int = 0
+    max_score: Optional[float] = None
+    threshold: Optional[float] = None
+    retrieve_ms: float = 0.0
+    rerank_ms: float = 0.0
+
+    def to_response_dict(self) -> Dict[str, Any]:
+        """Serialize into an explicit ``not_found`` / ``ok`` dictionary payload."""
+        return {
+            "status": self.status,
+            "answer": self.answer,
+            "sources": [
+                Citation.from_chunk(idx, chunk).model_dump(mode="json")
+                for idx, chunk in enumerate(self.sources, start=1)
+            ],
+        }
+
+
+@dataclass(frozen=True)
 class PromptBundle:
     """Assembled system instructions, messages, and version tag (Tasks 3.2/3.3)."""
 

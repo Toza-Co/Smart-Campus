@@ -148,7 +148,7 @@ curl -N -i -X POST http://localhost:8000/api/v1/chat \
 
 ---
 
-## Plugging In Real Components (Tasks 3.2, 3.3, 3.4, 3.5, 7.8)
+## Plugging In Real Components (Tasks 3.2, 3.3, 3.4, 3.5, 3.8, 7.8)
 
 All orchestration stages in `backend/app/services/chat/` are defined as Python
 `Protocol` interfaces in `app/services/chat/protocols.py` and wired through
@@ -156,8 +156,9 @@ FastAPI `Depends` factories in `app/services/chat/defaults.py`:
 
 1. **Intent Router (Task 3.4):** Implement `IntentRouter.route(message, hint_domain, history) -> RoutingDecision` and return it from `get_intent_router()`.
 2. **Advising & Internships Prompts (Tasks 3.2 & 3.3):** Implement `PromptBuilder.build(decision, history, chunks, message) -> PromptBundle` (selecting the domain prompt by `decision.domain` and setting `prompt_version`) and return it from `get_prompt_builder()`.
-3. **Query Rewriting & Multi-Turn Memory (Task 3.5):** Plug query rewriting into `ContextRetriever.retrieve(...)` or `IntentRouter.route(...)`, using `ChatRepository.load_history(...)`.
-4. **Citation Verification & Formatting (Tasks 3.10 & 7.8):** Extend citation post-processing before `CitationsEvent` is emitted and stored in `chat_messages.citations`.
+3. **Re-ranking & Relevance Threshold (Task 3.8):** `DefaultContextRetriever` retrieves `RETRIEVAL_TOP_K=20` candidates via `RetrievalService`, re-ranks them via `Reranker` (`BGEReranker` using `BAAI/bge-reranker-v2-m3` when `RERANKER_ENABLED=true`, or `NoOpReranker` when `false`), selects the top `RERANKER_TOP_K=5` chunks, and applies `RERANKER_THRESHOLD=-1.5`. When all candidates fall below the threshold, an explicit `status="not_found"` `ContextRetrievalOutcome` is recorded and the orchestrator returns the bilingual not-found response with `citations=[]` without calling the generation LLM. See [reranker_evaluation.md](reranker_evaluation.md) for full details.
+4. **Query Rewriting & Multi-Turn Memory (Task 3.5):** Plug query rewriting into `ContextRetriever.retrieve(...)` or `IntentRouter.route(...)`, using `ChatRepository.load_history(...)`.
+5. **Citation Verification & Formatting (Tasks 3.10 & 7.8):** Extend citation post-processing before `CitationsEvent` is emitted and stored in `chat_messages.citations`.
 
 ---
 
