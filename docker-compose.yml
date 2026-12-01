@@ -41,7 +41,7 @@ x-backend: &backend
     - ./backend:/app
     - hf_cache:/home/appuser/.cache/huggingface
   networks:
-    - smartcampus-network
+    - smartcampus_net
 
 services:
   # ---------------------------------------------------------------------------
@@ -51,13 +51,6 @@ services:
     image: pgvector/pgvector:pg16
     container_name: smartcampus-postgres
     restart: unless-stopped
-    # Memory tuning for pgvector (HNSW build + low-latency retrieval).
-    #   shared_buffers       -> page cache shared by all backends (keeps the
-    #                           HNSW graph hot in memory)
-    #   work_mem             -> per-sort/hash memory for query execution
-    #   maintenance_work_mem -> CREATE INDEX / REINDEX memory, so HNSW builds
-    #                           stay in RAM instead of spilling to disk
-    # hnsw.ef_search is set per-database in backend/scripts/init.sql.
     command:
       - postgres
       - -c
@@ -66,9 +59,6 @@ services:
       - work_mem=16MB
       - -c
       - maintenance_work_mem=256MB
-    # Docker's default /dev/shm is 64MB. Parallel HNSW builds allocate their
-    # graph in dynamic shared memory (up to maintenance_work_mem), so a larger
-    # segment avoids "could not resize shared memory segment" errors.
     shm_size: 512mb
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
@@ -90,7 +80,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - smartcampus-network
+      - smartcampus_net
 
   # ---------------------------------------------------------------------------
   # Migrate: one-shot job that applies backend/scripts/migrations (once each) and
@@ -168,15 +158,15 @@ services:
       retries: 5
       start_period: 30s
     networks:
-      - smartcampus-network
+      - smartcampus_net
 
 networks:
-  smartcampus-network:
-    name: smartcampus-network
+  smartcampus_net:
+    name: smartcampus_net
     driver: bridge
 
 volumes:
   postgres_data:
     name: smartcampus_postgres_data
   hf_cache:
-    name: smartcampus_hf_caches
+    name: smartcampus_hf_cache

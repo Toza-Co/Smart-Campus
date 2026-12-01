@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, List
@@ -14,6 +16,7 @@ from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.session import close_db_pool, create_db_pool
 from app.llm.factory import build_llm_client
+from app.services.embedding_client import get_embedder, warmup_with_retry
 
 logging.basicConfig(
     level=settings.LOG_LEVEL,
@@ -42,7 +45,13 @@ CORS_ALLOWED_HEADERS: List[str] = [
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Create the shared DB pool and LLM client on startup; close both on shutdown."""
+    """Create the DB pool and LLM client, and start embedder warm-up.
+
+    Warm-up runs as a background task so the server answers the liveness and
+    readiness probes while ``bge-m3`` loads (readiness stays 503 until then).
+    On shutdown the task is cancelled and awaited. A load already running on
+    its daemon thread cannot be interrupted; its result is simply discarded.
+    """
     application.state.db_pool = await create_db_pool()
     application.state.llm_client = build_llm_client()
     logger.info(
@@ -50,9 +59,21 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         application.state.llm_client.provider,
         application.state.llm_client.model,
     )
+    embedder = get_embedder()
+    application.state.embedder = embedder
+    warmup_task = asyncio.create_task(
+        warmup_with_retry(embedder), name="embedder-warmup"
+    )
+    application.state.embedder_warmup_task = warmup_task
     try:
         yield
     finally:
+        warmup_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await warmup_task
+        application.state.embedder_warmup_task = None
+        await embedder.aclose()
+        application.state.embedder = None
         await application.state.llm_client.aclose()
         application.state.llm_client = None
         await close_db_pool(application.state.db_pool)
