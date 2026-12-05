@@ -66,6 +66,7 @@ from app.services.reranker import (
     RerankerError,
     RerankerInferenceError,
     RerankerModelLoadError,
+    RerankerNotReadyError,
     RerankerScoreError,
     build_reranker,
     get_reranker,
@@ -247,6 +248,7 @@ async def test_reranking_enabled_top20_to_top5_descending_order() -> None:
     decision = RoutingDecision(domain="advising", intent="advising", confidence=0.95)
     filters = RetrievalFilters(department="CS", academic_year="2024-2025")
 
+    await reranker.warmup()  # the model loads only during warm-up
     selected = await context_retriever.retrieve(
         "What are the graduation credit requirements?",
         decision,
@@ -336,6 +338,7 @@ async def test_threshold_filtering_above_and_below_threshold() -> None:
         threshold=-1.5,
         model_factory=lambda: _MockCrossEncoder(scores=[-4.2, 2.1, -1.5, -3.0, -5.1]),
     )
+    await reranker_partial.warmup()
     res_ok = await reranker_partial.rerank("Relevant query", candidates)
     assert res_ok.status == "ok"
     assert not res_ok.is_not_found
@@ -349,6 +352,7 @@ async def test_threshold_filtering_above_and_below_threshold() -> None:
         threshold=-1.5,
         model_factory=lambda: _MockCrossEncoder(scores=[-3.8, -2.1, -5.4, -6.0, -4.9]),
     )
+    await reranker_below.warmup()
     res_nf = await reranker_below.rerank("Irrelevant query about weather", candidates)
     assert res_nf.status == "not_found"
     assert res_nf.is_not_found
@@ -398,6 +402,7 @@ async def test_out_of_scope_questions_return_not_found_and_skip_llm_bilingual() 
         threshold=-2.5,
         model_factory=lambda: _MockCrossEncoder(scores=low_scores),
     )
+    await reranker.warmup()
     fake_retrieval = _FakeRetrievalService(candidates)
     context_retriever = DefaultContextRetriever(
         service=fake_retrieval,  # type: ignore[arg-type]
@@ -487,6 +492,7 @@ async def test_missing_or_malformed_relevance_scores_raise_reranker_score_error(
             if b is not None
             else _MockCrossEncoder(score_fn=lambda _: None),
         )
+        await reranker.warmup()
         with pytest.raises(RerankerScoreError):
             await reranker.rerank("test query", chunks)
 
@@ -504,13 +510,19 @@ async def test_model_load_and_inference_failures_surface_as_errors_never_not_fou
         raise OSError("HuggingFace weights missing on disk")
 
     bad_load_reranker = BGEReranker(model_factory=_failing_loader)
+    # The load happens only in warm-up, which reports the failure ...
     with pytest.raises(RerankerModelLoadError, match="Failed to load cross-encoder"):
+        await bad_load_reranker.warmup()
+    assert bad_load_reranker.status == "failed"
+    # ... and a request afterwards gets a 503 "not ready", never not_found.
+    with pytest.raises(RerankerNotReadyError):
         await bad_load_reranker.rerank("query", chunks)
 
     # 11b. Model inference failure
     bad_infer_reranker = BGEReranker(
         model_factory=lambda: _MockCrossEncoder(error=RuntimeError("CPU tensor shape mismatch"))
     )
+    await bad_infer_reranker.warmup()
     with pytest.raises(RerankerInferenceError, match="Cross-encoder inference failed"):
         await bad_infer_reranker.rerank("query", chunks)
 
@@ -572,6 +584,7 @@ async def test_reranker_preserves_all_chunk_content_and_metadata() -> None:
         threshold=-2.0,
         model_factory=lambda: _MockCrossEncoder(scores=[4.75]),
     )
+    await reranker.warmup()
     result = await reranker.rerank("ما هو الحد الأقصى للساعات المسجلة؟", [original])
 
     assert result.status == "ok"
@@ -624,6 +637,7 @@ async def test_filters_and_generation_pipeline_end_to_end_with_reranker() -> Non
         threshold=-1.0,
         model_factory=lambda: _MockCrossEncoder(scores=[0.5, 1.2, -0.5, 2.0, 5.5, -3.0]),
     )
+    await reranker.warmup()
     retriever = DefaultContextRetriever(
         service=fake_retrieval,  # type: ignore[arg-type]
         reranker=reranker,

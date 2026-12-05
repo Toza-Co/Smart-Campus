@@ -55,6 +55,7 @@ from app.services.reranker import (
     NoOpReranker,
     Reranker,
     RerankerError,
+    RerankerNotReadyError,
     RerankResult,
     build_reranker,
     get_reranker,
@@ -115,7 +116,12 @@ class DefaultContextRetriever:
     """Default :class:`ContextRetriever` composing :class:`RetrievalService` and :class:`Reranker`.
 
     Flow (Task 3.8):
-    1. When re-ranking is enabled (``RERANKER_ENABLED=true``), retrieve up to
+    Re-ranking is off by default (``RERANKER_ENABLED=false``): on CPU it cost
+    40-55 s per question (see ``docs/reranker_evaluation.md``). Whether
+    re-ranking runs follows the re-ranker actually in use: :class:`NoOpReranker`
+    means the dense path, any other re-ranker means the re-ranked path.
+
+    1. When re-ranking is active, retrieve up to
        ``RETRIEVAL_TOP_K`` (~20) candidate chunks from :class:`RetrievalService`
        with all domain/department/academic_year filters preserved.
     2. Re-rank the candidates with the configured :class:`Reranker` (default
@@ -125,9 +131,11 @@ class DefaultContextRetriever:
        explicit ``status="not_found"`` :class:`ContextRetrievalOutcome` and
        return ``[]`` so the orchestrator emits the explicit not-found response
        without calling the generation LLM.
-    4. When re-ranking is disabled (``RERANKER_ENABLED=false``), use
-       :class:`NoOpReranker` to keep original retrieval ordering and select up
-       to ``CHAT_CONTEXT_CHUNKS`` / ``RERANKER_TOP_K`` chunks.
+    4. When re-ranking is off (:class:`NoOpReranker`), use the dense path:
+       retrieve ``CHAT_CONTEXT_CHUNKS`` chunks in vector order, filtered by the
+       dense cosine floor ``RETRIEVAL_DENSE_MIN_SCORE`` (default ``None``: no
+       floor). ``RERANKER_THRESHOLD`` (a cross-encoder logit) is never applied
+       to dense scores. Zero chunks still yields an explicit ``not_found``.
     5. Model loading or inference errors (:class:`RerankerError`) raise
        :class:`RetrievalError` (503 ``retrieval_error``) and are never silently
        treated as ``not_found``.
@@ -176,9 +184,7 @@ class DefaultContextRetriever:
         bounded_query = query.strip()[:max_query_chars]
 
         active_reranker = self._resolve_reranker()
-        reranking_active = self._settings.RERANKER_ENABLED and not isinstance(
-            active_reranker, NoOpReranker
-        )
+        reranking_active = not isinstance(active_reranker, NoOpReranker)
 
         if reranking_active:
             candidate_top_k = min(
@@ -190,6 +196,7 @@ class DefaultContextRetriever:
                 candidate_top_k,
             )
             threshold: Optional[float] = self._settings.RERANKER_THRESHOLD
+            dense_min_score: Optional[float] = None
         else:
             candidate_top_k = min(
                 self._settings.CHAT_CONTEXT_CHUNKS,
@@ -197,6 +204,7 @@ class DefaultContextRetriever:
             )
             final_top_k = candidate_top_k
             threshold = None
+            dense_min_score = self._settings.RETRIEVAL_DENSE_MIN_SCORE
 
         try:
             search_res = await self._service.search_with_timings(
@@ -205,6 +213,7 @@ class DefaultContextRetriever:
                 department=filters.department,
                 academic_year=filters.academic_year,
                 top_k=candidate_top_k,
+                min_score=dense_min_score,
             )
             rerank_res = await active_reranker.rerank(
                 bounded_query,
@@ -355,6 +364,10 @@ def get_context_retriever(
     embedder = getattr(request.app.state, "embedder", None) or get_embedder()
     if embedder.status != "ready":
         raise EmbedderNotReadyError()
+    # An enabled re-ranker is loaded only by the startup warm-up; a request
+    # never loads or downloads it, so until then the request gets a 503.
+    if getattr(reranker, "status", "ready") not in ("ready", "disabled"):
+        raise RerankerNotReadyError()
     pool = _VectorReadyPool(get_pool(request))
     service = build_retrieval_service(pool, embedder=embedder)
     return DefaultContextRetriever(

@@ -313,12 +313,19 @@ class FakeQueryEmbedder:
         return None
 
 
+class Warmable(Protocol):
+    """Anything with an async ``warmup()``: the embedder or the re-ranker."""
+
+    async def warmup(self) -> None: ...
+
+
 async def warmup_with_retry(
-    embedder: QueryEmbedder,
+    embedder: Warmable,
     *,
     initial_delay: float = WARMUP_RETRY_INITIAL_DELAY_SECONDS,
     max_delay: float = WARMUP_RETRY_MAX_DELAY_SECONDS,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    name: str = "embedder",
 ) -> None:
     """Call ``embedder.warmup()`` until it succeeds, with capped exponential backoff.
 
@@ -336,7 +343,8 @@ async def warmup_with_retry(
             raise
         except Exception:
             logger.exception(
-                "embedder warm-up attempt %d failed; retrying in %.0fs",
+                "%s warm-up attempt %d failed; retrying in %.0fs",
+                name,
                 attempt,
                 delay,
             )

@@ -30,11 +30,27 @@ import time
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from app.core.config import Settings, settings
+from app.core.errors import AppError
+from app.services.embedding_client import _run_in_daemon_thread
 from app.services.retrieval import RetrievedChunk
 
 logger = logging.getLogger("smartcampus.retrieval.reranker")
 
 RerankStatus = Literal["ok", "not_found"]
+# Load state reported by /health/ready when re-ranking is enabled.
+RerankerLoadStatus = Literal["warming_up", "ready", "failed"]
+
+
+class RerankerNotReadyError(AppError):
+    """Raised when a request needs the re-ranker before warm-up has loaded it.
+
+    Mirrors ``EmbedderNotReadyError``: a request never loads or downloads the
+    model itself; it gets a 503 until the startup warm-up has finished.
+    """
+
+    status_code = 503
+    code = "reranker_not_ready"
+    message = "The re-ranking model is still loading. Please retry shortly."
 
 
 class RerankerError(RuntimeError):
@@ -227,8 +243,10 @@ def _load_default_cross_encoder(
 class BGEReranker:
     """Asynchronous CPU cross-encoder re-ranker backed by ``BAAI/bge-reranker-v2-m3``.
 
-    * Loads the model once lazily (or at startup via :meth:`warmup`) on a worker
-      thread via :func:`asyncio.to_thread`.
+    * Loads the model only in :meth:`warmup` (started in the background by the
+      application lifespan), on a daemon thread. :meth:`rerank` never loads or
+      downloads it: before warm-up succeeds it raises
+      :class:`RerankerNotReadyError` (503).
     * Serializes CPU model loading and batched inference behind an
       :class:`asyncio.Lock` to avoid thread contention and duplicate memory loads.
     * Preserves all original :class:`RetrievedChunk` fields and metadata.
@@ -274,6 +292,7 @@ class BGEReranker:
         )
         self._model: CrossEncoderModel | None = None
         self._last_load_ms: float = 0.0
+        self._status: RerankerLoadStatus = "warming_up"
         self._lock = asyncio.Lock()
 
     @property
@@ -287,14 +306,32 @@ class BGEReranker:
         return self._model is not None
 
     @property
+    def status(self) -> RerankerLoadStatus:
+        """``warming_up`` until :meth:`warmup` succeeds, then ``ready``; ``failed`` after a load error."""
+        return self._status
+
+    @property
     def last_load_ms(self) -> float:
         """Duration in milliseconds of the most recent model load."""
         return self._last_load_ms
 
     async def warmup(self) -> None:
-        """Pre-load the cross-encoder model once on a worker thread."""
+        """Load the cross-encoder once (the only place the model is ever loaded).
+
+        Sets :attr:`status` to ``failed`` and re-raises on error, so the
+        lifespan's retry loop can try again later.
+        """
         async with self._lock:
-            await self._ensure_loaded_locked()
+            if self._model is None:
+                self._status = "warming_up"
+            try:
+                await self._ensure_loaded_locked()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                self._status = "failed"
+                raise
+            self._status = "ready"
 
     async def _ensure_loaded_locked(self) -> tuple[CrossEncoderModel, float]:
         """Load the cross-encoder if not already loaded. Caller must hold ``_lock``."""
@@ -303,7 +340,11 @@ class BGEReranker:
 
         t0 = time.perf_counter()
         try:
-            model = await asyncio.to_thread(self._model_factory)
+            # Daemon thread, not the default executor: a load that is still
+            # downloading must not block shutdown when the warm-up is cancelled.
+            model = await _run_in_daemon_thread(
+                self._model_factory, name="reranker-warmup"
+            )
         except RerankerError:
             raise
         except Exception as exc:
@@ -371,8 +412,15 @@ class BGEReranker:
             (cleaned_query, chunk.content) for chunk in candidate_list
         ]
 
+        # Never load (or download) the model inside a request.
+        if self._model is None:
+            raise RerankerNotReadyError()
+
         async with self._lock:
-            model, load_ms = await self._ensure_loaded_locked()
+            model = self._model
+            if model is None:  # closed while waiting for the lock
+                raise RerankerNotReadyError()
+            load_ms = 0.0
             t_infer = time.perf_counter()
             try:
                 raw_scores = await asyncio.to_thread(
@@ -451,6 +499,7 @@ class BGEReranker:
         """Release the loaded cross-encoder reference."""
         async with self._lock:
             self._model = None
+            self._status = "warming_up"
 
 
 class NoOpReranker:
@@ -468,6 +517,11 @@ class NoOpReranker:
         self._default_top_k = _validate_top_k(
             top_k if top_k is not None else app_settings.RERANKER_TOP_K
         )
+
+    @property
+    def status(self) -> Literal["disabled"]:
+        """The bypass re-ranker has no model; readiness reports it as disabled."""
+        return "disabled"
 
     async def warmup(self) -> None:
         """No-op for the bypass re-ranker."""
