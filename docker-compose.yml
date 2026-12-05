@@ -4,7 +4,7 @@
 # Services:
 #   postgres  -> PostgreSQL 16 + pgvector  (port 5432)
 #   backend   -> FastAPI (uvicorn --reload) (port 8000)
-#   frontend  -> Next.js dev server         (port 3000)
+#   frontend  -> React 19 + Vite server     (port 3000)
 #
 # Usage:
 #   cp .env.example .env
@@ -14,6 +14,37 @@
 
 name: smartcampus
 
+# Shared by `migrate` and `backend`: same image, same settings, same bind mount.
+x-backend: &backend
+  build:
+    context: ./backend
+    dockerfile: Dockerfile
+  image: smartcampus-backend:latest
+  restart: unless-stopped
+  # Load every app setting from the root .env when it exists...
+  env_file:
+    - path: .env
+      required: false
+  # ...and guarantee the DB settings match the postgres service above.
+  # Values here override .env. An empty DATABASE_URL makes the backend
+  # assemble it from the POSTGRES_* variables (see app/core/config.py).
+  environment:
+    POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_secret_2026}
+    POSTGRES_DB: ${POSTGRES_DB:-smartcampus_db}
+    POSTGRES_SERVER: postgres
+    POSTGRES_PORT: "5432"
+    DATABASE_URL: ${DATABASE_URL:-}
+    ENVIRONMENT: ${ENVIRONMENT:-development}
+    HF_HOME: /home/appuser/.cache/huggingface
+    # Re-ranker off unless .env says otherwise (CPU cost: 40-55 s per question).
+    RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
+  volumes:
+    - ./backend:/app
+    - hf_cache:/home/appuser/.cache/huggingface
+  networks:
+    - smartcampus_net
+
 services:
   # ---------------------------------------------------------------------------
   # Database: PostgreSQL 16 with pgvector extension
@@ -22,13 +53,6 @@ services:
     image: pgvector/pgvector:pg16
     container_name: smartcampus-postgres
     restart: unless-stopped
-    # Memory tuning for pgvector (HNSW build + low-latency retrieval).
-    #   shared_buffers       -> page cache shared by all backends (keeps the
-    #                           HNSW graph hot in memory)
-    #   work_mem             -> per-sort/hash memory for query execution
-    #   maintenance_work_mem -> CREATE INDEX / REINDEX memory, so HNSW builds
-    #                           stay in RAM instead of spilling to disk
-    # hnsw.ef_search is set per-database in backend/scripts/init.sql.
     command:
       - postgres
       - -c
@@ -37,9 +61,6 @@ services:
       - work_mem=16MB
       - -c
       - maintenance_work_mem=256MB
-    # Docker's default /dev/shm is 64MB. Parallel HNSW builds allocate their
-    # graph in dynamic shared memory (up to maintenance_work_mem), so a larger
-    # segment avoids "could not resize shared memory segment" errors.
     shm_size: 512mb
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
@@ -49,7 +70,11 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./backend/scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      # NOTE: Scripts in /docker-entrypoint-initdb.d/ execute ONLY on first
+      # initialization when the `postgres_data` volume is empty. init.sql only
+      # creates the pgvector extension. Every table comes from the `migrate`
+      # service below (backend/scripts/migrations), so there is one owner.
+      - ./backend/scripts/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
     healthcheck:
       # $$ escapes Compose interpolation so the variables are resolved inside the container
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -57,64 +82,66 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - smartcampus-network
+      - smartcampus_net
+
+  # ---------------------------------------------------------------------------
+  # Migrate: one-shot job that applies backend/scripts/migrations (once each) and
+  # backend/scripts/repeatable (every run), then exits. The backend waits for it.
+  # Re-run by hand with:  docker compose run --rm migrate
+  # ---------------------------------------------------------------------------
+  migrate:
+    <<: *backend
+    container_name: smartcampus-migrate
+    restart: "no"
+    command: ["python", "-m", "app.db.migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   # ---------------------------------------------------------------------------
   # Backend: FastAPI service
   # ---------------------------------------------------------------------------
   backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
+    <<: *backend
     container_name: smartcampus-backend
-    restart: unless-stopped
     # Dockerfile CMD is production (multi-worker, no reload); override for local dev
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
-    # Load every app setting from the root .env when it exists...
-    env_file:
-      - path: .env
-        required: false
-    # ...and guarantee the DB settings match the postgres service above.
-    # Values here override .env. An empty DATABASE_URL makes the backend
-    # assemble it from the POSTGRES_* variables (see app/core/config.py).
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-campus_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-campus_secret_2026}
-      POSTGRES_DB: ${POSTGRES_DB:-smartcampus_db}
-      POSTGRES_SERVER: postgres
-      POSTGRES_PORT: "5432"
-      DATABASE_URL: ${DATABASE_URL:-}
-      ENVIRONMENT: ${ENVIRONMENT:-development}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
-    volumes:
-      - ./backend:/app
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
-    networks:
-      - smartcampus-network
 
   # ---------------------------------------------------------------------------
-  # Frontend: Next.js dev server
+  # Frontend: React 19 + Vite web client
   # ---------------------------------------------------------------------------
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    image: smartcampus-frontend:latest
     container_name: smartcampus-frontend
     restart: unless-stopped
+    # Override production preview with Vite dev server on 0.0.0.0:3000 for live reload
+    command: ["npx", "vite", "--host", "0.0.0.0", "--port", "3000"]
     environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       NEXT_TELEMETRY_DISABLED: "1"
       # Polling is required for reliable hot-reload on Windows/macOS bind mounts
       WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     volumes:
@@ -133,13 +160,15 @@ services:
       retries: 5
       start_period: 30s
     networks:
-      - smartcampus-network
+      - smartcampus_net
 
 networks:
-  smartcampus-network:
-    name: smartcampus-network
+  smartcampus_net:
+    name: smartcampus_net
     driver: bridge
 
 volumes:
   postgres_data:
     name: smartcampus_postgres_data
+  hf_cache:
+    name: smartcampus_hf_cache

@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "lucide-react": "^1.60.0",
+    "motion": "^14.4.0",
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.5.0",
+    "react-router-dom": "^7.18.4",
+    "recharts": "^3.10.1",
+    "sass": "^1.105.2"
+  }
+}
