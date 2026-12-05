@@ -27,6 +27,8 @@ data:
   CHUNK_TOKENS: "500"
   CHUNK_OVERLAP_TOKENS: "50"
   EMBEDDING_BACKEND: "local"
+  # Cross-encoder re-ranker off: too slow on CPU (docs/reranker_evaluation.md)
+  RERANKER_ENABLED: "false"
   AUTH_MODE: "none"
   VITE_API_BASE_URL: "http://localhost:8000"
   NEXT_PUBLIC_API_URL: "http://localhost:8000"
