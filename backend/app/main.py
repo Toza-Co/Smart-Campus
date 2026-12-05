@@ -17,6 +17,7 @@ from app.core.errors import register_exception_handlers
 from app.db.session import close_db_pool, create_db_pool
 from app.llm.factory import build_llm_client
 from app.services.embedding_client import get_embedder, warmup_with_retry
+from app.services.reranker import NoOpReranker, get_reranker
 
 logging.basicConfig(
     level=settings.LOG_LEVEL,
@@ -45,12 +46,16 @@ CORS_ALLOWED_HEADERS: List[str] = [
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Create the DB pool and LLM client, and start embedder warm-up.
+    """Create the DB pool and LLM client, and start embedder (and re-ranker) warm-up.
 
     Warm-up runs as a background task so the server answers the liveness and
     readiness probes while ``bge-m3`` loads (readiness stays 503 until then).
     On shutdown the task is cancelled and awaited. A load already running on
     its daemon thread cannot be interrupted; its result is simply discarded.
+
+    The re-ranker is warmed up the same way, but only when
+    ``RERANKER_ENABLED=true``. Disabled, it is a no-op that never loads or
+    downloads anything and is not part of readiness.
     """
     application.state.db_pool = await create_db_pool()
     application.state.llm_client = build_llm_client()
@@ -65,13 +70,27 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         warmup_with_retry(embedder), name="embedder-warmup"
     )
     application.state.embedder_warmup_task = warmup_task
+    reranker = get_reranker()
+    application.state.reranker = reranker
+    reranker_task: asyncio.Task[None] | None = None
+    if not isinstance(reranker, NoOpReranker):
+        reranker_task = asyncio.create_task(
+            warmup_with_retry(reranker, name="reranker"), name="reranker-warmup"
+        )
+    application.state.reranker_warmup_task = reranker_task
     try:
         yield
     finally:
-        warmup_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await warmup_task
+        for task in (warmup_task, reranker_task):
+            if task is None:
+                continue
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         application.state.embedder_warmup_task = None
+        application.state.reranker_warmup_task = None
+        await reranker.aclose()
+        application.state.reranker = None
         await embedder.aclose()
         application.state.embedder = None
         await application.state.llm_client.aclose()

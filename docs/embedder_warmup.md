@@ -51,6 +51,11 @@ Code: `app/services/embedding_client.py` (`LocalQueryEmbedder`,
   `EmbedderNotReadyError` -> `503 {"error": {"code": "embedder_not_ready", ...}}`.
   `POST /api/v1/chat` checks this in its `get_context_retriever` dependency, so
   a too-early chat gets a JSON 503 before anything is persisted or streamed.
+* Re-ranker (off by default): when `RERANKER_ENABLED=true` the lifespan warms
+  it up with the same retry loop, `/health/ready` adds `checks.reranker` and
+  waits for it, and an early chat gets 503 `reranker_not_ready`. Disabled, it
+  is not started, not loaded and not part of readiness. See
+  `docs/reranker_evaluation.md`.
 * Failure: the error is logged with its traceback, status becomes `failed`,
   and the load is retried after 1, 2, 4, 8, 16, 32, 60, 60, ... seconds. A
   failed load leaves no partial state (`_embedder` stays `None`), so the retry

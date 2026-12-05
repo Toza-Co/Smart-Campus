@@ -6,6 +6,73 @@
 
 ---
 
+## Status: off by default
+
+`RERANKER_ENABLED` defaults to `false` (settings, `.env.example`, Docker
+Compose and the Kubernetes ConfigMap). The `Reranker` interface, the setting
+and the explicit `not_found` signal are unchanged.
+
+**Why.** Task 3.8 said to keep the re-ranker only if it measurably helps within
+the CPU latency budget. It does not meet that today. External benchmark
+(2026-12-05, `test` branch, real Colab LLM `qwen2.5:7b-instruct`, Docker
+Compose on a 16-core CPU, no CPU limit):
+
+| | Re-ranking on (old default) | Re-ranking off |
+|---|---|---|
+| Time to first words (median) | 50.7 s (range 11-56 s) | 5.6 s (range 3.8-10.3 s) |
+| Time to full answer (median) | 54.4 s | 11.9 s |
+| Very first question after startup | 56 s | 8 s |
+| 4 simultaneous questions | last answered at 107 s | 44 s |
+
+Re-ranking 20 passages took 40-55 s per question. The model was also loaded
+inside the first request, which meant a 2.27 GB download inside a request on
+a fresh cache.
+
+**With re-ranking off (default).** Retrieval uses the dense path:
+`CHAT_CONTEXT_CHUNKS` chunks in vector order, filtered by the dense cosine
+floor `RETRIEVAL_DENSE_MIN_SCORE` (default unset = no floor; no data-backed
+value exists yet, because in the earlier evaluation the lowest in-scope top
+score, 0.570, was below the highest out-of-scope one, 0.579).
+`RERANKER_THRESHOLD` is a cross-encoder logit and is never compared with a
+dense score. Zero chunks gives the explicit `not_found`; out-of-scope
+questions are also refused by the intent router before retrieval. The model
+is never imported, constructed, loaded or downloaded, and readiness does not
+mention it.
+
+**How to enable.** Set `RERANKER_ENABLED=true`. The model then loads only in
+the startup warm-up (same background mechanism and retry/backoff as the
+embedder). `/api/v1/health/ready` reports `checks.reranker`
+(`warming_up` / `ready` / `failed`) and stays 503 until it is `ready`. A chat
+request that arrives earlier gets `503 {"error": {"code": "reranker_not_ready"}}`
+before anything is persisted, the same design as `embedder_not_ready`. A
+request never loads or downloads the model.
+
+Download it once into the cache volume, outside the request path, before
+enabling it (not run as part of this change):
+
+```bash
+docker compose run --rm --no-deps backend python -c "from huggingface_hub import snapshot_download; snapshot_download('BAAI/bge-reranker-v2-m3', allow_patterns=['config.json','model.safetensors','sentencepiece.bpe.model','special_tokens_map.json','tokenizer.json','tokenizer_config.json'])"
+```
+
+On Kubernetes, run the same command once in a pod that mounts `hf-cache-pvc`
+(not verified). After the first download, set `HF_HUB_OFFLINE=1` so a start
+never contacts the Hub; a missing file then fails the warm-up (readiness
+`failed`, retried with backoff) instead of downloading.
+
+**Conditions for turning it on again.** Both must hold:
+
+1. At least **0.05 better MRR@5 or Recall@5** than re-ranking off, on a
+   held-out query set (not the set used to pick the threshold).
+2. **95% of queries within the agreed time budget** on the target CPU limits
+   (the budget is not defined yet; agree it first).
+
+**Speed options to try first (none of these has been tested):** fewer
+candidates (8-10, via `RETRIEVAL_TOP_K`) together with a dense-score floor; a
+shorter `RERANKER_MAX_LENGTH` (256); an int8-quantized model; or running the
+re-ranker on the Colab GPU.
+
+---
+
 ## 1. Architecture & Pipeline Flow
 
 Task 3.8 adds a modular cross-encoder re-ranking and relevance threshold gate directly **after** the existing Task 3.7 `RetrievalService` (`backend/app/services/retrieval.py`), without duplicating query embedding or vector search logic.
@@ -55,7 +122,8 @@ User Query
 | Environment Variable | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `RETRIEVAL_TOP_K` | `int` (`>= 1`) | `20` | Number of initial candidate chunks retrieved from PostgreSQL + `pgvector` before re-ranking. |
-| `RERANKER_ENABLED` | `bool` | `true` | Enables `BGEReranker` when `true`; falls back to `NoOpReranker` (preserving baseline retrieval behavior) when `false`. |
+| `RERANKER_ENABLED` | `bool` | `false` | Enables `BGEReranker` when `true` (loaded only by the startup warm-up); `NoOpReranker` (dense path) when `false`. Off by default, see "Status" above. |
+| `RETRIEVAL_DENSE_MIN_SCORE` | `float` or unset | unset | Dense-path cosine floor used only when re-ranking is off. Never compared with `RERANKER_THRESHOLD`. |
 | `RERANKER_MODEL` | `str` | `BAAI/bge-reranker-v2-m3` | Hugging Face model identifier for the multilingual cross-encoder. |
 | `RERANKER_TOP_K` | `int` (`>= 1`) | `5` | Maximum number of re-ranked chunks passed to the generation stage. |
 | `RERANKER_THRESHOLD` | `float` (finite) | `-1.5` | Calibrated raw cross-encoder logit threshold required for a chunk to be accepted as relevant evidence. |

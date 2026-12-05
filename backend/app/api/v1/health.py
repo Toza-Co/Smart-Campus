@@ -5,8 +5,10 @@
   Kubernetes restart the container.
 * ``GET /api/v1/health/ready``: readiness. 200 only when the embedder reports
   ``ready`` and the database answers ``SELECT 1`` within a short timeout;
-  otherwise 503. The body names each check's state but never exception text,
-  hostnames or connection strings.
+  otherwise 503. When ``RERANKER_ENABLED=true`` the re-ranker must also be
+  ``ready`` and is reported as ``checks.reranker``; when disabled (default) it
+  is left out entirely. The body names each check's state but never exception
+  text, hostnames or connection strings.
 * ``GET /api/v1/health``: legacy database-only check, kept unchanged for the
   Docker ``HEALTHCHECK``, Compose and the README.
 """
@@ -86,21 +88,41 @@ async def _database_status(request: Request) -> DatabaseStatus:
     return "ok"
 
 
+def _reranker_status(request: Request) -> str | None:
+    """Re-ranker load state, or ``None`` when re-ranking is disabled.
+
+    Disabled (the default), the re-ranker is not part of readiness at all.
+    """
+    reranker = getattr(request.app.state, "reranker", None)
+    if reranker is None:
+        return "warming_up" if settings.RERANKER_ENABLED else None
+    status = getattr(reranker, "status", "ready")
+    return None if status == "disabled" else str(status)
+
+
 @router.get(
     "/health/ready",
-    responses={503: {"description": "Embedder not ready or database unavailable."}},
+    responses={
+        503: {
+            "description": "Embedder or re-ranker not ready, or database unavailable."
+        }
+    },
 )
 async def readiness(request: Request) -> JSONResponse:
-    """Readiness probe: 200 when the embedder is ready and the database is up."""
+    """Readiness probe: 200 when the embedder (and an enabled re-ranker) is ready and the database is up."""
     embedder = _embedder_status(request)
     database = await _database_status(request)
-    ready = embedder == "ready" and database == "ok"
+    reranker = _reranker_status(request)
+    ready = embedder == "ready" and database == "ok" and reranker in (None, "ready")
+    checks: dict[str, str] = {"embedder": embedder, "database": database}
+    if reranker is not None:
+        checks["reranker"] = reranker
     return JSONResponse(
         status_code=200 if ready else 503,
         content={
             "status": "ready" if ready else "not_ready",
             "service": settings.SERVICE_NAME,
-            "checks": {"embedder": embedder, "database": database},
+            "checks": checks,
         },
         headers={"Cache-Control": "no-store"},
     )

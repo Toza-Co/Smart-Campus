@@ -37,6 +37,8 @@ x-backend: &backend
     DATABASE_URL: ${DATABASE_URL:-}
     ENVIRONMENT: ${ENVIRONMENT:-development}
     HF_HOME: /home/appuser/.cache/huggingface
+    # Re-ranker off unless .env says otherwise (CPU cost: 40-55 s per question).
+    RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
   volumes:
     - ./backend:/app
     - hf_cache:/home/appuser/.cache/huggingface
