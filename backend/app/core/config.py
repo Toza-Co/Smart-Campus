@@ -228,6 +228,14 @@ class Settings(BaseSettings):
         ge=1,
         description="pgvector hnsw.ef_search candidate pool size for retrieval.",
     )
+    RETRIEVAL_DENSE_MIN_SCORE: Optional[float] = Field(
+        None,
+        description=(
+            "Dense-path relevance floor: minimum cosine similarity a chunk needs "
+            "when re-ranking is off. None = no floor. Never compared with the "
+            "re-ranker's logit threshold. No data-backed value exists yet."
+        ),
+    )
     RETRIEVAL_MAX_QUERY_CHARS: int = Field(
         2000,
         ge=1,
@@ -238,10 +246,12 @@ class Settings(BaseSettings):
     # RAG re-ranking & relevance threshold (Task 3.8)
     # ------------------------------------------------------------------ #
     RERANKER_ENABLED: bool = Field(
-        True,
+        False,
         description=(
             "Enable cross-encoder re-ranking and relevance threshold filtering "
-            "after candidate vector retrieval."
+            "after candidate vector retrieval. Off by default: on CPU it cost "
+            "40-55 s per question (docs/reranker_evaluation.md). When enabled, "
+            "the model is loaded only by the startup warm-up."
         ),
     )
     RERANKER_MODEL: str = Field(
@@ -436,6 +446,15 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_router_mode(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("RETRIEVAL_DENSE_MIN_SCORE")
+    @classmethod
+    def _validate_dense_min_score(cls, value: Optional[float]) -> Optional[float]:
+        import math
+
+        if value is not None and not math.isfinite(float(value)):
+            raise ValueError("RETRIEVAL_DENSE_MIN_SCORE must be a finite number")
+        return value
 
     @field_validator("RERANKER_THRESHOLD")
     @classmethod
