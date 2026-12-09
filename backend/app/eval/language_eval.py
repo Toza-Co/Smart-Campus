@@ -631,11 +631,23 @@ async def async_main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--resolver-only", action="store_true", help="Only resolver accuracy (no DB/LLM).")
     parser.add_argument("--llm", choices=("fake", "real"), default="fake")
     parser.add_argument("--no-write", action="store_true", help="Print results without appending a run.")
+    parser.add_argument(
+        "--ids",
+        default="",
+        help="Comma-separated question ids to run (e.g. to retry turns the LLM endpoint failed). "
+        "The frozen set and its hash are unchanged; the run records which ids it covered.",
+    )
     args = parser.parse_args(argv)
 
-    questions, sha = load_query_set(args.queries)
+    all_questions, sha = load_query_set(args.queries)
+    wanted = {i.strip() for i in args.ids.split(",") if i.strip()}
+    unknown = wanted - {str(q["id"]) for q in all_questions}
+    if unknown:
+        raise SystemExit(f"Unknown question ids: {sorted(unknown)}")
+    questions = [q for q in all_questions if not wanted or q["id"] in wanted]
     run = _metadata()
     run["query_set_sha256"] = sha
+    run["question_ids"] = "all" if not wanted else sorted(wanted)
     run["resolver"] = evaluate_resolver(questions)
     _print_table("Reply-language resolver accuracy", run["resolver"]["per_group"])
     for f in run["resolver"]["failures"]:
@@ -695,7 +707,7 @@ async def async_main(argv: Optional[Sequence[str]] = None) -> int:
             await pool.close()
 
     if not args.no_write:
-        append_run(args.output, sha, args.queries, questions, run)
+        append_run(args.output, sha, args.queries, all_questions, run)
         print(f"\nAppended run {run['run_id']} to {args.output}")
     return 0
 
