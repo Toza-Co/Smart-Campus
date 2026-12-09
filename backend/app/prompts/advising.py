@@ -21,10 +21,14 @@ import re
 from typing import List, Optional, Sequence
 
 from app.llm.base import ChatMessage
+from app.prompts.chat_placeholder import DEFAULT_REPLY_LANGUAGE, build_reply_language_rule
 from app.services.chat.protocols import PromptBundle, RoutingDecision
+from app.services.language import ReplyLanguage, resolve_reply_language
 from app.services.retrieval import RetrievedChunk
 
-ADVISING_PROMPT_VERSION = "advising-v1"
+# v2 (Task 3.9): rule 5 states the per-turn resolved reply language (with the
+# Modern Standard Arabic rule) and only reply-language few-shot examples are shown.
+ADVISING_PROMPT_VERSION = "advising-v2"
 
 # Fallback messages when context does not cover the question (aligned with
 # chat_placeholder.py so empty-retrieval and insufficient-context phrasing match).
@@ -157,8 +161,29 @@ STRICT GROUNDING & CITATION RULES (MANDATORY):
    - The source document name (`source=...`), and
    - The exact article or section heading (`المادة (N)` / `Article N` / `section=...`) when present in that context block.
 3. ZERO INVENTED ARTICLE NUMBERS: NEVER invent, guess, or fabricate an article number (`مادة` / `Article`), section title, course code, or page number. If a context block is a course table or paragraph without an article number (`section=N/A` or a table heading), cite the document name, table/section label, and block index `[n]` without inventing an article number.
-4. INSUFFICIENT CONTEXT ABSTENTION: If the provided context blocks do not contain enough information to answer the question (or part of it), state clearly that the available documents do not cover it. Never guess or fill in missing rules.
-5. LANGUAGE MATCHING: Always reply in the same language as the user's question (Arabic for Arabic questions, English for English questions), while keeping official course codes (e.g., `CSC 204`, `AIS 301`, `MATH 202`, `CSEC 341`) and grade symbols (`A`, `B`, `CGPA`, `INC`, `W`) in their standard form."""
+4. INSUFFICIENT CONTEXT ABSTENTION: If the provided context blocks do not contain enough information to answer the question (or part of it), state clearly that the available documents do not cover it. Never guess or fill in missing rules."""
+
+# Rule 5 is rendered per turn by build_reply_language_rule() (Task 3.9).
+ADVISING_KEEP_FORMS = (
+    "official course codes (e.g., `CSC 204`, `AIS 301`, `MATH 202`, `CSEC 341`), "
+    "grade symbols (`A`, `B`, `CGPA`, `INC`, `W`) and article numbers "
+    "(`المادة (N)` / `Article N`)"
+)
+
+
+def build_advising_language_rule(reply_language: ReplyLanguage) -> str:
+    """Rule 5 of the advising prompt for the resolved reply language."""
+    return "5. " + build_reply_language_rule(
+        reply_language, keep_forms=ADVISING_KEEP_FORMS
+    )
+
+
+def few_shot_examples_for(
+    examples: Sequence["FewShotExample"], language: str
+) -> tuple["FewShotExample", ...]:
+    """Examples written in ``language``; all examples if none match."""
+    selected = tuple(ex for ex in examples if ex.language == language)
+    return selected or tuple(examples)
 
 
 def infer_chunk_section(chunk: RetrievedChunk) -> Optional[str]:
@@ -250,11 +275,18 @@ def format_few_shot_examples(
     return "FEW-SHOT EXAMPLES:\n\n" + "\n\n---\n\n".join(rendered)
 
 
-def build_advising_system_prompt(chunks: Sequence[RetrievedChunk]) -> str:
-    """Assemble the complete advising system prompt with instructions, few-shot examples, and context blocks."""
+def build_advising_system_prompt(
+    chunks: Sequence[RetrievedChunk],
+    reply_language: Optional[ReplyLanguage] = None,
+) -> str:
+    """Assemble the advising system prompt: instructions, reply-language rule,
+    reply-language few-shot examples, and context blocks."""
+    language = reply_language or DEFAULT_REPLY_LANGUAGE
+    examples = few_shot_examples_for(ADVISING_FEW_SHOT_EXAMPLES, language.language)
     return (
-        f"{ADVISING_SYSTEM_INSTRUCTIONS}\n\n"
-        f"{format_few_shot_examples()}\n\n"
+        f"{ADVISING_SYSTEM_INSTRUCTIONS}\n"
+        f"{build_advising_language_rule(language)}\n\n"
+        f"{format_few_shot_examples(examples)}\n\n"
         f"{format_advising_context_blocks(chunks)}"
     )
 
@@ -274,7 +306,9 @@ class AdvisingPromptBuilder:
     ) -> PromptBundle:
         """Build a :class:`PromptBundle` with the advising system prompt, conversation history, and user turn."""
         _ = decision
-        system_prompt = build_advising_system_prompt(chunks)
+        system_prompt = build_advising_system_prompt(
+            chunks, resolve_reply_language(message)
+        )
         messages: List[ChatMessage] = [
             ChatMessage(role=turn.role, content=turn.content)
             for turn in history

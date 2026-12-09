@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from typing import AsyncIterator, List, Optional, Sequence
 
@@ -12,9 +11,8 @@ from app.core.errors import AppError
 from app.ingestion.normalize import detect_language
 from app.llm.base import LLMClient
 from app.prompts.chat_placeholder import (
-    FALLBACK_NOT_FOUND_AR,
-    FALLBACK_NOT_FOUND_EN,
     PLACEHOLDER_PROMPT_VERSION,
+    fallback_not_found_message,
 )
 from app.schemas.chat import Citation
 from app.services.chat.events import (
@@ -37,28 +35,6 @@ from app.services.router.messages import ROUTER_FIXED_PROMPT_VERSION, get_fixed_
 from app.services.router.types import RouteAction
 
 logger = logging.getLogger("smartcampus.chat")
-
-_ARABIC_CHAR_RE = re.compile(
-    r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]"
-)
-_LATIN_CHAR_RE = re.compile(r"[a-zA-Z]")
-
-
-def is_mostly_arabic(text: str) -> bool:
-    """Return ``True`` when ``text`` is predominantly Arabic script.
-
-    Uses :func:`app.ingestion.normalize.detect_language` first, and resolves
-    ``'mixed'`` strings (e.g., Arabic sentences containing English course codes)
-    by comparing Arabic and Latin character counts.
-    """
-    lang = detect_language(text)
-    if lang == "ar":
-        return True
-    if lang == "en":
-        return False
-    arabic_count = len(_ARABIC_CHAR_RE.findall(text))
-    latin_count = len(_LATIN_CHAR_RE.findall(text))
-    return arabic_count > latin_count
 
 
 class DefaultChatOrchestrator:
@@ -238,11 +214,9 @@ class DefaultChatOrchestrator:
             # 3. Not-found / empty retrieval shortcut: do NOT call the LLM
             if not chunks:
                 last_outcome = getattr(self._retriever, "last_outcome", None)
-                fallback_text = getattr(last_outcome, "answer", None) or (
-                    FALLBACK_NOT_FOUND_AR
-                    if is_mostly_arabic(turn.message)
-                    else FALLBACK_NOT_FOUND_EN
-                )
+                fallback_text = getattr(
+                    last_outcome, "answer", None
+                ) or fallback_not_found_message(turn.message)
                 accumulated_parts.append(fallback_text)
                 token_count = 1
                 first_token_ms = (time.perf_counter() - turn_start) * 1000.0

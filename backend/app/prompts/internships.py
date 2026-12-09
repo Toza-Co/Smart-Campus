@@ -22,11 +22,15 @@ import re
 from typing import List, Optional, Sequence
 
 from app.llm.base import ChatMessage
-from app.prompts.advising import FewShotExample
+from app.prompts.advising import FewShotExample, few_shot_examples_for
+from app.prompts.chat_placeholder import DEFAULT_REPLY_LANGUAGE, build_reply_language_rule
 from app.services.chat.protocols import PromptBundle, RoutingDecision
+from app.services.language import ReplyLanguage, resolve_reply_language
 from app.services.retrieval import RetrievedChunk
 
-INTERNSHIPS_PROMPT_VERSION = "internships-v1"
+# v2 (Task 3.9): rule 5 states the per-turn resolved reply language (with the
+# Modern Standard Arabic rule) and only reply-language few-shot examples are shown.
+INTERNSHIPS_PROMPT_VERSION = "internships-v2"
 
 # Fallback messages when context does not cover the question (aligned with
 # advising.py and chat_placeholder.py).
@@ -188,8 +192,20 @@ STRICT GROUNDING & CITATION RULES (MANDATORY):
    - NEVER invent, guess, or extrapolate hour counts, submission portal URLs, semester deadlines, form names, credit values, or approval policies not explicitly stated in the Context blocks.
    - NEVER derive external-course hours from credit hours or internship months (for example, `COMM401` is 3 Cr / 1 month yet requires ~120 external hours, whereas `CSCI490` is 2 Cr / 2 months yet requires ~80 external hours—always report the exact figures stated in the chunks).
    - Preserve track-specific signature and stamp requirements accurately (e.g., industrial supervisor evaluation must be signed and stamped; research supervisor evaluation must be signed; Phase 1 supervisor signature applies to industrial and research internships).
-4. INSUFFICIENT CONTEXT ABSTENTION: If the provided context blocks do not contain enough information to answer the question (or part of it), state clearly that the available internship guidelines do not cover it. Never guess or fill in missing details.
-5. LANGUAGE MATCHING: Always reply in the same language as the user's question (Arabic for Arabic questions, English for English questions), while keeping official course codes (`COMM401`, `CSCI490`, `AIS390`, `AIS490`, `BMD490`), platform names (`Udacity`, `Coursera`, `Udemy`, `Datacamp`), and `ITCS` in their standard form."""
+4. INSUFFICIENT CONTEXT ABSTENTION: If the provided context blocks do not contain enough information to answer the question (or part of it), state clearly that the available internship guidelines do not cover it. Never guess or fill in missing details."""
+
+# Rule 5 is rendered per turn by build_reply_language_rule() (Task 3.9).
+INTERNSHIPS_KEEP_FORMS = (
+    "official course codes (`COMM401`, `CSCI490`, `AIS390`, `AIS490`, `BMD490`), "
+    "platform names (`Udacity`, `Coursera`, `Udemy`, `Datacamp`), and `ITCS`"
+)
+
+
+def build_internships_language_rule(reply_language: ReplyLanguage) -> str:
+    """Rule 5 of the internships prompt for the resolved reply language."""
+    return "5. " + build_reply_language_rule(
+        reply_language, keep_forms=INTERNSHIPS_KEEP_FORMS
+    )
 
 
 def infer_internships_chunk_section(chunk: RetrievedChunk) -> Optional[str]:
@@ -296,11 +312,18 @@ def format_internships_few_shot_examples(
     return "FEW-SHOT EXAMPLES:\n\n" + "\n\n---\n\n".join(rendered)
 
 
-def build_internships_system_prompt(chunks: Sequence[RetrievedChunk]) -> str:
-    """Assemble the complete internships system prompt with instructions, few-shot examples, and context blocks."""
+def build_internships_system_prompt(
+    chunks: Sequence[RetrievedChunk],
+    reply_language: Optional[ReplyLanguage] = None,
+) -> str:
+    """Assemble the internships system prompt: instructions, reply-language rule,
+    reply-language few-shot examples, and context blocks."""
+    language = reply_language or DEFAULT_REPLY_LANGUAGE
+    examples = few_shot_examples_for(INTERNSHIPS_FEW_SHOT_EXAMPLES, language.language)
     return (
-        f"{INTERNSHIPS_SYSTEM_INSTRUCTIONS}\n\n"
-        f"{format_internships_few_shot_examples()}\n\n"
+        f"{INTERNSHIPS_SYSTEM_INSTRUCTIONS}\n"
+        f"{build_internships_language_rule(language)}\n\n"
+        f"{format_internships_few_shot_examples(examples)}\n\n"
         f"{format_internships_context_blocks(chunks)}"
     )
 
@@ -320,7 +343,9 @@ class InternshipsPromptBuilder:
     ) -> PromptBundle:
         """Build a :class:`PromptBundle` with the internships system prompt, conversation history, and user turn."""
         _ = decision
-        system_prompt = build_internships_system_prompt(chunks)
+        system_prompt = build_internships_system_prompt(
+            chunks, resolve_reply_language(message)
+        )
         messages: List[ChatMessage] = [
             ChatMessage(role=turn.role, content=turn.content)
             for turn in history

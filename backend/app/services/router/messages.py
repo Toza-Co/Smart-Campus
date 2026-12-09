@@ -1,25 +1,21 @@
 """Fixed bilingual user-facing messages for non-retrieval routing actions (Task 3.4).
 
 All strings in this module are deterministic constants—never LLM output.
-Language selection uses :func:`app.ingestion.normalize.detect_language`; for
-``'mixed'`` text, Arabic vs. Latin character counts are compared and **ties go
-to Arabic**.
+The reply language comes from the shared resolver
+:func:`app.services.language.resolve_reply_language` (Task 3.9): an explicit
+request wins, otherwise the majority of letters after course codes, grade
+symbols, URLs and numbers are removed; ties and no letters go to English.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Dict, Literal, Optional
 
 from app.ingestion.normalize import Language, detect_language
+from app.services.language import resolve_reply_language
 from app.services.router.types import RouteAction
 
 ROUTER_FIXED_PROMPT_VERSION = "router-fixed-v1"
-
-_ARABIC_CHAR_RE = re.compile(
-    r"[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]"
-)
-_LATIN_CHAR_RE = re.compile(r"[a-zA-Z]")
 
 CLARIFY_MESSAGE_AR = (
     "هل يمكنك توضيح سؤالك أكثر؟ يمكنني مساعدتك في:\n"
@@ -99,17 +95,14 @@ def select_reply_language(
 ) -> Literal["ar", "en"]:
     """Resolve ``'ar'`` or ``'en'`` for fixed messages.
 
-    When ``language == 'mixed'``, compares Arabic vs. Latin character counts in
-    ``text``; ties go to Arabic (``'ar'``).
+    When ``text`` is given, delegates to
+    :func:`app.services.language.resolve_reply_language` and ``language`` is
+    ignored. Without text, ``'ar'`` and ``'en'`` are used as given and
+    ``'mixed'`` goes to English (the resolver's tie rule).
     """
-    if language == "ar":
-        return "ar"
-    if language == "en":
-        return "en"
-
-    arabic_count = len(_ARABIC_CHAR_RE.findall(text))
-    latin_count = len(_LATIN_CHAR_RE.findall(text))
-    return "ar" if arabic_count >= latin_count else "en"
+    if text and text.strip():
+        return resolve_reply_language(text).language
+    return "ar" if language == "ar" else "en"
 
 
 def detect_and_select_reply_language(text: str) -> tuple[Language, Literal["ar", "en"]]:
