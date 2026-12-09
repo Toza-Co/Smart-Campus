@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.advising import router as advising_router
+from app.api.v1.auth import router as auth_router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.eligible_courses import router as eligible_courses_router
@@ -13,6 +14,7 @@ from app.core.config import settings
 api_router = APIRouter(prefix=settings.API_V1_PREFIX)
 api_router.include_router(health_router)
 api_router.include_router(advising_router)
+api_router.include_router(auth_router)
 api_router.include_router(chat_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(eligible_courses_router)

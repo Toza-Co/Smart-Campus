@@ -45,6 +45,14 @@ The loader is idempotent and uses reserved student ids and demo-only email
 addresses. See [docs/demo_data.md](docs/demo_data.md) for the student list,
 edge cases, GPA verification queries and safety rules.
 
+### Demo student-ID login (anonymized data only)
+
+With `AUTH_MODE=dev` in `.env`, `POST /api/v1/auth/demo-login` lets a student
+"log in" by typing a 9-digit ID (no password); the frontend then sends it as
+`X-Student-Id`. This is identification, not authentication: use it **only with
+anonymized or demo data** and never on a public URL. `AUTH_MODE` defaults to
+`none`. See [docs/security.md](docs/security.md).
+
 ## Continuous Integration (CI)
 
 GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (`Smart Campus CI`) runs the backend test suite on pushes to `main` and `test` and on pull requests targeting `main` and `test`:

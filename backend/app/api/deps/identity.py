@@ -30,6 +30,19 @@ def normalize_student_id(value: str) -> str:
     return cleaned
 
 
+def mask_student_id(value: object) -> str:
+    """Mask a student ID for logs: keep only the last 3 characters.
+
+    Works on any input (including malformed IDs) and never returns the full
+    value, e.g. ``"000000101"`` -> ``"******101"``; inputs of 3 characters or
+    fewer become ``"***"``.
+    """
+    text = value.strip() if isinstance(value, str) else ""
+    if len(text) <= 3:
+        return "***"
+    return "*" * (len(text) - 3) + text[-3:]
+
+
 async def get_current_student_id(
     settings: Annotated[Settings, Depends(get_settings)],
     x_student_id: Annotated[
