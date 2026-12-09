@@ -15,6 +15,7 @@ All `/students/me/...` and `/transcripts/...` endpoints resolve the caller's 9-d
 
 - **`AUTH_MODE=none` (default):** All unauthenticated calls return `401` with `{"error": {"code": "unauthenticated", "message": "Authentication required."}}`.
 - **`AUTH_MODE=dev` (development only):** Accepts `X-Student-Id: <9-digit-id>` (`^[0-9]{9}$`). Startup fails fast via Pydantic validation if `AUTH_MODE=dev` while `ENVIRONMENT` is `staging` or `production`.
+- **Demo login (Task 7.15, `AUTH_MODE=dev` only):** `POST /api/v1/auth/demo-login` with `{"student_id": "<9 digits>"}` checks that the student exists and returns `{"demo_mode": true, "curriculum": ..., "department": ...}`; the frontend then sends the ID as `X-Student-Id`. Malformed and unknown IDs both return the same `401 {"error": {"code": "unauthenticated", "message": "Unknown or invalid student ID."}}`; with `AUTH_MODE=none` it returns `404 feature_disabled`. This body field is only an existence check: student-scoped routes still take identity solely from `get_current_student_id()`. Anonymized data only; see [security.md](security.md).
 - **Task 7.9 Replacement:** When real JWT/session authentication lands in Task 7.9, `get_current_student_id()` is the single swap point.
 
 ---
