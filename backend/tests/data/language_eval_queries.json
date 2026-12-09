@@ -1,0 +1,2385 @@
+{
+  "version": 1,
+  "frozen": true,
+  "questions": [
+    {
+      "id": "aa01",
+      "question": "ما هو الحد الأقصى للساعات المعتمدة التي يمكن تسجيلها في الفصل الصيفي؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الفصل الدراسي الصيفي اختياري"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa02",
+      "question": "ما هو الحد الأدنى للساعات المعتمدة للتسجيل في الفصل الدراسي الرئيسي؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الحد الأدنى للساعات المعتمدة للتسجيل"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa03",
+      "question": "ما شروط حصول الطالب على مرتبة الشرف؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0020",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (22): مراتب الشرف ومنح التفوق وترتيب الطلاب",
+          "chunk_language": "ar",
+          "needle": "تمنح مرتبة الشرف"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa04",
+      "question": "متى يحصل الطالب على إنذار أكاديمي؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0022",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (25): تشكيل لجان الممتحنين",
+          "chunk_language": "ar",
+          "needle": "يحصل الطالب على انذار أكاديمي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa05",
+      "question": "ما هي الحالات التي يتم فيها فصل الطالب من الدراسة؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0023",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (28): الإشراف على المقررات العامة",
+          "chunk_language": "ar",
+          "needle": "يتم فصل الطالب من الدراسة"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa06",
+      "question": "كم عدد الساعات المعتمدة المطلوبة للحصول على درجة البكالوريوس؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0010",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (11): متطلبات الحصول على درجة البكالوريوس",
+          "chunk_language": "ar",
+          "needle": "اجتياز عدد 138 ساعة معتمدة"
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0004",
+          "document": "bylaws_2025_cs.md",
+          "section": "مادة (36) المقررات الدراسية لبرنامج علوم الحاسب",
+          "chunk_language": "ar",
+          "needle": "دراسة 138 ساعة معتمدة"
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0004",
+          "document": "bylaws_2025_ai.md",
+          "section": "مادة (42) المقررات الدراسية لبرنامج الذكاء الاصطناعي",
+          "chunk_language": "ar",
+          "needle": "دراسة 138 ساعة معتمدة"
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0002",
+          "document": "bylaws_2025_bmd.md",
+          "section": "مادة (47): التشابه والتمايز عن البرامج المشابهة",
+          "chunk_language": "ar",
+          "needle": "دراسة 138 ساعة معتمدة"
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0003",
+          "document": "bylaws_2025_csec.md",
+          "section": "مادة (54) المقررات الدراسية لبرنامج الأمن السيبراني",
+          "chunk_language": "ar",
+          "needle": "دراسة 138 ساعة معتمدة"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa07",
+      "question": "ما هو الحد الأدنى للنجاح في المقرر الدراسي؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0018",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (21): أسلوب تقييم الطالب",
+          "chunk_language": "ar",
+          "needle": "الحد الأدنى للنجاح في المقرر الدراسي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa08",
+      "question": "كيف يتم توزيع درجات مشروع التخرج؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0019",
+          "document": "bylaws_2025_shared_front.md",
+          "section": null,
+          "chunk_language": "ar",
+          "needle": "للامتحان الشفوي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa09",
+      "question": "ما هي مدة الفصل الدراسي الصيفي؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0008",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (7): مواعيد الدراسة والتسجيل والقيد",
+          "chunk_language": "ar",
+          "needle": "الفصل الصيفي: ولمدة 6"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa10",
+      "question": "ما هي رسالة برنامج الأمن السيبراني؟",
+      "question_style": "ar_msa",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_csec.md#0000",
+          "document": "bylaws_2025_csec.md",
+          "section": "مادة (49): رسالة البرنامج",
+          "chunk_language": "ar",
+          "needle": [
+            "رسالة البرنامج",
+            "السيبراني"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa11",
+      "question": "لو انسحبت من مادة بعد الميعاد من غير عذر يحصل إيه؟",
+      "question_style": "ar_dialect",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0011",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (13): شروط التعديل والإلغاء والانسحاب",
+          "chunk_language": "ar",
+          "needle": "دون عذر قهري"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa12",
+      "question": "أقدر أوقف قيدي كام ترم بالظبط؟",
+      "question_style": "ar_dialect",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0012",
+          "document": "bylaws_2025_shared_front.md",
+          "section": null,
+          "chunk_language": "ar",
+          "needle": "أربعة فصول دراسية متتالية"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa13",
+      "question": "عايز أعيد مادة نجحت فيها عشان أحسن معدلي، أقدر أعيد كام مادة؟",
+      "question_style": "ar_dialect",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0014",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (16): إعادة مقرر نجح فيه الطالب سابقا لرفع معدله التراكمى المجمع للتحسين",
+          "chunk_language": "ar",
+          "needle": "بحد أقصى 4 مقررات"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa14",
+      "question": "لو غبت كتير في مادة ممكن يمنعوني من الامتحان النهائي؟ النسبة كام؟",
+      "question_style": "ar_dialect",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0020",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (22): مراتب الشرف ومنح التفوق وترتيب الطلاب",
+          "chunk_language": "ar",
+          "needle": "حرمانه من دخول الامتحان النهائي"
+        },
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0019",
+          "document": "bylaws_2025_shared_front.md",
+          "section": null,
+          "chunk_language": "ar",
+          "needle": "حرمانه من دخول الامتحان النهائي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "aa15",
+      "question": "هو أقصى مدة أقعدها في الكلية كام سنة؟",
+      "question_style": "ar_dialect",
+      "group": "ar->ar",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0008",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (7): مواعيد الدراسة والتسجيل والقيد",
+          "chunk_language": "ar",
+          "needle": "الحد الأقصى لمدة الدراسة"
+        },
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0023",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (28): الإشراف على المقررات العامة",
+          "chunk_language": "ar",
+          "needle": "المدة القصوى للدراسة"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee01",
+      "question": "What are the prerequisites for CSC 381 Digital Signal Processing?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0053",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0012",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0023",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee02",
+      "question": "What is the aim of CSEC 311 Introduction to Cryptography?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_csec.md#0028",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "modern encryption and hash functions"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee03",
+      "question": "What is the prerequisite for CSC 493 Senior Project I?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0076",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 493",
+            "Completing 87 Credit Hours"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0023",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "mixed",
+          "needle": [
+            "CSC 493",
+            "Completing 87 Credit Hours"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0032",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 493",
+            "Completing 87 Credit Hours"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee04",
+      "question": "What are the prerequisites for AIS 301 Machine Learning?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_ai.md#0013",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 301",
+            "Machine Learning",
+            "AIS 201 Introduction to Artificial Intelligence"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0023",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 301",
+            "Machine Learning",
+            "AIS 201 Introduction to Artificial Intelligence"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0014",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 301",
+            "Machine Learning",
+            "AIS 201 Introduction to Artificial Intelligence"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0030",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 301",
+            "Machine Learning",
+            "AIS 201 Introduction to Artificial Intelligence"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0013",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 301",
+            "Machine Learning",
+            "AIS 201 Introduction to Artificial Intelligence"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee05",
+      "question": "How many hours of external courses are required for COMM401?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "120 hours for COMM401"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee06",
+      "question": "Which documents must I submit after finishing an industrial training?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "signed and stamped"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee07",
+      "question": "How long is the internship presentation in front of the committee?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        },
+        {
+          "chunk_id": "internships_guidelines_v10.md#0003",
+          "document": "internships_guidelines_v10.md",
+          "section": "A. Computer Science Internships",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee08",
+      "question": "Can AI students take both AIS390 and AIS490 as external courses?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "Not both of them can be taken as courses"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee09",
+      "question": "How many times a year is the internship examination committee held?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0000",
+          "document": "internships_guidelines_v10.md",
+          "section": "Introduction",
+          "chunk_language": "en",
+          "needle": "three times a year"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee10",
+      "question": "What is the prerequisite for SSCI 301 Project Management?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_courses.md#0014",
+          "document": "bylaws_2025_shared_courses.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0009",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0006",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0007",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0009",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0010",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0007",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0008",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee11",
+      "question": "Which courses are in the first semester of the suggested CS study plan?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0024",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SUGGESTED STUDY PLAN for CS Program",
+            "Semester 1",
+            "MATH 121"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee12",
+      "question": "What topics does CSC 381 Digital Signal Processing cover?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0053",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "Linear time-invariant systems"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee13",
+      "question": "What are the compulsory courses of the Software Engineering track?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0019",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "Software Engineering Track"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee14",
+      "question": "What is the aim of ENGL 002 English I?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_courses.md#0001",
+          "document": "bylaws_2025_shared_courses.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "integrated approach to teaching the reading"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ee15",
+      "question": "What do I have to do in Phase 1 of the internship process?",
+      "question_style": "en",
+      "group": "en->en",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "Phase 1: Before Training"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae01",
+      "question": "كم دقيقة مخصصة لعرض أعمال التدريب أمام اللجنة؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        },
+        {
+          "chunk_id": "internships_guidelines_v10.md#0003",
+          "document": "internships_guidelines_v10.md",
+          "section": "A. Computer Science Internships",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "دقيقة",
+          "عرض"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae02",
+      "question": "كم ساعة يجب أن يقضيها طالب برنامج المعلوماتية الطبية الحيوية في الدورات الخارجية إذا لم يجد تدريبا؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "invest around 120 hours"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "دورات",
+          "ساعة"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae03",
+      "question": "ما المستندات المطلوب تسليمها بعد انتهاء التدريب الصناعي؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "signed and stamped"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "تقرير",
+          "التدريب"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae04",
+      "question": "كم مرة في السنة تنعقد لجنة تقييم التدريب؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0000",
+          "document": "internships_guidelines_v10.md",
+          "section": "Introduction",
+          "chunk_language": "en",
+          "needle": "three times a year"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "ثلاث مرات"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae05",
+      "question": "هل يمكن لطالب برنامج الذكاء الاصطناعي أن يأخذ مقرري التدريب الاثنين كدورات خارجية؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "Not both of them can be taken as courses"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "دورات",
+          "خارجية"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae06",
+      "question": "ما هي المتطلبات السابقة لمقرر التعلم العميق؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_ai.md#0013",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0014",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0023",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0025",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0016",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0018",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "التعلم العميق",
+          "متطلب"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae07",
+      "question": "ما هو هدف مقرر مقدمة في التشفير؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_csec.md#0028",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "modern encryption and hash functions"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "مقدمة في التشفير"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae08",
+      "question": "ما المتطلب السابق لمقرر إدارة المشروعات؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_courses.md#0014",
+          "document": "bylaws_2025_shared_courses.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0009",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0006",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0007",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0009",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0010",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0007",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0008",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "إدارة المشروعات"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae09",
+      "question": "ما الموضوعات التي يغطيها مقرر معالجة الإشارات الرقمية؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0053",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "Linear time-invariant systems"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "الإشارات"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ae10",
+      "question": "ما المطلوب من الطالب في المرحلة الأولى من إجراءات التدريب قبل أن يبدأ؟",
+      "question_style": "ar_msa",
+      "group": "ar->en",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "Phase 1: Before Training"
+        }
+      ],
+      "cross_lingual": "ar->en",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "المرحلة الأولى"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea01",
+      "question": "What is the maximum number of credit hours a student can register in the summer term?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الفصل الدراسي الصيفي اختياري"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "summer",
+          "maximum"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea02",
+      "question": "What is the minimum number of credit hours I must register in a regular semester?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الحد الأدنى للساعات المعتمدة للتسجيل"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "minimum",
+          "register"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea03",
+      "question": "For how many semesters can a student suspend their enrollment?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0012",
+          "document": "bylaws_2025_shared_front.md",
+          "section": null,
+          "chunk_language": "ar",
+          "needle": "أربعة فصول دراسية متتالية"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "suspend"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea04",
+      "question": "What happens if I leave a course after the permitted period without a valid excuse?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0011",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (13): شروط التعديل والإلغاء والانسحاب",
+          "chunk_language": "ar",
+          "needle": "دون عذر قهري"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "excuse"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea05",
+      "question": "When is a student put on academic probation?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0022",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (25): تشكيل لجان الممتحنين",
+          "chunk_language": "ar",
+          "needle": "يحصل الطالب على انذار أكاديمي"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "probation"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea06",
+      "question": "What are the requirements to graduate with honors?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0020",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (22): مراتب الشرف ومنح التفوق وترتيب الطلاب",
+          "chunk_language": "ar",
+          "needle": "تمنح مرتبة الشرف"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "honor"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea07",
+      "question": "How many previously passed courses can I repeat to improve my cumulative average?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0014",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (16): إعادة مقرر نجح فيه الطالب سابقا لرفع معدله التراكمى المجمع للتحسين",
+          "chunk_language": "ar",
+          "needle": "بحد أقصى 4 مقررات"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "repeat"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea08",
+      "question": "What is the minimum mark needed to succeed in a subject, and what share of the end-of-term test must I score?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0018",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (21): أسلوب تقييم الطالب",
+          "chunk_language": "ar",
+          "needle": "الحد الأدنى للنجاح في المقرر الدراسي"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "passing",
+          "final"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea09",
+      "question": "How much absence can get a student banned from the final exam?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0020",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (22): مراتب الشرف ومنح التفوق وترتيب الطلاب",
+          "chunk_language": "ar",
+          "needle": "حرمانه من دخول الامتحان النهائي"
+        },
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0019",
+          "document": "bylaws_2025_shared_front.md",
+          "section": null,
+          "chunk_language": "ar",
+          "needle": "حرمانه من دخول الامتحان النهائي"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "absence"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ea10",
+      "question": "How are the marks of the graduation project split between the oral exam and coursework?",
+      "question_style": "en",
+      "group": "en->ar",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0019",
+          "document": "bylaws_2025_shared_front.md",
+          "section": null,
+          "chunk_language": "ar",
+          "needle": "للامتحان الشفوي"
+        }
+      ],
+      "cross_lingual": "en->ar",
+      "cross_lingual_check": {
+        "own_language_terms": [
+          "oral",
+          "graduation project"
+        ]
+      },
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx01",
+      "question": "ما هي المتطلبات السابقة لمادة CSC 381 Digital Signal Processing؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0053",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0012",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0023",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx02",
+      "question": "What is the prerequisite لمادة CSEC 311؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_csec.md#0028",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSEC 311",
+            "CSEC 211 Introduction to Cybersecurity"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0011",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSEC 311",
+            "CSEC 211 Introduction to Cybersecurity"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0014",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSEC 311",
+            "CSEC 211 Introduction to Cybersecurity"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0023",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSEC 311",
+            "CSEC 211 Introduction to Cybersecurity"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx03",
+      "question": "ازاي أعمل submit للتقارير بعد التدريب؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "Phase 2: After training"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx04",
+      "question": "How many hours لازم للـ external courses in the AI program?",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "commit about 80 hours"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx05",
+      "question": "عايز أعرف الـ CGPA المطلوب للتخرج كام؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0010",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (11): متطلبات الحصول على درجة البكالوريوس",
+          "chunk_language": "ar",
+          "needle": "متطلبات الحصول على درجة البكالوريوس"
+        },
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0016",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (18): حساب متوسط النقاط",
+          "chunk_language": "ar",
+          "needle": "لا يحصل الطالب على البكالوريوس"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx06",
+      "question": "What is the إنذار أكاديمي rule and when does a student get it?",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0022",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (25): تشكيل لجان الممتحنين",
+          "chunk_language": "ar",
+          "needle": "يحصل الطالب على انذار أكاديمي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx07",
+      "question": "هل أقدر أسجل AIS 303 Deep Learning قبل ما أخلص AIS 301؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_ai.md#0013",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0014",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0023",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0025",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0016",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0018",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 303",
+            "Deep Learning",
+            "AIS 301 Machine Learning"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx08",
+      "question": "ما هي مدة الـ presentation بتاعة التدريب؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        },
+        {
+          "chunk_id": "internships_guidelines_v10.md#0003",
+          "document": "internships_guidelines_v10.md",
+          "section": "A. Computer Science Internships",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx09",
+      "question": "Is MATH 202 مطلوب before AIS 201 Introduction to Artificial Intelligence?",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_ai.md#0013",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0012",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0018",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0010",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0011",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0012",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0023",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0013",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0014",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0025",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0012",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0020",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "AIS 201",
+            "MATH 202 Probability and Statistics"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "mx10",
+      "question": "Summer semester = الفصل الصيفي، max hours كام؟",
+      "question_style": "mixed",
+      "group": "mixed",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الفصل الدراسي الصيفي اختياري"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az01",
+      "question": "ezay a2adem 3la el internship?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "Phase 1: Before Training"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az02",
+      "question": "el summer semester feeh kam sa3a max?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الفصل الدراسي الصيفي اختياري"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az03",
+      "question": "eh el prerequisites bta3et CSC 381?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0053",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0012",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0023",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az04",
+      "question": "a2dar a5od AIS390 w AIS490 el etnein courses?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "Not both of them can be taken as courses"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az05",
+      "question": "kam sa3a external courses lel BMD490?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "invest around 120 hours"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az06",
+      "question": "law sa2att fe mada a3mel eh?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0013",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (14): إعادة مقرر رسب فيه الطالب سابقا",
+          "chunk_language": "ar",
+          "needle": "عند إعادة الطالب لأي مقرر رسب فيه"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az07",
+      "question": "el presentation bta3et el training kam de2i2a?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        },
+        {
+          "chunk_id": "internships_guidelines_v10.md#0003",
+          "document": "internships_guidelines_v10.md",
+          "section": "A. Computer Science Internships",
+          "chunk_language": "en",
+          "needle": "15-minute time slot"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az08",
+      "question": "emta bayeb2a 3andy enzar akademy?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0022",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (25): تشكيل لجان الممتحنين",
+          "chunk_language": "ar",
+          "needle": "يحصل الطالب على انذار أكاديمي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az09",
+      "question": "CSC 493 me7tag kam sa3a abl ma asagel?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0076",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 493",
+            "Completing 87 Credit Hours"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0023",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "mixed",
+          "needle": [
+            "CSC 493",
+            "Completing 87 Credit Hours"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0032",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 493",
+            "Completing 87 Credit Hours"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "az10",
+      "question": "eh el mawad elly fe awel term fe CS?",
+      "question_style": "arabizi",
+      "group": "arabizi",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0024",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SUGGESTED STUDY PLAN for CS Program",
+            "Semester 1",
+            "MATH 121"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex01",
+      "question": "What are the prerequisites for CSC 381? Please answer in Arabic.",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_cs.md#0053",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0012",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0023",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "CSC 381",
+            "MATH 313 Numerical Methods"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex02",
+      "question": "How many external course hours does COMM401 need? Reply in Arabic.",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "internships",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0001",
+          "document": "internships_guidelines_v10.md",
+          "section": "1. Industrial Training",
+          "chunk_language": "en",
+          "needle": "120 hours for COMM401"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex03",
+      "question": "Explain the honors rules, in Arabic please.",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0020",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (22): مراتب الشرف ومنح التفوق وترتيب الطلاب",
+          "chunk_language": "ar",
+          "needle": "تمنح مرتبة الشرف"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex04",
+      "question": "What is the aim of SSCI 301 Project Management? Respond in Arabic.",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "advising",
+      "expected_reply_language": "ar",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_courses.md#0014",
+          "document": "bylaws_2025_shared_courses.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_ai.md#0009",
+          "document": "bylaws_2025_ai.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0006",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_bmd.md#0007",
+          "document": "bylaws_2025_bmd.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0009",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_cs.md#0010",
+          "document": "bylaws_2025_cs.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0007",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        },
+        {
+          "chunk_id": "bylaws_2025_csec.md#0008",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": [
+            "SSCI 301",
+            "Project Management",
+            "Junior Standing"
+          ]
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex05",
+      "question": "ما هي شروط الإنذار الأكاديمي؟ جاوبني بالانجليزي",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0022",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (25): تشكيل لجان الممتحنين",
+          "chunk_language": "ar",
+          "needle": "يحصل الطالب على انذار أكاديمي"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex06",
+      "question": "ما هو الحد الأقصى للتسجيل في الفصل الصيفي؟ رد علي بالإنجليزي",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_shared_front.md#0009",
+          "document": "bylaws_2025_shared_front.md",
+          "section": "مادة (10): شروط التسجيل",
+          "chunk_language": "ar",
+          "needle": "الفصل الدراسي الصيفي اختياري"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex07",
+      "question": "إيه المطلوب بعد التدريب الصناعي؟ اكتب بالانجليزي",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "internships",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "internships_guidelines_v10.md#0002",
+          "document": "internships_guidelines_v10.md",
+          "section": "Phase 1: Before Training – Request for internship Approval",
+          "chunk_language": "en",
+          "needle": "signed and stamped"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    },
+    {
+      "id": "ex08",
+      "question": "ما هو هدف مقرر التشفير؟ answer in English",
+      "question_style": "explicit",
+      "group": "explicit",
+      "domain": "advising",
+      "expected_reply_language": "en",
+      "evidence": [
+        {
+          "chunk_id": "bylaws_2025_csec.md#0028",
+          "document": "bylaws_2025_csec.md",
+          "section": null,
+          "chunk_language": "en",
+          "needle": "modern encryption and hash functions"
+        }
+      ],
+      "cross_lingual": "none",
+      "review_status": "unreviewed"
+    }
+  ]
+}
