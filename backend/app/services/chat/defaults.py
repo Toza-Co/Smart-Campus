@@ -28,17 +28,16 @@ from app.prompts.advising import (
     AdvisingPromptBuilder,
 )
 from app.prompts.chat_placeholder import (
-    FALLBACK_NOT_FOUND_AR,
-    FALLBACK_NOT_FOUND_EN,
     PLACEHOLDER_PROMPT_VERSION,
     build_placeholder_system_prompt,
+    fallback_not_found_message,
 )
 from app.prompts.internships import (
     INTERNSHIPS_PROMPT_VERSION,
     InternshipsPromptBuilder,
 )
 from app.schemas.chat import ChatDomain
-from app.services.chat.orchestrator import DefaultChatOrchestrator, is_mostly_arabic
+from app.services.chat.orchestrator import DefaultChatOrchestrator
 from app.services.chat.protocols import (
     ChatOrchestrator,
     ChatRepository,
@@ -50,6 +49,7 @@ from app.services.chat.protocols import (
     RetrievalFilters,
     RoutingDecision,
 )
+from app.services.language import resolve_reply_language
 from app.services.embedding_client import EmbedderNotReadyError, get_embedder
 from app.services.reranker import (
     NoOpReranker,
@@ -232,11 +232,7 @@ class DefaultContextRetriever:
 
         self._last_rerank_result = rerank_res
         if rerank_res.status == "not_found" or not rerank_res.chunks:
-            fallback_answer = (
-                FALLBACK_NOT_FOUND_AR
-                if is_mostly_arabic(bounded_query)
-                else FALLBACK_NOT_FOUND_EN
-            )
+            fallback_answer = fallback_not_found_message(bounded_query)
             outcome = ContextRetrievalOutcome(
                 status="not_found",
                 answer=fallback_answer,
@@ -305,7 +301,9 @@ class PlaceholderPromptBuilder:
         if decision.domain == "internships":
             return self._internships_builder.build(decision, history, chunks, message)
 
-        system_prompt = build_placeholder_system_prompt(chunks)
+        system_prompt = build_placeholder_system_prompt(
+            chunks, resolve_reply_language(message)
+        )
         messages: List[ChatMessage] = [
             ChatMessage(role=turn.role, content=turn.content)
             for turn in history

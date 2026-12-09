@@ -693,5 +693,5 @@ async def test_postgres_chat_repository_end_to_end(pool: asyncpg.Pool) -> None:
     assert len(db_rows) == 2
     assert db_rows[0]["id"] == done.user_message_id
     assert db_rows[1]["id"] == done.message_id
-    assert db_rows[1]["prompt_version"] == "advising-v1"
+    assert db_rows[1]["prompt_version"] == "advising-v2"
     assert db_rows[1]["latency_ms"] is not None and db_rows[1]["latency_ms"] >= 0

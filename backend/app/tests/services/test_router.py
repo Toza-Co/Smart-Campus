@@ -439,7 +439,7 @@ def test_keyword_precheck_single_match_ambiguous_arabic_normalization_and_safety
 
 
 # --------------------------------------------------------------------------- #
-# 8. Policy & fixed bilingual messages (including mixed tie-break to Arabic)
+# 8. Policy & fixed bilingual messages (mixed ties go to English, Task 3.9)
 # --------------------------------------------------------------------------- #
 def test_policy_table_and_fixed_messages_bilingual_and_tiebreak() -> None:
     """Verify policy mapping for all 5 intents and language selection including mixed ties."""
@@ -449,11 +449,12 @@ def test_policy_table_and_fixed_messages_bilingual_and_tiebreak() -> None:
     assert INTENT_ACTION_POLICY[Intent.GENERAL] == RouteAction.GENERAL_REPLY
     assert INTENT_ACTION_POLICY[Intent.OUT_OF_SCOPE] == RouteAction.REFUSE_OUT_OF_SCOPE
 
-    # Equal Arabic (4 chars: اهلا) and Latin (4 chars: test) in mixed -> tie goes to Arabic
+    # Equal Arabic (4 chars: اهلا) and Latin (4 chars: test) in mixed -> tie goes
+    # to English (Task 3.9 shared resolver; was Arabic before Task 3.9).
     tie_text = "اهلا test"
-    assert select_reply_language("mixed", tie_text) == "ar"
+    assert select_reply_language("mixed", tie_text) == "en"
     assert (
-        get_fixed_message(RouteAction.CLARIFY, "mixed", tie_text) == CLARIFY_MESSAGE_AR
+        get_fixed_message(RouteAction.CLARIFY, "mixed", tie_text) == CLARIFY_MESSAGE_EN
     )
 
     # More Latin than Arabic in mixed -> English

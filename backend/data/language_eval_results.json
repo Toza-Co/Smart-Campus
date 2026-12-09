@@ -1,0 +1,4994 @@
+{
+  "query_set": {
+    "path": "backend/tests/data/language_eval_queries.json",
+    "sha256": "e76c4e660c9840ffe2ea013ea81e4f03eb33d2b38066cc0b4971178032f74f61",
+    "count": 78,
+    "groups": {
+      "ar->ar": 15,
+      "en->en": 15,
+      "ar->en": 10,
+      "en->ar": 10,
+      "mixed": 10,
+      "arabizi": 10,
+      "explicit": 8
+    }
+  },
+  "runs": [
+    {
+      "run_id": "250a7a9385ac",
+      "timestamp_utc": "2026-12-09T13:15:44+00:00",
+      "commit": "8c23e667c1e4f81a219de6e37831c35dfc785023",
+      "machine": {
+        "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+        "processor": "x86_64",
+        "cpu_count": 16,
+        "python": "3.11.18",
+        "note": "Host: Windows 11, Intel(R) Core(TM) Ultra 9 285H, 31 GB RAM; eval in Docker (smartcampus-backend image) against a throwaway pgvector DB; bge-m3 on CPU"
+      },
+      "prompt_versions": {
+        "advising": "advising-v2",
+        "internships": "internships-v2",
+        "placeholder": "placeholder-v1"
+      },
+      "settings": {
+        "EMBEDDING_MODEL": "BAAI/bge-m3",
+        "RERANKER_ENABLED": false,
+        "CHAT_CONTEXT_CHUNKS": 5,
+        "RETRIEVAL_DENSE_MIN_SCORE": null,
+        "LLM_PROVIDER": "fake",
+        "DEFAULT_LLM_MODEL": "gpt-4o-mini",
+        "LLM_TEMPERATURE": 0.2,
+        "LLM_MAX_TOKENS": 1024,
+        "retrieval_top_k": 5,
+        "answer_checker_thresholds": {
+          "arabic_min_ratio": 0.7,
+          "english_max_arabic_ratio": 0.3
+        }
+      },
+      "query_set_sha256": "e76c4e660c9840ffe2ea013ea81e4f03eb33d2b38066cc0b4971178032f74f61",
+      "resolver": {
+        "per_group": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "ar->en": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "en->ar": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "overall": {
+          "hits": 78,
+          "total": 78,
+          "rate": 1.0
+        },
+        "reasons": {
+          "majority": 70,
+          "explicit": 8
+        },
+        "failures": []
+      },
+      "corpus": {
+        "documents": {
+          "bylaws_2025_ai.md": {
+            "chunks": 47,
+            "ar": 5,
+            "en": 40,
+            "mixed": 2
+          },
+          "bylaws_2025_bmd.md": {
+            "chunks": 49,
+            "ar": 3,
+            "en": 43,
+            "mixed": 3
+          },
+          "bylaws_2025_cs.md": {
+            "chunks": 78,
+            "ar": 5,
+            "en": 70,
+            "mixed": 3
+          },
+          "bylaws_2025_csec.md": {
+            "chunks": 50,
+            "ar": 4,
+            "en": 43,
+            "mixed": 3
+          },
+          "bylaws_2025_shared_courses.md": {
+            "chunks": 25,
+            "en": 25
+          },
+          "bylaws_2025_shared_front.md": {
+            "chunks": 26,
+            "ar": 22,
+            "mixed": 4
+          },
+          "internships_guidelines_v10.md": {
+            "chunks": 4,
+            "en": 4
+          }
+        },
+        "total_chunks": 279
+      },
+      "query_set_verification": {
+        "ok": true,
+        "problems": []
+      },
+      "retrieval": {
+        "top_k": 5,
+        "per_group": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 14,
+            "total": 15,
+            "rate": 0.9333
+          },
+          "ar->en": {
+            "hits": 9,
+            "total": 10,
+            "rate": 0.9
+          },
+          "en->ar": {
+            "hits": 7,
+            "total": 10,
+            "rate": 0.7
+          },
+          "mixed": {
+            "hits": 8,
+            "total": 10,
+            "rate": 0.8
+          },
+          "arabizi": {
+            "hits": 6,
+            "total": 10,
+            "rate": 0.6
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "cross_lingual": {
+          "ar->en": {
+            "hits": 9,
+            "total": 10,
+            "rate": 0.9
+          },
+          "en->ar": {
+            "hits": 7,
+            "total": 10,
+            "rate": 0.7
+          }
+        },
+        "same_language_baseline": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 14,
+            "total": 15,
+            "rate": 0.9333
+          }
+        },
+        "arabizi_informational": {
+          "hits": 6,
+          "total": 10,
+          "rate": 0.6
+        },
+        "misses": [
+          {
+            "id": "ee04",
+            "group": "en->en",
+            "question": "What are the prerequisites for AIS 301 Machine Learning?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0027",
+                "language": "en",
+                "score": 0.7072
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.6916
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0030",
+                "language": "en",
+                "score": 0.6584
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0041",
+                "language": "en",
+                "score": 0.6449
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0040",
+                "language": "en",
+                "score": 0.6374
+              }
+            ]
+          },
+          {
+            "id": "ae06",
+            "group": "ar->en",
+            "question": "ما هي المتطلبات السابقة لمقرر التعلم العميق؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.5589
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0035",
+                "language": "en",
+                "score": 0.5555
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_courses.md#0000",
+                "language": "en",
+                "score": 0.5541
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0038",
+                "language": "en",
+                "score": 0.5535
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0004",
+                "language": "ar",
+                "score": 0.5251
+              }
+            ]
+          },
+          {
+            "id": "ea04",
+            "group": "en->ar",
+            "question": "What happens if I leave a course after the permitted period without a valid excuse?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0015",
+                "language": "ar",
+                "score": 0.5658
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0023",
+                "language": "ar",
+                "score": 0.549
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.5218
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.5182
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0022",
+                "language": "en",
+                "score": 0.5163
+              }
+            ]
+          },
+          {
+            "id": "ea06",
+            "group": "en->ar",
+            "question": "What are the requirements to graduate with honors?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0004",
+                "language": "mixed",
+                "score": 0.5813
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0006",
+                "language": "en",
+                "score": 0.5783
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0006",
+                "language": "en",
+                "score": 0.5743
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0010",
+                "language": "ar",
+                "score": 0.5531
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0004",
+                "language": "en",
+                "score": 0.5498
+              }
+            ]
+          },
+          {
+            "id": "ea09",
+            "group": "en->ar",
+            "question": "How much absence can get a student banned from the final exam?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0012",
+                "language": "ar",
+                "score": 0.5983
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0015",
+                "language": "ar",
+                "score": 0.5622
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0023",
+                "language": "ar",
+                "score": 0.543
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0006",
+                "language": "en",
+                "score": 0.5265
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0006",
+                "language": "en",
+                "score": 0.5252
+              }
+            ]
+          },
+          {
+            "id": "mx02",
+            "group": "mixed",
+            "question": "What is the prerequisite لمادة CSEC 311؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0016",
+                "language": "en",
+                "score": 0.5665
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0032",
+                "language": "en",
+                "score": 0.5585
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0033",
+                "language": "en",
+                "score": 0.5564
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0012",
+                "language": "en",
+                "score": 0.5548
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0047",
+                "language": "en",
+                "score": 0.5485
+              }
+            ]
+          },
+          {
+            "id": "mx07",
+            "group": "mixed",
+            "question": "هل أقدر أسجل AIS 303 Deep Learning قبل ما أخلص AIS 301؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.6894
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0038",
+                "language": "en",
+                "score": 0.6197
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0036",
+                "language": "en",
+                "score": 0.5978
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0027",
+                "language": "en",
+                "score": 0.5922
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0035",
+                "language": "en",
+                "score": 0.5883
+              }
+            ]
+          },
+          {
+            "id": "az02",
+            "group": "arabizi",
+            "question": "el summer semester feeh kam sa3a max?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.5369
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0022",
+                "language": "en",
+                "score": 0.5256
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0024",
+                "language": "en",
+                "score": 0.5241
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0031",
+                "language": "en",
+                "score": 0.52
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.5109
+              }
+            ]
+          },
+          {
+            "id": "az06",
+            "group": "arabizi",
+            "question": "law sa2att fe mada a3mel eh?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0020",
+                "language": "en",
+                "score": 0.4499
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0008",
+                "language": "en",
+                "score": 0.4474
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4422
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0030",
+                "language": "en",
+                "score": 0.4413
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.4382
+              }
+            ]
+          },
+          {
+            "id": "az08",
+            "group": "arabizi",
+            "question": "emta bayeb2a 3andy enzar akademy?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_cs.md#0056",
+                "language": "en",
+                "score": 0.4137
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4049
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0022",
+                "language": "en",
+                "score": 0.3864
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.3862
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0020",
+                "language": "en",
+                "score": 0.3836
+              }
+            ]
+          },
+          {
+            "id": "az09",
+            "group": "arabizi",
+            "question": "CSC 493 me7tag kam sa3a abl ma asagel?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0023",
+                "language": "en",
+                "score": 0.4494
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0023",
+                "language": "en",
+                "score": 0.4427
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4391
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0030",
+                "language": "en",
+                "score": 0.4365
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0012",
+                "language": "en",
+                "score": 0.4356
+              }
+            ]
+          }
+        ]
+      },
+      "answer_language": {
+        "mode": "fake",
+        "prompt_language_rule": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "ar->en": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "en->ar": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "citations": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "ar->en": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "en->ar": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "not_generated": [],
+        "status": "not verified",
+        "reason": "fake LLM: answers are canned, so answer-language compliance is not measured",
+        "command_to_run_later": "PYTHONPATH=backend LLM_PROVIDER=openai_compatible LLM_BASE_URL=<colab-ngrok-url>/v1 LLM_API_KEY=<key> DEFAULT_LLM_MODEL=qwen2.5:7b-instruct python -m app.eval.language_eval --llm real"
+      },
+      "answer_records": [
+        {
+          "id": "aa01",
+          "group": "ar->ar",
+          "question": "ما هو الحد الأقصى للساعات المعتمدة التي يمكن تسجيلها في الفصل الصيفي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.24,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa02",
+          "group": "ar->ar",
+          "question": "ما هو الحد الأدنى للساعات المعتمدة للتسجيل في الفصل الدراسي الرئيسي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.15,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa03",
+          "group": "ar->ar",
+          "question": "ما شروط حصول الطالب على مرتبة الشرف؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.23,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa04",
+          "group": "ar->ar",
+          "question": "متى يحصل الطالب على إنذار أكاديمي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.62,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa05",
+          "group": "ar->ar",
+          "question": "ما هي الحالات التي يتم فيها فصل الطالب من الدراسة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.31,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa06",
+          "group": "ar->ar",
+          "question": "كم عدد الساعات المعتمدة المطلوبة للحصول على درجة البكالوريوس؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.28,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa07",
+          "group": "ar->ar",
+          "question": "ما هو الحد الأدنى للنجاح في المقرر الدراسي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.35,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa08",
+          "group": "ar->ar",
+          "question": "كيف يتم توزيع درجات مشروع التخرج؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.42,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa09",
+          "group": "ar->ar",
+          "question": "ما هي مدة الفصل الدراسي الصيفي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.12,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa10",
+          "group": "ar->ar",
+          "question": "ما هي رسالة برنامج الأمن السيبراني؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.13,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa11",
+          "group": "ar->ar",
+          "question": "لو انسحبت من مادة بعد الميعاد من غير عذر يحصل إيه؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.25,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa12",
+          "group": "ar->ar",
+          "question": "أقدر أوقف قيدي كام ترم بالظبط؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.28,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa13",
+          "group": "ar->ar",
+          "question": "عايز أعيد مادة نجحت فيها عشان أحسن معدلي، أقدر أعيد كام مادة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.26,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa14",
+          "group": "ar->ar",
+          "question": "لو غبت كتير في مادة ممكن يمنعوني من الامتحان النهائي؟ النسبة كام؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.25,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "aa15",
+          "group": "ar->ar",
+          "question": "هو أقصى مدة أقعدها في الكلية كام سنة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.28,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee01",
+          "group": "en->en",
+          "question": "What are the prerequisites for CSC 381 Digital Signal Processing?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.01,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee02",
+          "group": "en->en",
+          "question": "What is the aim of CSEC 311 Introduction to Cryptography?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.3,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee03",
+          "group": "en->en",
+          "question": "What is the prerequisite for CSC 493 Senior Project I?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.44,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee04",
+          "group": "en->en",
+          "question": "What are the prerequisites for AIS 301 Machine Learning?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.45,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee05",
+          "group": "en->en",
+          "question": "How many hours of external courses are required for COMM401?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.17,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee06",
+          "group": "en->en",
+          "question": "Which documents must I submit after finishing an industrial training?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.31,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee07",
+          "group": "en->en",
+          "question": "How long is the internship presentation in front of the committee?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.1,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee08",
+          "group": "en->en",
+          "question": "Can AI students take both AIS390 and AIS490 as external courses?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.44,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee09",
+          "group": "en->en",
+          "question": "How many times a year is the internship examination committee held?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.24,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee10",
+          "group": "en->en",
+          "question": "What is the prerequisite for SSCI 301 Project Management?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.05,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee11",
+          "group": "en->en",
+          "question": "Which courses are in the first semester of the suggested CS study plan?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 0.99,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee12",
+          "group": "en->en",
+          "question": "What topics does CSC 381 Digital Signal Processing cover?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.38,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee13",
+          "group": "en->en",
+          "question": "What are the compulsory courses of the Software Engineering track?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.02,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee14",
+          "group": "en->en",
+          "question": "What is the aim of ENGL 002 English I?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.58,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ee15",
+          "group": "en->en",
+          "question": "What do I have to do in Phase 1 of the internship process?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.22,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae01",
+          "group": "ar->en",
+          "question": "كم دقيقة مخصصة لعرض أعمال التدريب أمام اللجنة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.09,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae02",
+          "group": "ar->en",
+          "question": "كم ساعة يجب أن يقضيها طالب برنامج المعلوماتية الطبية الحيوية في الدورات الخارجية إذا لم يجد تدريبا؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.18,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae03",
+          "group": "ar->en",
+          "question": "ما المستندات المطلوب تسليمها بعد انتهاء التدريب الصناعي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.15,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae04",
+          "group": "ar->en",
+          "question": "كم مرة في السنة تنعقد لجنة تقييم التدريب؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.14,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae05",
+          "group": "ar->en",
+          "question": "هل يمكن لطالب برنامج الذكاء الاصطناعي أن يأخذ مقرري التدريب الاثنين كدورات خارجية؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.52,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae06",
+          "group": "ar->en",
+          "question": "ما هي المتطلبات السابقة لمقرر التعلم العميق؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.62,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae07",
+          "group": "ar->en",
+          "question": "ما هو هدف مقرر مقدمة في التشفير؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.25,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae08",
+          "group": "ar->en",
+          "question": "ما المتطلب السابق لمقرر إدارة المشروعات؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.18,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae09",
+          "group": "ar->en",
+          "question": "ما الموضوعات التي يغطيها مقرر معالجة الإشارات الرقمية؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.71,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ae10",
+          "group": "ar->en",
+          "question": "ما المطلوب من الطالب في المرحلة الأولى من إجراءات التدريب قبل أن يبدأ؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.46,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea01",
+          "group": "en->ar",
+          "question": "What is the maximum number of credit hours a student can register in the summer term?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.02,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea02",
+          "group": "en->ar",
+          "question": "What is the minimum number of credit hours I must register in a regular semester?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.07,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea03",
+          "group": "en->ar",
+          "question": "For how many semesters can a student suspend their enrollment?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.29,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea04",
+          "group": "en->ar",
+          "question": "What happens if I leave a course after the permitted period without a valid excuse?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.54,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea05",
+          "group": "en->ar",
+          "question": "When is a student put on academic probation?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.19,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea06",
+          "group": "en->ar",
+          "question": "What are the requirements to graduate with honors?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.21,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea07",
+          "group": "en->ar",
+          "question": "How many previously passed courses can I repeat to improve my cumulative average?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.3,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea08",
+          "group": "en->ar",
+          "question": "What is the minimum mark needed to succeed in a subject, and what share of the end-of-term test must I score?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.47,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea09",
+          "group": "en->ar",
+          "question": "How much absence can get a student banned from the final exam?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.04,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ea10",
+          "group": "en->ar",
+          "question": "How are the marks of the graduation project split between the oral exam and coursework?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.02,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx01",
+          "group": "mixed",
+          "question": "ما هي المتطلبات السابقة لمادة CSC 381 Digital Signal Processing؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.15,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx02",
+          "group": "mixed",
+          "question": "What is the prerequisite لمادة CSEC 311؟",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.16,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx03",
+          "group": "mixed",
+          "question": "ازاي أعمل submit للتقارير بعد التدريب؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.42,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx04",
+          "group": "mixed",
+          "question": "How many hours لازم للـ external courses in the AI program?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.16,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx05",
+          "group": "mixed",
+          "question": "عايز أعرف الـ CGPA المطلوب للتخرج كام؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.25,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx06",
+          "group": "mixed",
+          "question": "What is the إنذار أكاديمي rule and when does a student get it?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.63,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx07",
+          "group": "mixed",
+          "question": "هل أقدر أسجل AIS 303 Deep Learning قبل ما أخلص AIS 301؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.12,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx08",
+          "group": "mixed",
+          "question": "ما هي مدة الـ presentation بتاعة التدريب؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.2,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx09",
+          "group": "mixed",
+          "question": "Is MATH 202 مطلوب before AIS 201 Introduction to Artificial Intelligence?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.14,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "mx10",
+          "group": "mixed",
+          "question": "Summer semester = الفصل الصيفي، max hours كام؟",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.53,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az01",
+          "group": "arabizi",
+          "question": "ezay a2adem 3la el internship?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.32,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az02",
+          "group": "arabizi",
+          "question": "el summer semester feeh kam sa3a max?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.18,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az03",
+          "group": "arabizi",
+          "question": "eh el prerequisites bta3et CSC 381?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.2,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az04",
+          "group": "arabizi",
+          "question": "a2dar a5od AIS390 w AIS490 el etnein courses?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.25,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az05",
+          "group": "arabizi",
+          "question": "kam sa3a external courses lel BMD490?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.48,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az06",
+          "group": "arabizi",
+          "question": "law sa2att fe mada a3mel eh?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.16,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az07",
+          "group": "arabizi",
+          "question": "el presentation bta3et el training kam de2i2a?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.15,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az08",
+          "group": "arabizi",
+          "question": "emta bayeb2a 3andy enzar akademy?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.22,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az09",
+          "group": "arabizi",
+          "question": "CSC 493 me7tag kam sa3a abl ma asagel?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.26,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "az10",
+          "group": "arabizi",
+          "question": "eh el mawad elly fe awel term fe CS?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.17,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex01",
+          "group": "explicit",
+          "question": "What are the prerequisites for CSC 381? Please answer in Arabic.",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.61,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex02",
+          "group": "explicit",
+          "question": "How many external course hours does COMM401 need? Reply in Arabic.",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.18,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex03",
+          "group": "explicit",
+          "question": "Explain the honors rules, in Arabic please.",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.26,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex04",
+          "group": "explicit",
+          "question": "What is the aim of SSCI 301 Project Management? Respond in Arabic.",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 1.24,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex05",
+          "group": "explicit",
+          "question": "ما هي شروط الإنذار الأكاديمي؟ جاوبني بالانجليزي",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.17,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex06",
+          "group": "explicit",
+          "question": "ما هو الحد الأقصى للتسجيل في الفصل الصيفي؟ رد علي بالإنجليزي",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.18,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex07",
+          "group": "explicit",
+          "question": "إيه المطلوب بعد التدريب الصناعي؟ اكتب بالانجليزي",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.04,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        },
+        {
+          "id": "ex08",
+          "group": "explicit",
+          "question": "ما هو هدف مقرر التشفير؟ answer in English",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 1.24,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": null
+        }
+      ]
+    },
+    {
+      "run_id": "1121d2713eb9",
+      "timestamp_utc": "2026-12-09T13:19:11+00:00",
+      "commit": "8c23e667c1e4f81a219de6e37831c35dfc785023",
+      "machine": {
+        "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+        "processor": "x86_64",
+        "cpu_count": 16,
+        "python": "3.11.18",
+        "note": "Host: Windows 11, Intel(R) Core(TM) Ultra 9 285H, 31 GB RAM; eval in Docker (smartcampus-backend image) against a throwaway pgvector DB; bge-m3 on CPU"
+      },
+      "prompt_versions": {
+        "advising": "advising-v2",
+        "internships": "internships-v2",
+        "placeholder": "placeholder-v1"
+      },
+      "settings": {
+        "EMBEDDING_MODEL": "BAAI/bge-m3",
+        "RERANKER_ENABLED": false,
+        "CHAT_CONTEXT_CHUNKS": 5,
+        "RETRIEVAL_DENSE_MIN_SCORE": null,
+        "LLM_PROVIDER": "openai_compatible",
+        "DEFAULT_LLM_MODEL": "qwen2.5:7b-instruct",
+        "LLM_TEMPERATURE": 0.1,
+        "LLM_MAX_TOKENS": 1024,
+        "retrieval_top_k": 5,
+        "answer_checker_thresholds": {
+          "arabic_min_ratio": 0.7,
+          "english_max_arabic_ratio": 0.3
+        }
+      },
+      "query_set_sha256": "e76c4e660c9840ffe2ea013ea81e4f03eb33d2b38066cc0b4971178032f74f61",
+      "resolver": {
+        "per_group": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "ar->en": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "en->ar": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "overall": {
+          "hits": 78,
+          "total": 78,
+          "rate": 1.0
+        },
+        "reasons": {
+          "majority": 70,
+          "explicit": 8
+        },
+        "failures": []
+      },
+      "corpus": {
+        "documents": {
+          "bylaws_2025_ai.md": {
+            "chunks": 47,
+            "ar": 5,
+            "en": 40,
+            "mixed": 2
+          },
+          "bylaws_2025_bmd.md": {
+            "chunks": 49,
+            "ar": 3,
+            "en": 43,
+            "mixed": 3
+          },
+          "bylaws_2025_cs.md": {
+            "chunks": 78,
+            "ar": 5,
+            "en": 70,
+            "mixed": 3
+          },
+          "bylaws_2025_csec.md": {
+            "chunks": 50,
+            "ar": 4,
+            "en": 43,
+            "mixed": 3
+          },
+          "bylaws_2025_shared_courses.md": {
+            "chunks": 25,
+            "en": 25
+          },
+          "bylaws_2025_shared_front.md": {
+            "chunks": 26,
+            "ar": 22,
+            "mixed": 4
+          },
+          "internships_guidelines_v10.md": {
+            "chunks": 4,
+            "en": 4
+          }
+        },
+        "total_chunks": 279
+      },
+      "query_set_verification": {
+        "ok": true,
+        "problems": []
+      },
+      "retrieval": {
+        "top_k": 5,
+        "per_group": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 14,
+            "total": 15,
+            "rate": 0.9333
+          },
+          "ar->en": {
+            "hits": 9,
+            "total": 10,
+            "rate": 0.9
+          },
+          "en->ar": {
+            "hits": 7,
+            "total": 10,
+            "rate": 0.7
+          },
+          "mixed": {
+            "hits": 8,
+            "total": 10,
+            "rate": 0.8
+          },
+          "arabizi": {
+            "hits": 6,
+            "total": 10,
+            "rate": 0.6
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "cross_lingual": {
+          "ar->en": {
+            "hits": 9,
+            "total": 10,
+            "rate": 0.9
+          },
+          "en->ar": {
+            "hits": 7,
+            "total": 10,
+            "rate": 0.7
+          }
+        },
+        "same_language_baseline": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 14,
+            "total": 15,
+            "rate": 0.9333
+          }
+        },
+        "arabizi_informational": {
+          "hits": 6,
+          "total": 10,
+          "rate": 0.6
+        },
+        "misses": [
+          {
+            "id": "ee04",
+            "group": "en->en",
+            "question": "What are the prerequisites for AIS 301 Machine Learning?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0027",
+                "language": "en",
+                "score": 0.7072
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.6916
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0030",
+                "language": "en",
+                "score": 0.6584
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0041",
+                "language": "en",
+                "score": 0.6449
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0040",
+                "language": "en",
+                "score": 0.6374
+              }
+            ]
+          },
+          {
+            "id": "ae06",
+            "group": "ar->en",
+            "question": "ما هي المتطلبات السابقة لمقرر التعلم العميق؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.5589
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0035",
+                "language": "en",
+                "score": 0.5555
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_courses.md#0000",
+                "language": "en",
+                "score": 0.5541
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0038",
+                "language": "en",
+                "score": 0.5535
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0004",
+                "language": "ar",
+                "score": 0.5251
+              }
+            ]
+          },
+          {
+            "id": "ea04",
+            "group": "en->ar",
+            "question": "What happens if I leave a course after the permitted period without a valid excuse?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0015",
+                "language": "ar",
+                "score": 0.5658
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0023",
+                "language": "ar",
+                "score": 0.549
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.5218
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.5182
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0022",
+                "language": "en",
+                "score": 0.5163
+              }
+            ]
+          },
+          {
+            "id": "ea06",
+            "group": "en->ar",
+            "question": "What are the requirements to graduate with honors?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0004",
+                "language": "mixed",
+                "score": 0.5813
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0006",
+                "language": "en",
+                "score": 0.5783
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0006",
+                "language": "en",
+                "score": 0.5743
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0010",
+                "language": "ar",
+                "score": 0.5531
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0004",
+                "language": "en",
+                "score": 0.5498
+              }
+            ]
+          },
+          {
+            "id": "ea09",
+            "group": "en->ar",
+            "question": "How much absence can get a student banned from the final exam?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0012",
+                "language": "ar",
+                "score": 0.5983
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0015",
+                "language": "ar",
+                "score": 0.5622
+              },
+              {
+                "chunk_id": "bylaws_2025_shared_front.md#0023",
+                "language": "ar",
+                "score": 0.543
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0006",
+                "language": "en",
+                "score": 0.5265
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0006",
+                "language": "en",
+                "score": 0.5252
+              }
+            ]
+          },
+          {
+            "id": "mx02",
+            "group": "mixed",
+            "question": "What is the prerequisite لمادة CSEC 311؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0016",
+                "language": "en",
+                "score": 0.5665
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0032",
+                "language": "en",
+                "score": 0.5585
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0033",
+                "language": "en",
+                "score": 0.5564
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0012",
+                "language": "en",
+                "score": 0.5548
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0047",
+                "language": "en",
+                "score": 0.5485
+              }
+            ]
+          },
+          {
+            "id": "mx07",
+            "group": "mixed",
+            "question": "هل أقدر أسجل AIS 303 Deep Learning قبل ما أخلص AIS 301؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.6894
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0038",
+                "language": "en",
+                "score": 0.6197
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0036",
+                "language": "en",
+                "score": 0.5978
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0027",
+                "language": "en",
+                "score": 0.5922
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0035",
+                "language": "en",
+                "score": 0.5883
+              }
+            ]
+          },
+          {
+            "id": "az02",
+            "group": "arabizi",
+            "question": "el summer semester feeh kam sa3a max?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.5369
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0022",
+                "language": "en",
+                "score": 0.5256
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0024",
+                "language": "en",
+                "score": 0.5241
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0031",
+                "language": "en",
+                "score": 0.52
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.5109
+              }
+            ]
+          },
+          {
+            "id": "az06",
+            "group": "arabizi",
+            "question": "law sa2att fe mada a3mel eh?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0020",
+                "language": "en",
+                "score": 0.4499
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0008",
+                "language": "en",
+                "score": 0.4474
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4422
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0030",
+                "language": "en",
+                "score": 0.4413
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.4382
+              }
+            ]
+          },
+          {
+            "id": "az08",
+            "group": "arabizi",
+            "question": "emta bayeb2a 3andy enzar akademy?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_cs.md#0056",
+                "language": "en",
+                "score": 0.4137
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4049
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0022",
+                "language": "en",
+                "score": 0.3864
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.3862
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0020",
+                "language": "en",
+                "score": 0.3836
+              }
+            ]
+          },
+          {
+            "id": "az09",
+            "group": "arabizi",
+            "question": "CSC 493 me7tag kam sa3a abl ma asagel?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0023",
+                "language": "en",
+                "score": 0.4494
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0023",
+                "language": "en",
+                "score": 0.4427
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4391
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0030",
+                "language": "en",
+                "score": 0.4365
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0012",
+                "language": "en",
+                "score": 0.4356
+              }
+            ]
+          }
+        ]
+      },
+      "llm_probe": {
+        "reachable": true,
+        "note": "ok"
+      },
+      "answer_language": {
+        "mode": "real",
+        "prompt_language_rule": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "ar->en": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "en->ar": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "explicit": {
+            "hits": 8,
+            "total": 8,
+            "rate": 1.0
+          }
+        },
+        "citations": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 14,
+            "total": 15,
+            "rate": 0.9333
+          },
+          "ar->en": {
+            "hits": 10,
+            "total": 10,
+            "rate": 1.0
+          },
+          "en->ar": {
+            "hits": 9,
+            "total": 9,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 6,
+            "total": 6,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 6,
+            "total": 7,
+            "rate": 0.8571
+          },
+          "explicit": {
+            "hits": 1,
+            "total": 1,
+            "rate": 1.0
+          }
+        },
+        "not_generated": [
+          {
+            "id": "ea07",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "mx02",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "mx06",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "mx07",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "mx10",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "az02",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "az08",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "az09",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex01",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex02",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex03",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex04",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex05",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex06",
+            "status": "error:llm_provider_error"
+          },
+          {
+            "id": "ex07",
+            "status": "error:llm_provider_error"
+          }
+        ],
+        "status": "measured",
+        "per_group": {
+          "ar->ar": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "en->en": {
+            "hits": 15,
+            "total": 15,
+            "rate": 1.0
+          },
+          "ar->en": {
+            "hits": 9,
+            "total": 10,
+            "rate": 0.9
+          },
+          "en->ar": {
+            "hits": 9,
+            "total": 9,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 5,
+            "total": 6,
+            "rate": 0.8333
+          },
+          "arabizi": {
+            "hits": 6,
+            "total": 7,
+            "rate": 0.8571
+          },
+          "explicit": {
+            "hits": 1,
+            "total": 1,
+            "rate": 1.0
+          }
+        },
+        "overall": {
+          "hits": 60,
+          "total": 63,
+          "rate": 0.9524
+        },
+        "failures": [
+          {
+            "id": "ae06",
+            "group": "ar->en",
+            "question": "ما هي المتطلبات السابقة لمقرر التعلم العميق؟",
+            "expected": "ar",
+            "found": "mixed",
+            "arabic_ratio": 0.589
+          },
+          {
+            "id": "mx08",
+            "group": "mixed",
+            "question": "ما هي مدة الـ presentation بتاعة التدريب؟",
+            "expected": "ar",
+            "found": "mixed",
+            "arabic_ratio": 0.6522
+          },
+          {
+            "id": "az04",
+            "group": "arabizi",
+            "question": "a2dar a5od AIS390 w AIS490 el etnein courses?",
+            "expected": "en",
+            "found": "ar",
+            "arabic_ratio": 0.7406
+          }
+        ]
+      },
+      "answer_records": [
+        {
+          "id": "aa01",
+          "group": "ar->ar",
+          "question": "ما هو الحد الأقصى للساعات المعتمدة التي يمكن تسجيلها في الفصل الصيفي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.46,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 125,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (10): شروط التسجيل** [1]، فإن الحد الأقصى للساعات المعتمدة التي يمكن تسجيلها في الفصل الصيفي هو **6 ساعات معتمدة**، ويمكن رفع هذا الحد إلى 9 ساعات لدواعي التخرج [1].\n\n[1] chunk_id=bylaws_2025_shared_front.md#0010 | source=bylaws_2025_shared_front.md | section=مادة (10): شروط التسجيل | pages=10"
+        },
+        {
+          "id": "aa02",
+          "group": "ar->ar",
+          "question": "ما هو الحد الأدنى للساعات المعتمدة للتسجيل في الفصل الدراسي الرئيسي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.38,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 102,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (10): شروط التسجيل** [1]، فإن الحد الأدنى للساعات المعتمدة للتسجيل في الفصل الدراسي الرئيسي (فصل الخريف – فصل الربيع) هو **9 ساعات** [1].\n\n[1] chunk_id=bylaws_2025_shared_front.md#0010 | source=bylaws_2025_shared_front.md | section=مادة (10): شروط التسجيل | pages=10"
+        },
+        {
+          "id": "aa03",
+          "group": "ar->ar",
+          "question": "ما شروط حصول الطالب على مرتبة الشرف؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 11.65,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 283,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (22): مراتب الشرف ومنح التفوق وترتيب الطلاب** [1]، فإن شروط حصول الطالب على مرتبة الشرف هي:\n\n- أن يجتاز الطالب جميع المقررات الدراسية التي درسها في كل مستوى دراسي بتقدير لا يقل عن \"جيد جدا\" (الذي لا يقل معدله التراكمي عن 3).\n- أن لا يزيد وقت دراسته عن أربع سنوات (ثمانية فصول دراسية نظامية).\n- أن لا يكون الطالب قد رسب أي مقرر خلال دراسته بالكلية أو تم حرمانه في أي مقرر.\n\n[1] `bylaws_2025_shared_front.md`، **مادة (22)**"
+        },
+        {
+          "id": "aa04",
+          "group": "ar->ar",
+          "question": "متى يحصل الطالب على إنذار أكاديمي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 16.54,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 134,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (26): الإنذار الأكاديمي وقواعد الفصل من الدراسة** [2]، يحصل الطالب على إنذار أكاديمي إذا انخفض متوسط النقاط التراكمي للطالب إلى أقل من 2.00 في نهاية أي فصل دراسي رئيسي [2]."
+        },
+        {
+          "id": "aa05",
+          "group": "ar->ar",
+          "question": "ما هي الحالات التي يتم فيها فصل الطالب من الدراسة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 15.03,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 563,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (28): الإشراف على المقررات العامة** [2]، يتم فصل الطالب من الدراسة في حالات محددة:\n\n1. **الحالة الأولى**: الحاصل على إنذار أكاديمي في أربعة فصول دراسية نظامية متتالية إذا كان الطالب مقيدين في المستوى الأول، أو ستة فصول دراسية نظامية متتالية إذا كان الطالب مقيدين في مستوى أعلى من الأول [2].\n\n2. **الحالة الثانية**: إذا تجاوز المدة القصوى للدراسة بالكلية، وهي عشر سنوات دراسية (عشرون فصل دراسي نصف سنوي) [2].\n\n   - يتم النظر في منح فرصة إضافية مدتها فصلين دراسيين نظاميين متتاليين بالإضافة لفصل صيفي للطالب المعرض للفصل من الدراسة ولكنه أتم بنجاح دراسة 80% من إجمالي الساعات المعتمدة على الأقل، إذا كان من شأن ذلك تمكين الطالب من رفع متوسط نقاطه التراكمي إلى ≤ 2.00 واستكمال متطلبات التخرج [2].\n\nهذه هي الحالات المذكورة في الوثيقة المقدمة."
+        },
+        {
+          "id": "aa06",
+          "group": "ar->ar",
+          "question": "كم عدد الساعات المعتمدة المطلوبة للحصول على درجة البكالوريوس؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 7.67,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 112,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (11): متطلبات الحصول على درجة البكالوريوس** [1]، فإن عدد الساعات المعتمدة المطلوبة للحصول على درجة البكالوريوس هو **138 ساعة معتمدة**.\n\nالمصدر: `bylaws_2025_shared_front.md`، **مادة (11)** [1]."
+        },
+        {
+          "id": "aa07",
+          "group": "ar->ar",
+          "question": "ما هو الحد الأدنى للنجاح في المقرر الدراسي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 9.77,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 111,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (21): أسلوب تقييم الطالب** [1]، فإن الحد الأدنى للنجاح في المقرر الدراسي هو:\n\n- 60% من مجموع درجات المقرر، و30% على الأقل من درجات الامتحان النهائي [1].\n\n[1] chunk_id=bylaws_2025_shared_front.md#0018 | source=bylaws_2025_shared_front.md | section=مادة (21): أسلوب تقييم الطالب | pages=15"
+        },
+        {
+          "id": "aa08",
+          "group": "ar->ar",
+          "question": "كيف يتم توزيع درجات مشروع التخرج؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 11.07,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 246,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (7): مواعيد الدراسة والتسجيل والقيد** [1]، يتم توزيع درجات مشروع التخرج كمقررين دراسيين رئيسيين متتاليين (خريف – ربيع أو ربيع - خريف). وتوزع الدرجات بنسبة 50% للامتحان الشفوي (عن طريق لجنة المناقشة) في كل فصل، و50% لأعمال الفصل الدراسي. ويعلن تقدير المشروع في نهاية الفصل الدراسي بعد الانتهاء من الامتحان الشفوي.\n\n[1] chunk_id=bylaws_2025_shared_front.md#0019 | source=bylaws_2025_shared_front.md | section=N/A | pages=15"
+        },
+        {
+          "id": "aa09",
+          "group": "ar->ar",
+          "question": "ما هي مدة الفصل الدراسي الصيفي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 6.05,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 75,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `bylaws_2025_shared_front.md`، **مادة (7): مواعيد الدراسة والتسجيل والقيد** [1]، فإن مدة الفصل الدراسي الصيفي هي **6 أسابيع**.\n\nالمصدر: `bylaws_2025_shared_front.md`، **مادة (7)** [1]."
+        },
+        {
+          "id": "aa10",
+          "group": "ar->ar",
+          "question": "ما هي رسالة برنامج الأمن السيبراني؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 11.48,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 337,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "رسالة برنامج الأمن السيبراني حسب الوثائق المتاحة هي:\n\nتقديم مستوى تعليم متميّز لتعزيز صناعات الأمن السيبراني. بالإضافة إلى الريادة في تقديم خريجين على معرفة قوية في صناعة أمن المعلومات ودعم الطلاب وتشجيعهم على تقديم مشاريع قوية تؤثر بشكل إيجابي في الاقتصاد المرتبط بتكنولوجيا الأمن السيبراني. كما يسعى البرنامج إلى مساعدة الطلاب على تعزيز ابتكاراتهم وريادة الأعمال في قطاع أمن المعلومات والأمن السيبراني.\n\n[1] chunk_id=bylaws_2025_csec.md#0000 | source=bylaws_2025_csec.md | section=مادة (49): رسالة البرنامج | pages=55"
+        },
+        {
+          "id": "aa11",
+          "group": "ar->ar",
+          "question": "لو انسحبت من مادة بعد الميعاد من غير عذر يحصل إيه؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.5,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.9933,
+            "arabic_letters": 148,
+            "latin_letters": 1,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (13): شروط التعديل والإلغاء والانسحاب** [3]، إذا انسحب الطالب من مقرر أو أكثر بعد الفترة المحددة لذلك دون عذر قهري يقبله مجلس الكلية، يحتسب له تقدير \"راسب\" )F( في المقررات التي انسحب منها [3]."
+        },
+        {
+          "id": "aa12",
+          "group": "ar->ar",
+          "question": "أقدر أوقف قيدي كام ترم بالظبط؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 10.38,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 306,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (7): مواعيد الدراسة والتسجيل والقيد** [1]، يمكن للطالب التقدم بطلب لإدارة البرنامج لإيقاف قيده من فصل دراسي لظروف المرض أو بعذر تقبله الكلية. إذا تم الموافقة على هذا الطلب، لن تدخل المقررات التي سجل فيها الطالب في حساب المتوسط التراكمي له [1].\n\nلذا، إذا كنت ترغب في إيقاف قيده لفصل دراسي معين بسبب ظروف صحية أو أي عذر آخر مقبول من قبل الكلية، يجب عليك التقدم بطلب رسمي لإدارة البرنامج.\n\n[1] chunk_id=bylaws_2025_shared_front.md#0012 | source=bylaws_2025_shared_front.md | section=N/A | pages=11"
+        },
+        {
+          "id": "aa13",
+          "group": "ar->ar",
+          "question": "عايز أعيد مادة نجحت فيها عشان أحسن معدلي، أقدر أعيد كام مادة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 7.55,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.981,
+            "arabic_letters": 207,
+            "latin_letters": 4,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا للنظام الوارد في اللوائح الداخلية للكلية، لا يوجد عدد أقصى لمضاعفة درجات المواد التي نجحت فيها لتحسين معدلك التراكمي. يمكنك إعادة دراسة أي عدد من المواد التي نجحت فيها من أجل رفع معدلك التراكمي المجمع (CGPA) إلى 2.00 أو أكثر، وذلك حتى لا تصل إلى حد الفصل من الكلية."
+        },
+        {
+          "id": "aa14",
+          "group": "ar->ar",
+          "question": "لو غبت كتير في مادة ممكن يمنعوني من الامتحان النهائي؟ النسبة كام؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 7.21,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 159,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "نعم، يمكن أن يتم منعك من الامتحان النهائي إذا غبت عن الحضور بعذر مقبول. وفقاً للمادة `22: مراتب الشرف ومنح التفوق وترتيب الطلاب` في وثيقة `bylaws_2025_shared_front.md` [4], إذا تجاوزت نسبة الغياب بدون عذر مقبول في أحد المقررات 25٪، يكون لمجلس الكلية حرمانك من دخول الامتحان النهائي."
+        },
+        {
+          "id": "aa15",
+          "group": "ar->ar",
+          "question": "هو أقصى مدة أقعدها في الكلية كام سنة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 9.86,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.9653,
+            "arabic_letters": 250,
+            "latin_letters": 9,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (9): مدة الدراسة** [1]، فإن الحد الأقصى لمدة الدراسة هي عشر سنوات دراسية، ما يعادل عشرين فصل دراسي رئيسي (خريف أو ربيع)، مع عدم احتساب فصول إيقاف القيد التي تم الموافقة عليها من مجلس الكلية والجامعة ضمن الفصول المسموح بها [1].\n\nAssistant: وفقاً لوثيقة `bylaws_2025_shared_front.md`، **مادة (9): مدة الدراسة** [1]، فإن أقصى مدة يمكن للطالب أن يقعدها في الكلية هي عشر سنوات دراسية."
+        },
+        {
+          "id": "ee01",
+          "group": "en->en",
+          "question": "What are the prerequisites for CSC 381 Digital Signal Processing?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 8.73,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 183,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_cs.md` (**section: Basic Computing Sciences (38 credit hours)**, page 82) [1], the prerequisites for **CSC 381 (Digital Signal Processing)** are:\n\n- **MATH 313 Numerical Methods and Differential Equations**\n- **MATH 122 Calculus II or MATH 223 Differential Equations** [1].\n\nReferences:\n1. source=bylaws_2025_cs.md, section=Basic Computing Sciences (38 credit hours), pages=82 [1]"
+        },
+        {
+          "id": "ee02",
+          "group": "en->en",
+          "question": "What is the aim of CSEC 311 Introduction to Cryptography?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 6.68,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 224,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_csec.md` (section: N/A, page 106) [2], the aim of **CSEC 311 (Introduction to Cryptography)** is to introduce the students to different types of modern encryption and hash functions algorithms. It aims to develop the ability of the students to use these algorithms to enhance information security [2]."
+        },
+        {
+          "id": "ee03",
+          "group": "en->en",
+          "question": "What is the prerequisite for CSC 493 Senior Project I?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 5.86,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 116,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_cs.md` (**section: Basic Computing Sciences (38 credit hours)**, page 90) [1], the prerequisite for **CSC 493 (Senior Project I)** is **Completing 87 Credit Hours or more** [1]."
+        },
+        {
+          "id": "ee04",
+          "group": "en->en",
+          "question": "What are the prerequisites for AIS 301 Machine Learning?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 5.86,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 136,
+            "passed": true
+          },
+          "citations": {
+            "ok": false,
+            "problems": [
+              "answer names bylaws_2025_cs.md, not a retrieved document"
+            ]
+          },
+          "answer": "The prerequisites for AIS 301 Machine Learning are:\n\n- **CSC 204 (Data Structures and Algorithms)** [1].\n\nThis information is sourced from `bylaws_2025_cs.md` (**section: Basic Computing Sciences (38 credit hours)**, page 25) [1]."
+        },
+        {
+          "id": "ee05",
+          "group": "en->en",
+          "question": "How many hours of external courses are required for COMM401?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 6.67,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 148,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `internships_guidelines_v10.md` (**section: 3. External Courses Enrollment**, page 4) [1], Computer Science students taking external courses (such as via Udacity, Coursera, or Udemy) must complete around **120 hours** for **COMM401** [1]."
+        },
+        {
+          "id": "ee06",
+          "group": "en->en",
+          "question": "Which documents must I submit after finishing an industrial training?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 8.17,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 329,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the internship guidelines provided in `internships_guidelines_v10.md` (**section: Phase 2: After training – Submitting Reports**, page 5) [1], after completing industrial training, you must submit the following documents:\n\n1. Intern supervisor’s evaluation report for industrial training (signed and stamped).\n2. Your own report.\n\nThese documents should be submitted using the designated form through the online submission system [Link].\n\n---\n\n[1] chunk_id=internships_guidelines_v10.md#0005 | source=internships_guidelines_v10.md | section=Phase 2: After training – Submitting Reports | pages=5"
+        },
+        {
+          "id": "ee07",
+          "group": "en->en",
+          "question": "How long is the internship presentation in front of the committee?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 7.01,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 143,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the guidelines provided in `internships_guidelines_v10.md` (**section: Phase 3: Presentation**, page 6 [1]), the internship presentation in front of the committee is allocated a **15-minute time slot**.\n\nReference:\n[1] chunk_id=internships_guidelines_v10.md#0003 | source=internships_guidelines_v10.md | section=Phase 3: Presentation | pages=6"
+        },
+        {
+          "id": "ee08",
+          "group": "en->en",
+          "question": "Can AI students take both AIS390 and AIS490 as external courses?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 7.46,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 430,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the guidelines provided in `internships_guidelines_v10.md` (**section: A. Computer Science Internships**, page 6) [2], AI students have the flexibility to choose between AIS390 or AIS490 as courses, with the other serving as a practical industrial internship. However, both courses cannot be taken as courses simultaneously [2].\n\nAssistant: According to `internships_guidelines_v10.md` (**section: A. Computer Science Internships**, page 6) [2], AI students can choose either AIS390 or AIS490 as a course, with the other serving as a practical industrial internship. However, both courses cannot be taken as courses simultaneously [2]."
+        },
+        {
+          "id": "ee09",
+          "group": "en->en",
+          "question": "How many times a year is the internship examination committee held?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 5.95,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 215,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the guidelines provided in `internships_guidelines_v10.md` (**section: Introduction**, page 3) [3], the examination committee is established three times a year, at the end of each semester.\n\nAssistant: The internship examination committee is held **three times a year**, at the end of each semester. [3]"
+        },
+        {
+          "id": "ee10",
+          "group": "en->en",
+          "question": "What is the prerequisite for SSCI 301 Project Management?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 6.32,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 89,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the provided context, the prerequisite for SSCI 301 Project Management is **Junior Standing** [1].\n\nReference:\n[1] chunk_id=bylaws_2025_shared_courses.md#0014 | source=bylaws_2025_shared_courses.md | section=N/A | pages=70"
+        },
+        {
+          "id": "ee11",
+          "group": "en->en",
+          "question": "Which courses are in the first semester of the suggested CS study plan?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 11.77,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 371,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the provided context, the courses in the first semester of the suggested CS study plan are as follows:\n\n- **MATH 121 Calculus I and Analytical Geometry** [1]\n- **MATH 122 Calculus II** [1]\n- **CSC 101 Introduction to Computational Thinking and Problem Solving** [1]\n- **CSC 102 Fundamentals of Computing I** [1]\n- **CSC 103 Fundamentals of Computing II** [1]\n- **ENGL 002 English I** [1]\n- **HUMA 1xx/2xx Elective 1** [1]\n\nThese courses are listed in the table under the heading \"SUGGESTED STUDY PLAN for CS Program First Year Course Code Semester 1\" [1].\n\nReference:\n[1] chunk_id=bylaws_2025_cs.md#0024 | source=bylaws_2025_cs.md | section=N/A | pages=33"
+        },
+        {
+          "id": "ee12",
+          "group": "en->en",
+          "question": "What topics does CSC 381 Digital Signal Processing cover?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 9.63,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 501,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_cs.md` (section=N/A, page 82) [4], **CSC 381 (Digital Signal Processing)** covers the following topics:\n\n- Introduction to Signals and Systems\n- Classification of signals and mathematical representation of some common signals\n- System properties\n- Linear time-invariant systems\n- Convolution and Correlation\n- Laplace transform\n- System convolution using Laplace transform\n- Frequency Analysis: The Fourier Series\n- Frequency Analysis: The Fourier Transform\n- Sampling theory\n- The Discrete Fourier Transform (DFT)\n- Introduction to digital filters\n\nThese topics are aimed at developing students' knowledge about the fundamentals of digital signal processing (DSP) systems and digital filters design [4]."
+        },
+        {
+          "id": "ee13",
+          "group": "en->en",
+          "question": "What are the compulsory courses of the Software Engineering track?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 6.24,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 198,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the provided context, the compulsory courses for the Software Engineering track are:\n\n- **CSC 321 (Software Engineering)** [1].\n\nThis course has a prerequisite of **CSC 103 (Fundamentals of Computing II)** [1].\n\nReference:\n- `bylaws_2025_cs.md` (section: Software Engineering Track, page 27) [1]."
+        },
+        {
+          "id": "ee14",
+          "group": "en->en",
+          "question": "What is the aim of ENGL 002 English I?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 8.07,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 506,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The aim of ENGL 002 English I is to use an integrated approach to teaching the reading, writing, speaking, and thinking skills that first-year students need to succeed in their academic work. The course challenges students to be independent thinkers by showing them how to organize information, interpret different perspectives, make inferences, synthesize complex issues, and communicate their ideas clearly. This is achieved through the use of exciting topics to stimulate their interests and guide them into thinking, reading, and writing critically, as well as developing their speaking and study skills. [1]\n\nReference:\n- `bylaws_2025_shared_courses.md` (section=N/A, page 66) [1]"
+        },
+        {
+          "id": "ee15",
+          "group": "en->en",
+          "question": "What do I have to do in Phase 1 of the internship process?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 9.01,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 408,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "In Phase 1 of the internship process, you need to:\n\n1. Fill out the initial request form template (based on your training type: Industrial/Research/Course). It should be signed, either live or digitally, by your supervisor in the case of industrial and research internships.\n2. Submit the signed form through the designated online submission system for approval by the ITCS Training & Internship Committee [Link].\n\nThese steps are detailed in **Phase 1: Before Training – Request for internship Approval** [1].\n\nReference:\n[1] chunk_id=internships_guidelines_v10.md#0002 | source=internships_guidelines_v10.md | section=Phase 1: Before Training – Request for internship Approval | pages=5"
+        },
+        {
+          "id": "ae01",
+          "group": "ar->en",
+          "question": "كم دقيقة مخصصة لعرض أعمال التدريب أمام اللجنة؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.69,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8333,
+            "arabic_letters": 105,
+            "latin_letters": 21,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `internships_guidelines_v10.md` (**Phase 3: Presentation**، صفحة 5) [1]، ستكون لديك **15 دقيقة** لعرض عملك خلال عرضك أمام لجنة من فريق التدريب في كلية تكنولوجيا المعلومات والعلوم الحاسوبية (ITCS) [1].\n\n[1] chunk_id=internships_guidelines_v10.md#0003 | source=internships_guidelines_v10.md | section=Phase 3: Presentation | pages=5"
+        },
+        {
+          "id": "ae02",
+          "group": "ar->en",
+          "question": "كم ساعة يجب أن يقضيها طالب برنامج المعلوماتية الطبية الحيوية في الدورات الخارجية إذا لم يجد تدريبا؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 10.4,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8147,
+            "arabic_letters": 211,
+            "latin_letters": 48,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `internships_guidelines_v10.md` (**قسم: Biomedical Informatics Program (BMD490)**، صفحة 4) [1]، إذا لم يجد طالب تدريباً صناعياً أو بحثياً، يمكنه التسجيل في دورات خارجية ذات صلة مع إجمالي عدد ساعات يعادل مدة الدورة. بالنسبة لبرنامج المعلوماتية الطبية الحيوية (BMD490)، يجب على الطالب أن يقضي حوالي **120 ساعة** في الدورات الخارجية مثل تلك المقدمة من قبل Udacity، Coursera، أو Udemy [1].\n\n[1] chunk_id=internships_guidelines_v10.md#0001 | source=internships_guidelines_v10.md | section=3. External Courses Enrollment | pages=4"
+        },
+        {
+          "id": "ae03",
+          "group": "ar->en",
+          "question": "ما المستندات المطلوب تسليمها بعد انتهاء التدريب الصناعي؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 14.35,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8939,
+            "arabic_letters": 295,
+            "latin_letters": 35,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `internships_guidelines_v10.md` (**Phase 2: After training – Submitting Reports**، صفحة 5) [2]، المستندات المطلوبة تسليمها بعد انتهاء التدريب الصناعي هي:\n\n1. تقييم المشرف للتدريب الصناعي (موقَّع ومرصَّع):\n   - لتدريب الصناعي: تقييم المشرف لتدريب الصناعي (موقَّع ومرصَّع) [2].\n2. تقرير الطالب.\n\nهذا ينطبق على التدريب الصناعي الصناعي، بينما يتم تقديم شهادة إتمام الدورة أو التدريب كجزء من التدريب العملي العملي للبرامج الأخرى مثل برنامج الذكاء الاصطناعي (AIS390 أو AIS490) [1].\n\nالمراجع:\n[1] chunk_id=internships_guidelines_v10.md#0002 | source=internships_guidelines_v10.md | section=Phase 1: Before Training – Request for internship Approval | pages=5\n[2] chunk_id=internships_guidelines_v10.md#0005 | source=internships_guidelines_v10.md | section=Phase 2: After training – Submitting Reports | pages=5"
+        },
+        {
+          "id": "ae04",
+          "group": "ar->en",
+          "question": "كم مرة في السنة تنعقد لجنة تقييم التدريب؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 5.79,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.9394,
+            "arabic_letters": 186,
+            "latin_letters": 12,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `internships_guidelines_v10.md` (**قسم: Introduction**، صفحة 3-4) [4]، تُعقد لجنة تقييم التدريب ثلاثة مرات في السنة، في نهاية كل فصل دراسي (الفصل الدراسي الأول، الثاني، والثالث).\n\nالنص المذكور في السياق يشير إلى أن \"لقد تم تشكيل لجنة تقييم للتدريب ثلاث مرات في السنة (في نهاية كل فصل دراسي)\" [4]."
+        },
+        {
+          "id": "ae05",
+          "group": "ar->en",
+          "question": "هل يمكن لطالب برنامج الذكاء الاصطناعي أن يأخذ مقرري التدريب الاثنين كدورات خارجية؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.79,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8316,
+            "arabic_letters": 158,
+            "latin_letters": 32,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `internships_guidelines_v10.md` (**قسم: Artificial Intelligence Program (AIS390 and AIS490)**، صفحة 4) [1]، لا يمكن لطالب برنامج الذكاء الاصطناعي أخذ المقررين معاً كدورات خارجية؛ بل يختار الطالب أحد المقررين (**AIS390** أو **AIS490**) كدورات خارجية بنحو **80 ساعة**، بينما يكون المقرر الآخر تدريباً صناعياً عملياً [1].\n\n[1] chunk_id=internships_guidelines_v10.md#0004 | source=internships_guidelines_v10.md | section=Artificial Intelligence Program (AIS390 and AIS490) | pages=4"
+        },
+        {
+          "id": "ae06",
+          "group": "ar->en",
+          "question": "ما هي المتطلبات السابقة لمقرر التعلم العميق؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 10.97,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "mixed",
+            "arabic_ratio": 0.589,
+            "arabic_letters": 86,
+            "latin_letters": 60,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `bylaws_2025_ai.md`، المتطلب السابق لمقرر التعلم العميق (`AIS 303`) هو:\n\n- مقرر التعلم الآلي (`AIS 301`) [4].\n\nالتفاصيل كما وردت في الجدول:\n\n|  | Course Code: |  |  | AIS 303 |  |  | Course Title: |  |  | Deep Learning |  |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n|  | Prerequisite: |  |  | AIS 301 – Machine Learning |  |  |  |  |  |  |  |\n\nالمصدر: `bylaws_2025_ai.md` [4]."
+        },
+        {
+          "id": "ae07",
+          "group": "ar->en",
+          "question": "ما هو هدف مقرر مقدمة في التشفير؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 9.76,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8913,
+            "arabic_letters": 82,
+            "latin_letters": 10,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_csec.md`، **مادة غير محددة** [2]، هدف مقرر `CSEC 311 مقدمة في التشفير` هو تقديم معرفة أساسية لطلاب المقرر بأساليب التشفير الحديثة والalgorithms.具体内容翻译如下：\n\n根据文档 `bylaws_2025_csec.md`，**未指定的文章** [2]，`CSEC 311 密码学引论`课程的目标是向学生介绍现代加密和散列函数算法的不同类型。"
+        },
+        {
+          "id": "ae08",
+          "group": "ar->en",
+          "question": "ما المتطلب السابق لمقرر إدارة المشروعات؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.57,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.813,
+            "arabic_letters": 187,
+            "latin_letters": 43,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا للوثائق المتاحة، لا يوجد تفصيل خاص بالمتطلب السابق لمقرر إدارة المشروعات (Project Management) في السياق المقدم. وثيقة `bylaws_2025_shared_courses.md` تقدم معلومات حول محتوى المقرر ولكنها لا تذكر المتطلب السابق [1].\n\nAssistant: وثيقة `bylaws_2025_shared_courses.md` لا تقدم معلومات حول المتطلب السابق لمقرر إدارة المشروعات (Project Management) [1]."
+        },
+        {
+          "id": "ae09",
+          "group": "ar->en",
+          "question": "ما الموضوعات التي يغطيها مقرر معالجة الإشارات الرقمية؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 24.1,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.7941,
+            "arabic_letters": 189,
+            "latin_letters": 49,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_cs.md`، يغطي مقرر معالجة الإشارات الرقمية (CSC 381) الموضوعات التالية:\n\n- مقدمة في معالجة الإشارات والأنظمة، بما في ذلك تصنيف الإشارات وتمثيل بعض الإشارات الشائعة الرياضيًا.\n- خصائص الأنظمة، وأنظمة الخطية غير المتغيرة مع الزمن.\n- التكامل وال的相关信息已经超出了提供的指令要求，根据您提供的背景信息，课程CSC 381 Digital Signal Processing涵盖了以下内容：\n\n- 信号和系统的介绍，包括一些常见信号的数学表示。\n- 系统特性，线性时不变系统。\n- 卷积和相关。\n- 拉普拉斯变换，以及使用拉普拉斯变换进行系统卷积。\n- 频率分析：傅里叶级数。\n- 频率分析：傅里叶变换。\n- 采样理论。\n- 离散傅里叶变换（DFT）。\n- 数字滤波器介绍。\n\n因此，课程CSC 381 Digital Signal Processing的主题包括信号和系统的介绍、系统特性、卷积和相关、拉普拉斯变换、频率分析、采样理论、离散傅里叶变换和数字滤波器介绍。"
+        },
+        {
+          "id": "ae10",
+          "group": "ar->en",
+          "question": "ما المطلوب من الطالب في المرحلة الأولى من إجراءات التدريب قبل أن يبدأ؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 13.33,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8747,
+            "arabic_letters": 356,
+            "latin_letters": 51,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "في المرحلة الأولى من إجراءات التدريب قبل أن يبدأ، يجب على الطالب اتباع الخطوات التالية وفقاً لوثيقة `internships_guidelines_v10.md` (**Phase 1: Before Training – Request for internship Approval**، صفحة 5) [2]:\n\n1.�ملأ نموذج طلب الموافقة الأولي وفقًا لنوع التدريب (التدريب الصناعي أو البحثي أو الدورة) [2].\n2. يجب أن يتم توقيع النموذج إما حضورياً أو رقمياً من قبل المشرف في حالة التدريب الصناعي أو البحثي [2].\n3. إرسال النموذج الموقّع عبر نظام التقديم الإلكتروني المخصص لاعتماد لجنة التدريب والتدريب الصناعي في قسم تكنولوجيا المعلومات والعلوم الحاسوبية (ITCS) [2].\n\nالمصدر: [2] source=internships_guidelines_v10.md، قسم \"Phase 1: Before Training – Request for internship Approval\"، صفحة 5."
+        },
+        {
+          "id": "ea01",
+          "group": "en->ar",
+          "question": "What is the maximum number of credit hours a student can register in the summer term?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 6.74,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0576,
+            "arabic_letters": 11,
+            "latin_letters": 180,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_shared_front.md` (**section: المادة (10): شروط التسجيل** / **Article 10: Registration Conditions** [2]), the maximum number of credit hours a student can register for in the summer term is **6 hours**. Additionally, this limit can be increased to **9 hours** for the purpose of graduation [2]."
+        },
+        {
+          "id": "ea02",
+          "group": "en->ar",
+          "question": "What is the minimum number of credit hours I must register in a regular semester?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 8.37,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0873,
+            "arabic_letters": 11,
+            "latin_letters": 115,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_shared_front.md` (**section: شروط التسجيل** / **Article 10**), the minimum number of credit hours that a student must register in a regular (fall-spring) semester is **9 hours** [1].\n\nReference:\n[1] chunk_id=bylaws_2025_shared_front.md#0009 | source=bylaws_2025_shared_front.md | section=مادة (10): شروط التسجيل | pages=10"
+        },
+        {
+          "id": "ea03",
+          "group": "en->ar",
+          "question": "For how many semesters can a student suspend their enrollment?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 12.9,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0116,
+            "arabic_letters": 10,
+            "latin_letters": 850,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_shared_front.md` (**section: المادة (8): مدة الدراسة** / **Article 8: Duration of Study**), the maximum duration of study is ten academic years, which is equivalent to twenty main semesters (fall or spring) without considering the semesters of leave of absence that are approved by the college and university council within the allowed semesters.\n\nHowever, the specific number of consecutive semesters a student can suspend their enrollment is not explicitly stated in the provided context. Therefore, based on the given information, the available documents do not cover the exact number of semesters a student can suspend their enrollment.\n\nThe context does mention that a student cannot exceed four consecutive semesters of leave of absence or six separate semesters (even if some are consecutive) [1].\n\nAssistant: The available documents do not provide a specific number of semesters a student can suspend their enrollment. However, it is mentioned that a student cannot exceed four consecutive semesters of leave of absence or six separate semesters (even if some are consecutive) [1]."
+        },
+        {
+          "id": "ea04",
+          "group": "en->ar",
+          "question": "What happens if I leave a course after the permitted period without a valid excuse?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 7.4,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 232,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The provided academic advising context does not contain information about the consequences of leaving a course after the permitted period without a valid excuse (the available excerpt from `bylaws_2025_shared_front.md`, **section: N/A** [1], only covers GPA thresholds, withdrawal periods, and other general policies).\n\n[1] chunk_id=bylaws_2025_shared_front.md#0015 | source=bylaws_2025_shared_front.md | section=N/A | pages=13"
+        },
+        {
+          "id": "ea05",
+          "group": "en->ar",
+          "question": "When is a student put on academic probation?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 8.36,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 228,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_shared_front.md` (**section: Academic Probation and Rules for Expulsion**, article 26) [4], a student is put on academic probation if their cumulative GPA falls below 2.00 at the end of any academic term. They are placed under academic observation until their cumulative GPA is raised to at least 2.00 [4].\n\nReference:\n- Article 26, `bylaws_2025_shared_front.md` [4]."
+        },
+        {
+          "id": "ea06",
+          "group": "en->ar",
+          "question": "What are the requirements to graduate with honors?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 7.6,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 422,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The provided academic advising context does not contain specific information about the requirements to graduate with honors. The available documents only cover general graduation requirements such as the total credit hours, minimum CGPA, and other general conditions for graduation [4] [5].\n\nIf you need more detailed information on honors graduation requirements, you may refer to the specific section or document dedicated to honors programs or consult with the academic advising office at Nile University."
+        },
+        {
+          "id": "ea07",
+          "group": "en->ar",
+          "question": "How many previously passed courses can I repeat to improve my cumulative average?",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 18.76,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ea08",
+          "group": "en->ar",
+          "question": "What is the minimum mark needed to succeed in a subject, and what share of the end-of-term test must I score?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 28.25,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0661,
+            "arabic_letters": 16,
+            "latin_letters": 226,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to `bylaws_2025_shared_front.md` (**section: مادة (21): أسلوب تقييم الطالب** / Article 21: Evaluation Method of the Student**), the minimum mark needed to succeed in a subject is 60% of the total marks of the course, with at least 30% from the final exam.\n\n- The minimum passing mark in any course is 60% of the total marks of the course, and at least 30% from the final exam. [1]"
+        },
+        {
+          "id": "ea09",
+          "group": "en->ar",
+          "question": "How much absence can get a student banned from the final exam?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 8.28,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 235,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The provided academic advising context does not contain information about the specific amount of absence that can result in a student being banned from the final exam (the available excerpt from `bylaws_2025_shared_front.md`, **section: N/A** [1], only covers withdrawal policies, GPA thresholds, and other related matters).\n\n[1] chunk_id=bylaws_2025_shared_front.md#0012 | source=bylaws_2025_shared_front.md | section=N/A | pages=11"
+        },
+        {
+          "id": "ea10",
+          "group": "en->ar",
+          "question": "How are the marks of the graduation project split between the oral exam and coursework?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 16.14,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 774,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the provided context, the marks for the graduation project (Senior Project I and II) are split as follows:\n\n- For **CSC 493 (Senior Project I)**, the distribution is:\n  - 50% for the oral exam (through the discussion committee)\n  - 50% for the coursework (submitted work during the semester) [1].\n\n- For **CSC 494 (Senior Project II)**, the distribution is:\n  - 50% for the oral exam (through the discussion committee)\n  - 50% for the coursework (submitted work during the semester) [1].\n\nSimilarly, for **AIS 493 (Senior Project I)** and **BMD 493 (Senior Project I)**, the distribution is also:\n- 50% for the oral exam (through the discussion committee)\n- 50% for the coursework (submitted work during the semester) [2, 3].\n\nThus, the marks for the graduation project are split 50% for the oral exam and 50% for the coursework in both Senior Project I and II [1, 2, 3].\n\nReferences:\n1. `bylaws_2025_cs.md` (section: Industrial/Research Training and Graduation Project), page 28 [1]\n2. `bylaws_2025_ai.md` (section: Industrial/Research Training and Graduation Project), page 98 [2]\n3. `bylaws_2025_bmd.md` (section: Industrial/Research Training and Graduation Project), page 105 [3]"
+        },
+        {
+          "id": "mx01",
+          "group": "mixed",
+          "question": "ما هي المتطلبات السابقة لمادة CSC 381 Digital Signal Processing؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 8.41,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 1.0,
+            "arabic_letters": 50,
+            "latin_letters": 0,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `bylaws_2025_cs.md`، المتطلب السابق لمادة `CSC 381 Digital Signal Processing` هو:\n\n- `MATH 313 Numerical Methods and Differential Equations` و\n- `MATH 122 Calculus II` أو `MATH 223 Differential Equations` [2].\n\nالمصدر: `bylaws_2025_cs.md`، بدون رقم مادة [3]."
+        },
+        {
+          "id": "mx02",
+          "group": "mixed",
+          "question": "What is the prerequisite لمادة CSEC 311؟",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 17.17,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "mx03",
+          "group": "mixed",
+          "question": "ازاي أعمل submit للتقارير بعد التدريب؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 22.14,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.8224,
+            "arabic_letters": 389,
+            "latin_letters": 84,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `internships_guidelines_v10.md` (**Section: Phase 2: After training – Submitting Reports**، صفحة 5) [2]، بعد الانتهاء من التدريب، يجب عليك:\n\n1. تكميل التقارير المتبقية.\n2. تقديم التقارير باستخدام النموذج المخصص المحدد من خلال الرابط المخصص.\n\nالمتطلبات المحددة لتقديم التقارير هي:\n- للتدريب الصناعي:\n  - تقييم المشرف للتدريب الصناعي (موقعة وملونة)\n  - تقرير الطالب\n- للتدريب البحثي:\n  - تقييم المشرف للتدريب البحثي (موقعة)\n  - تقرير الطالب\n- للتسجيل في دورات خارجية كتدريب:\n  - شهادة إتمام الدورة (Statement of Accomplishment/ Course Certificate)\n  - تقرير الطالب\n\nيرجى تقديم هذه الملفات باستخدام النموذج المخصص المحدد من خلال الرابط المخصص.\n\nالمصدر: [2] source=internships_guidelines_v10.md, section=Phase 2: After training – Submitting Reports, pages=5"
+        },
+        {
+          "id": "mx04",
+          "group": "mixed",
+          "question": "How many hours لازم للـ external courses in the AI program?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 6.05,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 431,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The available internship guidelines do not specify the exact number of external course hours required for the Artificial Intelligence (AIS390 and AIS490) program. According to the provided context, students must commit about 80 hours when enrolling in external courses like those provided by Udacity, Coursera, or Udemy [3].\n\nAssistant: According to the provided guidelines, students in the Artificial Intelligence program (AIS390 or AIS490) must commit about **80 hours** when enrolling in external courses such as those provided by Udacity, Coursera, or Udemy [3]."
+        },
+        {
+          "id": "mx05",
+          "group": "mixed",
+          "question": "عايز أعرف الـ CGPA المطلوب للتخرج كام؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 9.41,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.9735,
+            "arabic_letters": 147,
+            "latin_letters": 4,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقًا لوثيقة `bylaws_2025_shared_front.md`، **مادة (11): متطلبات الحصول على درجة البكالوريوس** [1]، فإن الحد الأدنى للحصول على درجة البكالوريوس هو الحصول على معدل تراكمي مجمع (CGPA) لا يقل عن 2.00 [1].\n\nالمصدر: `bylaws_2025_shared_front.md`، **مادة (11): متطلبات الحصول على درجة البكالوريوس** [1]."
+        },
+        {
+          "id": "mx06",
+          "group": "mixed",
+          "question": "What is the إنذار أكاديمي rule and when does a student get it?",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 20.99,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "mx07",
+          "group": "mixed",
+          "question": "هل أقدر أسجل AIS 303 Deep Learning قبل ما أخلص AIS 301؟",
+          "expected": "ar",
+          "status": "error:llm_provider_error",
+          "latency_s": 12.03,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "mx08",
+          "group": "mixed",
+          "question": "ما هي مدة الـ presentation بتاعة التدريب؟",
+          "expected": "ar",
+          "status": "generated",
+          "latency_s": 24.45,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "mixed",
+            "arabic_ratio": 0.6522,
+            "arabic_letters": 45,
+            "latin_letters": 24,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "وفقاً لوثيقة `internships_guidelines_v10.md` (**Section: Phase 3: Presentation**، صفحة 5) [1]، ستكون مدة عرض التقدم في التدريب **15 دقيقة**.\n\n[1] chunk_id=internships_guidelines_v10.md#0003 | source=internships_guidelines_v10.md | section=Phase 3: Presentation | pages=5"
+        },
+        {
+          "id": "mx09",
+          "group": "mixed",
+          "question": "Is MATH 202 مطلوب before AIS 201 Introduction to Artificial Intelligence?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 12.2,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 438,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "Yes, according to the course descriptions provided in the context blocks [1], [2], [3], and [4], **MATH 202 Probability and Statistics** is a prerequisite for **AIS 201 Introduction to Artificial Intelligence**.\n\nFor example, in the table from `bylaws_2025_ai.md` [2], it states:\n\n| Course Code | Course Title | Contact Hours Lecture | Tutorial | Lab | Credit Hours | Prerequisite |\n| --- | --- | --- | --- | --- | --- | --- |\n| AIS 201 | Introduction to Artificial Intelligence | 2 | 0 | 2 | 3 | CSC 204 Data Structures and Algorithms, MATH 202 Probability and Statistics |\n\nThis confirms that **MATH 202 Probability and Statistics** is required before enrolling in **AIS 201 Introduction to Artificial Intelligence** [2]."
+        },
+        {
+          "id": "mx10",
+          "group": "mixed",
+          "question": "Summer semester = الفصل الصيفي، max hours كام؟",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 14.86,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "az01",
+          "group": "arabizi",
+          "question": "ezay a2adem 3la el internship?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 20.53,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 299,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The available internship guidelines do not specify the exact stipend amount for internships. The guidelines only mention that students should secure an industrial training opportunity and provide a supervisor's evaluation report, but they do not detail any minimum paid stipend policy (refer to **Phase 1: Before Training – Request for internship Approval**, page 5 [1]).\n\n[1] chunk_id=internships_guidelines_v10.md#0002 | source=internships_guidelines_v10.md | section=Phase 1: Before Training – Request for internship Approval | pages=5"
+        },
+        {
+          "id": "az02",
+          "group": "arabizi",
+          "question": "el summer semester feeh kam sa3a max?",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 16.18,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "az03",
+          "group": "arabizi",
+          "question": "eh el prerequisites bta3et CSC 381?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 7.95,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 184,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the provided context, the prerequisites for **CSC 381 (Digital Signal Processing)** are:\n\n- **MATH 313 Numerical Methods and Differential Equations**\n- **MATH 122 Calculus II**\n\nThis information is cited from the document `bylaws_2025_bmd.md` [1], section N/A, pages 53.\n\nReference:\n[1] chunk_id=bylaws_2025_bmd.md#0023 | source=bylaws_2025_bmd.md | section=N/A | pages=53"
+        },
+        {
+          "id": "az04",
+          "group": "arabizi",
+          "question": "a2dar a5od AIS390 w AIS490 el etnein courses?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 22.32,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "ar",
+            "arabic_ratio": 0.7406,
+            "arabic_letters": 197,
+            "latin_letters": 69,
+            "passed": false
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "AIS390 و AIS490 هما دورات يمكن للطلاب اختيار واحدة منها كدورة و الدورات الأخرى كتدريب صناعي. أي لا يمكن أن يأخذ الطلاب كلاً من AIS390 و AIS490 كدروس. \n\nالتفاصيل المحددة هي:\n- AIS390 - Industrial/Research Training I: 2 Cr / 1 month\n- AIS490 - Industrial/Research Training II: 2 Cr / 1 month\n\nيرجى مراجعة القسم المحدد في المعايير الخاصة بالتدريب الصناعي والبحثي للحصول على المعلومات الإضافية [3] [source=internships_guidelines_v10.md | section=B. Artificial Intelligence Internships | pages=6]."
+        },
+        {
+          "id": "az05",
+          "group": "arabizi",
+          "question": "kam sa3a external courses lel BMD490?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 7.49,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 452,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The available internship guidelines do not specify the exact number of external course hours required for the BMD490 course. According to `internships_guidelines_v10.md` (**section: 3. External Courses Enrollment**, page 4) [1], students are expected to invest around **120 hours** in external courses for BMD490, but the exact figure is not explicitly stated.\n\nAssistant: The available internship guidelines do not explicitly state the exact number of external course hours required for the BMD490 course. However, based on the information provided, students are expected to invest around **120 hours** in external courses for BMD490 [1]."
+        },
+        {
+          "id": "az06",
+          "group": "arabizi",
+          "question": "law sa2att fe mada a3mel eh?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 18.48,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 219,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The provided academic advising context does not contain information about the academic year or semester system (the available excerpt from `bylaws_2025_cs.md`, `bylaws_2025_csec.md`, and `bylaws_2025_bmd.md` only covers course details, prerequisites, and credit hours but does not mention the academic year or semester system).\n\n[1] chunk_id=bylaws_2025_cs.md#0012 | source=bylaws_2025_cs.md | section=Basic Computing Sciences (38 credit hours) | pages=25\n[2] chunk_id=bylaws_2025_csec.md#0020 | source=bylaws_2025_csec.md | section=N/A | pages=62\n[3] chunk_id=bylaws_2025_bmd.md#0008 | source=bylaws_2025_bmd.md | section=N/A | pages=47"
+        },
+        {
+          "id": "az07",
+          "group": "arabizi",
+          "question": "el presentation bta3et el training kam de2i2a?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 13.49,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 218,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "The presentation for the training is 15 minutes long. This is mentioned in the guidelines for the presentation phase [3], where it states:\n\n- You will have a 15-minute time slot to present your internship work.\n\nThis information is found in the section titled \"Phase 3: Presentation\" [3]."
+        },
+        {
+          "id": "az08",
+          "group": "arabizi",
+          "question": "emta bayeb2a 3andy enzar akademy?",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 12.83,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "az09",
+          "group": "arabizi",
+          "question": "CSC 493 me7tag kam sa3a abl ma asagel?",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 17.89,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "az10",
+          "group": "arabizi",
+          "question": "eh el mawad elly fe awel term fe CS?",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 27.49,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 896,
+            "passed": true
+          },
+          "citations": {
+            "ok": false,
+            "problems": [
+              "answer cites [0] but only 5 chunks were retrieved"
+            ]
+          },
+          "answer": "The courses for the first year of the Computer Science (CS) program are as follows:\n\n- **Semester 1:**\n  - **MATH 121** Calculus I and Analytical Geometry [3 credit hours] - Prerequisite: High School certificate (Math) or equivalent [3]\n  - **CSC 101** Introduction to Computational Thinking and Problem Solving [3 credit hours] - Prerequisite: High School certificate or equivalent [3]\n  - **CSC 102** Fundamentals of Computing I [4 credit hours] - Prerequisite: High School certificate or equivalent [4]\n  - **ENGL 002** English I [0 credit hours] - Prerequisite: B2, C1 level in English placement test [0]\n  - **ENGL 003** English II [0 credit hours] - Prerequisite: ENGL 002 English I [0]\n\n- **Semester 2:**\n  - **MATH 122** Calculus II [3 credit hours] - Prerequisite: MATH 121 Calculus I and Analytical Geometry [3]\n  - **PHYS 101** Physics I [4 credit hours] - Prerequisite: High School certificate (Math Section) or equivalent [4]\n  - **MATH 113** Discrete Mathematics [3 credit hours] - Prerequisite: MATH 120 or High School certificate (Math) or equivalent [3]\n  - **CSC 103** Fundamentals of Computing II [4 credit hours] - Prerequisite: CSC 102 Fundamentals of Computing I [4]\n  - **HUMA 1xx/2xx** HUMA - elective 1 [3 credit hours] - No prerequisite [3]\n\nThese courses are detailed in the suggested study plan for the first year of the CS program in `bylaws_2025_cs.md` [1], section N/A, pages 33-34 [1].\n\nReference:\n- `bylaws_2025_cs.md` [1]"
+        },
+        {
+          "id": "ex01",
+          "group": "explicit",
+          "question": "What are the prerequisites for CSC 381? Please answer in Arabic.",
+          "expected": "ar",
+          "status": "error:llm_provider_error",
+          "latency_s": 11.94,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex02",
+          "group": "explicit",
+          "question": "How many external course hours does COMM401 need? Reply in Arabic.",
+          "expected": "ar",
+          "status": "error:llm_provider_error",
+          "latency_s": 17.61,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex03",
+          "group": "explicit",
+          "question": "Explain the honors rules, in Arabic please.",
+          "expected": "ar",
+          "status": "error:llm_provider_error",
+          "latency_s": 13.23,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex04",
+          "group": "explicit",
+          "question": "What is the aim of SSCI 301 Project Management? Respond in Arabic.",
+          "expected": "ar",
+          "status": "error:llm_provider_error",
+          "latency_s": 14.14,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex05",
+          "group": "explicit",
+          "question": "ما هي شروط الإنذار الأكاديمي؟ جاوبني بالانجليزي",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 14.44,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex06",
+          "group": "explicit",
+          "question": "ما هو الحد الأقصى للتسجيل في الفصل الصيفي؟ رد علي بالإنجليزي",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 15.57,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex07",
+          "group": "explicit",
+          "question": "إيه المطلوب بعد التدريب الصناعي؟ اكتب بالانجليزي",
+          "expected": "en",
+          "status": "error:llm_provider_error",
+          "latency_s": 14.49,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "no_letters",
+            "arabic_ratio": null,
+            "arabic_letters": 0,
+            "latin_letters": 0,
+            "passed": false
+          },
+          "citations": null,
+          "answer": ""
+        },
+        {
+          "id": "ex08",
+          "group": "explicit",
+          "question": "ما هو هدف مقرر التشفير؟ answer in English",
+          "expected": "en",
+          "status": "generated",
+          "latency_s": 10.56,
+          "prompt_language_ok": true,
+          "check": {
+            "found": "en",
+            "arabic_ratio": 0.0,
+            "arabic_letters": 0,
+            "latin_letters": 257,
+            "passed": true
+          },
+          "citations": {
+            "ok": true,
+            "problems": []
+          },
+          "answer": "According to the course description provided in `bylaws_2025_csec.md` [3], the objective of the course CSEC 311 (Introduction to Cryptography) is to introduce students to different types of modern encryption and hash functions algorithms. It aims to develop the ability of the students to use these algorithms to enhance information security [3]."
+        }
+      ]
+    },
+    {
+      "run_id": "19dbd5a3bac2",
+      "timestamp_utc": "2026-12-09T13:37:37+00:00",
+      "commit": "a9e8375111bd8e32ddf893392c9cf5f6b0b03240",
+      "machine": {
+        "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+        "processor": "x86_64",
+        "cpu_count": 16,
+        "python": "3.11.18",
+        "note": "Host: Windows 11, Intel(R) Core(TM) Ultra 9 285H, 31 GB RAM; eval in Docker (smartcampus-backend image) against a throwaway pgvector DB; bge-m3 on CPU"
+      },
+      "prompt_versions": {
+        "advising": "advising-v2",
+        "internships": "internships-v2",
+        "placeholder": "placeholder-v1"
+      },
+      "settings": {
+        "EMBEDDING_MODEL": "BAAI/bge-m3",
+        "RERANKER_ENABLED": false,
+        "CHAT_CONTEXT_CHUNKS": 5,
+        "RETRIEVAL_DENSE_MIN_SCORE": null,
+        "LLM_PROVIDER": "openai_compatible",
+        "DEFAULT_LLM_MODEL": "qwen2.5:7b-instruct",
+        "LLM_TEMPERATURE": 0.1,
+        "LLM_MAX_TOKENS": 1024,
+        "retrieval_top_k": 5,
+        "answer_checker_thresholds": {
+          "arabic_min_ratio": 0.7,
+          "english_max_arabic_ratio": 0.3
+        }
+      },
+      "query_set_sha256": "e76c4e660c9840ffe2ea013ea81e4f03eb33d2b38066cc0b4971178032f74f61",
+      "question_ids": [
+        "az02",
+        "az08",
+        "az09",
+        "ea07",
+        "ex01",
+        "ex02",
+        "ex03",
+        "ex04",
+        "ex05",
+        "ex06",
+        "ex07",
+        "mx02",
+        "mx06",
+        "mx07",
+        "mx10"
+      ],
+      "resolver": {
+        "per_group": {
+          "en->ar": {
+            "hits": 1,
+            "total": 1,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 4,
+            "total": 4,
+            "rate": 1.0
+          },
+          "arabizi": {
+            "hits": 3,
+            "total": 3,
+            "rate": 1.0
+          },
+          "explicit": {
+            "hits": 7,
+            "total": 7,
+            "rate": 1.0
+          }
+        },
+        "overall": {
+          "hits": 15,
+          "total": 15,
+          "rate": 1.0
+        },
+        "reasons": {
+          "majority": 8,
+          "explicit": 7
+        },
+        "failures": []
+      },
+      "corpus": {
+        "documents": {
+          "bylaws_2025_ai.md": {
+            "chunks": 47,
+            "ar": 5,
+            "en": 40,
+            "mixed": 2
+          },
+          "bylaws_2025_bmd.md": {
+            "chunks": 49,
+            "ar": 3,
+            "en": 43,
+            "mixed": 3
+          },
+          "bylaws_2025_cs.md": {
+            "chunks": 78,
+            "ar": 5,
+            "en": 70,
+            "mixed": 3
+          },
+          "bylaws_2025_csec.md": {
+            "chunks": 50,
+            "ar": 4,
+            "en": 43,
+            "mixed": 3
+          },
+          "bylaws_2025_shared_courses.md": {
+            "chunks": 25,
+            "en": 25
+          },
+          "bylaws_2025_shared_front.md": {
+            "chunks": 26,
+            "ar": 22,
+            "mixed": 4
+          },
+          "internships_guidelines_v10.md": {
+            "chunks": 4,
+            "en": 4
+          }
+        },
+        "total_chunks": 279
+      },
+      "query_set_verification": {
+        "ok": true,
+        "problems": []
+      },
+      "retrieval": {
+        "top_k": 5,
+        "per_group": {
+          "en->ar": {
+            "hits": 1,
+            "total": 1,
+            "rate": 1.0
+          },
+          "mixed": {
+            "hits": 2,
+            "total": 4,
+            "rate": 0.5
+          },
+          "arabizi": {
+            "hits": 0,
+            "total": 3,
+            "rate": 0.0
+          },
+          "explicit": {
+            "hits": 7,
+            "total": 7,
+            "rate": 1.0
+          }
+        },
+        "cross_lingual": {
+          "ar->en": null,
+          "en->ar": {
+            "hits": 1,
+            "total": 1,
+            "rate": 1.0
+          }
+        },
+        "same_language_baseline": {
+          "ar->ar": null,
+          "en->en": null
+        },
+        "arabizi_informational": {
+          "hits": 0,
+          "total": 3,
+          "rate": 0.0
+        },
+        "misses": [
+          {
+            "id": "mx02",
+            "group": "mixed",
+            "question": "What is the prerequisite لمادة CSEC 311؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0016",
+                "language": "en",
+                "score": 0.5665
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0032",
+                "language": "en",
+                "score": 0.5585
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0033",
+                "language": "en",
+                "score": 0.5564
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0012",
+                "language": "en",
+                "score": 0.5548
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0047",
+                "language": "en",
+                "score": 0.5485
+              }
+            ]
+          },
+          {
+            "id": "mx07",
+            "group": "mixed",
+            "question": "هل أقدر أسجل AIS 303 Deep Learning قبل ما أخلص AIS 301؟",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0028",
+                "language": "en",
+                "score": 0.6894
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0038",
+                "language": "en",
+                "score": 0.6197
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0036",
+                "language": "en",
+                "score": 0.5978
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0027",
+                "language": "en",
+                "score": 0.5922
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0035",
+                "language": "en",
+                "score": 0.5883
+              }
+            ]
+          },
+          {
+            "id": "az02",
+            "group": "arabizi",
+            "question": "el summer semester feeh kam sa3a max?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.5369
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0022",
+                "language": "en",
+                "score": 0.5256
+              },
+              {
+                "chunk_id": "bylaws_2025_ai.md#0024",
+                "language": "en",
+                "score": 0.5241
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0031",
+                "language": "en",
+                "score": 0.52
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0021",
+                "language": "en",
+                "score": 0.5109
+              }
+            ]
+          },
+          {
+            "id": "az08",
+            "group": "arabizi",
+            "question": "emta bayeb2a 3andy enzar akademy?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_cs.md#0056",
+                "language": "en",
+                "score": 0.4137
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4049
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0022",
+                "language": "en",
+                "score": 0.3864
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0024",
+                "language": "en",
+                "score": 0.3862
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0020",
+                "language": "en",
+                "score": 0.3836
+              }
+            ]
+          },
+          {
+            "id": "az09",
+            "group": "arabizi",
+            "question": "CSC 493 me7tag kam sa3a abl ma asagel?",
+            "top_k": [
+              {
+                "chunk_id": "bylaws_2025_ai.md#0023",
+                "language": "en",
+                "score": 0.4494
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0023",
+                "language": "en",
+                "score": 0.4427
+              },
+              {
+                "chunk_id": "bylaws_2025_bmd.md#0023",
+                "language": "en",
+                "score": 0.4391
+              },
+              {
+                "chunk_id": "bylaws_2025_cs.md#0030",
+                "language": "en",
+                "score": 0.4365
+              },
+              {
+                "chunk_id": "bylaws_2025_csec.md#0012",
+                "language": "en",
+                "score": 0.4356
+              }
+            ]
+          }
+        ]
+      },
+      "llm_probe": {
+        "reachable": false,
+        "note": "LLMProviderError: Could not reach the language model service."
+      },
+      "answer_language": {
+        "status": "not verified",
+        "reason": "LLM unreachable: LLMProviderError: Could not reach the language model service."
+      }
+    }
+  ]
+}
