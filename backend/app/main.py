@@ -41,6 +41,8 @@ CORS_ALLOWED_HEADERS: List[str] = [
     "Origin",
     "X-Requested-With",
     "X-Request-ID",
+    # Demo student-ID login (Task 7.15): sent only when AUTH_MODE=dev.
+    "X-Student-Id",
 ]
 
 
