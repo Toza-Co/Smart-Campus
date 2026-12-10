@@ -1,0 +1,21 @@
+{
+  "_provenance": [
+    "Task 7.10 (issue #106): expected cumulative GPA and GPA credits for the 8 demo students.",
+    "Built independently from the raw rows of the local, gitignored sheet backend/data/raw/ActiveStudentsAllProg_Anonymized.xlsx",
+    "with backend/scripts/hand_gpa.py (shares no code with the loader or the views; calendar term order SPRG < SUMMER < FALL;",
+    "latest GPA-counting attempt per course and component; 4.0 scale; ROUND_HALF_UP to 2 decimals).",
+    "Compared with the provisional values given in the task prompt: all 8 match exactly (2026-12-10).",
+    "Only these two figures per student are stored: no spreadsheet rows are copied into the repo.",
+    "Do not edit a value to make a test pass: a mismatch is a finding."
+  ],
+  "students": {
+    "061380746": {"cum_gpa": "0.47", "gpa_credits": "21"},
+    "249817734": {"cum_gpa": "0.00", "gpa_credits": "12"},
+    "331714152": {"cum_gpa": "0.00", "gpa_credits": "9"},
+    "252548261": {"cum_gpa": "2.82", "gpa_credits": "62"},
+    "679615069": {"cum_gpa": "2.57", "gpa_credits": "114"},
+    "955010559": {"cum_gpa": "2.37", "gpa_credits": "65"},
+    "774090950": {"cum_gpa": "2.20", "gpa_credits": "24"},
+    "816580415": {"cum_gpa": "0.41", "gpa_credits": "20"}
+  }
+}
