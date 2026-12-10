@@ -280,9 +280,9 @@ async def _seed_catalog_and_students(pool: asyncpg.Pool) -> dict[str, int]:
     # Terms
     for year, season in (
         (2023, "FALL"),
-        (2023, "SPRG"),
-        (2024, "FALL"),
         (2024, "SPRG"),
+        (2024, "FALL"),
+        (2025, "SPRG"),
     ):
         t = term_for(year, season)
         await pool.execute(
@@ -306,15 +306,15 @@ async def _seed_catalog_and_students(pool: asyncpg.Pool) -> dict[str, int]:
         ("2023FALL", "MATH 121", "LECT", 3, "A"),
         ("2023FALL", "ENGL 101", "LECT", 3, "TR"),
         ("2023FALL", "CSCI 205", "LECT", 3, "F"),
-        # 2023SPRG: CSCI 101 B (replaces F), PHYS 101 C
-        ("2023SPRG", "CSCI 101", "LECT", 3, "B"),
-        ("2023SPRG", "PHYS 101", "LECT", 3, "C"),
+        # 2024SPRG: CSCI 101 B (replaces F), PHYS 101 C
+        ("2024SPRG", "CSCI 101", "LECT", 3, "B"),
+        ("2024SPRG", "PHYS 101", "LECT", 3, "C"),
         # 2024FALL: PHYS 101 W (does NOT replace C), ETHC 001 0-cr P
         ("2024FALL", "PHYS 101", "LECT", 3, "W"),
         ("2024FALL", "ETHC 001", "LECT", 0, "P"),
-        # 2024SPRG: CSCI 201 in-progress LECT (3 cr) + LAB (0 cr)
-        ("2024SPRG", "CSCI 201", "LECT", 3, None),
-        ("2024SPRG", "CSCI 201", "LAB", 0, None),
+        # 2025SPRG: CSCI 201 in-progress LECT (3 cr) + LAB (0 cr)
+        ("2025SPRG", "CSCI 201", "LECT", 3, None),
+        ("2025SPRG", "CSCI 201", "LAB", 0, None),
     ]
     for term_id, code, sub, cr, grade in enrollments_101:
         await pool.execute(
@@ -364,7 +364,7 @@ async def _seed_catalog_and_students(pool: asyncpg.Pool) -> dict[str, int]:
         "INSERT INTO enrollments "
         "(student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
         "VALUES (104, '2024FALL', $1, 'ENGL 101', 'LECT', '01', 3, 'TR'), "
-        "       (104, '2024SPRG', $2, 'CSCI 101', 'LECT', '01', 3, NULL)",
+        "       (104, '2025SPRG', $2, 'CSCI 101', 'LECT', '01', 3, NULL)",
         cids["ENGL 101"],
         cids["CSCI 101"],
     )
@@ -461,7 +461,7 @@ async def test_dashboard_multi_term_repeat_withdrawal_transfer_in_progress(
         # In-progress credits: CSCI 201 LECT (3.0); 0-credit LAB adds 0
         assert body["in_progress_credits"] == 3.0
         assert body["curriculum"] == "CS25"
-        assert body["current_term"] == "2024SPRG"
+        assert body["current_term"] == "2025SPRG"
         assert body["standing"] == {
             "status": "good_standing",
             "rule_reference": STANDING_RULE_REFERENCE,

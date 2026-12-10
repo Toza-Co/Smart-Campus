@@ -42,8 +42,12 @@ attempt of a course counts.
 
 TERMS
 -----
-term_id = year + term code (2023FALL), academic_year = '2023-2024',
-term_order = year * 10 + 1 (FALL) / 2 (SPRG) / 3 (SUMMER).
+The sheet's year is the CALENDAR year of the term (Spring 2025 is 2025SPRG and
+comes before Fall 2025, 2025FALL). The calendar order inside a year is SPRG,
+SUMMER, FALL:
+term_id = year + term code (2025FALL), term_order = year * 10 + 1 (SPRG) /
+2 (SUMMER) / 3 (FALL), academic_year = '2025-2026' for FALL and '2024-2025' for
+SPRG and SUMMER (the academic year runs from Fall to Summer).
 
 GRADES
 ------
@@ -94,7 +98,11 @@ EXIT_OK = 0
 EXIT_FAILURE = 1
 EXIT_USAGE = 2
 
-_SEASON_RANK = {"FALL": 1, "SPRG": 2, "SUMMER": 3}
+# Calendar order inside a year. The sheet's year is the calendar year: in the
+# anonymized export, "failed in SPRG, passed in FALL of the same year" occurs
+# 316 times and the reverse 16 times, and the current term (2026FALL) is the
+# only ungraded one while 2026SPRG and 2026SUMMER are graded.
+_SEASON_RANK = {"SPRG": 1, "SUMMER": 2, "FALL": 3}
 
 _STUB_CREDITS = Decimal("3.00")
 
@@ -111,10 +119,14 @@ class TermRow:
 
 
 def term_for(year: int, season: str) -> TermRow:
-    """'2023', 'FALL' -> TermRow('2023FALL', '2023-2024', 'FALL', 20231)."""
+    """2025, 'FALL' -> TermRow('2025FALL', '2025-2026', 'FALL', 20253).
+
+    2025, 'SPRG' -> TermRow('2025SPRG', '2024-2025', 'SPRG', 20251).
+    """
+    start = year if season == "FALL" else year - 1
     return TermRow(
         term_id=f"{year}{season}",
-        academic_year=f"{year}-{year + 1}",
+        academic_year=f"{start}-{start + 1}",
         season=season,
         term_order=year * 10 + _SEASON_RANK[season],
     )

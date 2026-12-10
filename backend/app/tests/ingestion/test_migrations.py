@@ -87,7 +87,7 @@ def test_real_files_follow_the_naming_rule():
         "0006_chat_persistence.sql",
         "0007_transcript_uploads.sql",
         "0008_chunk_pages.sql",
-        
+        "0009_term_order_calendar_year.sql",
     ]
     assert all(re.match(r"^\d{4}_[a-z0-9_]+\.sql$", n) for n in names)
     numbers = [int(n[:4]) for n in names]
