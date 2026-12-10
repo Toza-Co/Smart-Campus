@@ -81,8 +81,14 @@ class Row:
         return (self.year, SEASON_RANK[self.season], self.order)
 
 
+# Spellings of the same course in the sheet (confirmed by the project owner:
+# there is no ENGL 001A course; "ENGL001-A" is ENGL 001).
+SAME_COURSE = {"ENGL001A": "ENGL001"}
+
+
 def _course_key(raw: object) -> str:
-    return re.sub(r"[^A-Z0-9]", "", str(raw).upper())
+    key = re.sub(r"[^A-Z0-9]", "", str(raw).upper())
+    return SAME_COURSE.get(key, key)
 
 
 def read_rows(path: Path, wanted: set[str]) -> list[Row]:
