@@ -12,6 +12,9 @@ CSC 205,CSCI 205
 # ENGL 003 -> ENGL 103, and so on. The 10N code is the primary/canonical one.
 ENGL 100,ENGL 000
 ENGL 101,ENGL 001
+# The student export also writes ENGL 001 as ENGL001-A (94 rows); there is no
+# separate ENGL 001A course, so it is the same course as ENGL 001 / ENGL 101.
+ENGL 101,ENGL 001A
 ENGL 102,ENGL 002
 ENGL 103,ENGL 003
 ENGL 104,ENGL 004

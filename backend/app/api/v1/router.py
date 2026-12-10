@@ -8,6 +8,7 @@ from app.api.v1.chat import router as chat_router
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.eligible_courses import router as eligible_courses_router
 from app.api.v1.health import router as health_router
+from app.api.v1.student_transcript import router as student_transcript_router
 from app.api.v1.transcripts import router as transcripts_router
 from app.core.config import settings
 
@@ -18,4 +19,5 @@ api_router.include_router(auth_router)
 api_router.include_router(chat_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(eligible_courses_router)
+api_router.include_router(student_transcript_router)
 api_router.include_router(transcripts_router)
