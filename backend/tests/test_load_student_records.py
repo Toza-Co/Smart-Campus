@@ -37,11 +37,14 @@ def row(**kw) -> EnrollmentRow:
     return EnrollmentRow(**base)
 
 
-def test_term_ids_and_order_follow_the_academic_year():
-    fall, spring, summer = (term_for(2023, s) for s in ("FALL", "SPRG", "SUMMER"))
+def test_term_ids_and_order_follow_the_calendar_year():
+    spring, summer, fall = (term_for(2023, s) for s in ("SPRG", "SUMMER", "FALL"))
     assert (fall.term_id, fall.academic_year) == ("2023FALL", "2023-2024")
-    assert fall.term_order < spring.term_order < summer.term_order
-    assert summer.term_order < term_for(2024, "FALL").term_order
+    assert (spring.term_id, spring.academic_year) == ("2023SPRG", "2022-2023")
+    assert summer.academic_year == "2022-2023"
+    # Calendar order: Spring, Summer, Fall of the same year, then next Spring.
+    assert spring.term_order < summer.term_order < fall.term_order
+    assert fall.term_order < term_for(2024, "SPRG").term_order
 
 
 def test_lecture_and_lab_are_separate_rows():
@@ -309,8 +312,8 @@ def test_terms_and_students_payloads():
         ]
     )
     terms = {t[0]: t for t in inserted(pool.log, "INSERT INTO terms")}
-    assert terms["2024FALL"] == ("2024FALL", "2024-2025", "FALL", 20241)
-    assert terms["2023SPRG"][3] == 20232
+    assert terms["2024FALL"] == ("2024FALL", "2024-2025", "FALL", 20243)
+    assert terms["2023SPRG"] == ("2023SPRG", "2022-2023", "SPRG", 20231)
     students = {s[0]: s for s in inserted(pool.log, "INSERT INTO students")}
     assert students[1] == (1, "NEW", "AI")  # latest term wins
     assert result.counts["students"] == 2 and result.counts["terms"] == 3

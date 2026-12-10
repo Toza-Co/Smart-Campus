@@ -7,14 +7,14 @@ Student 1 takes CSC 101 three times and MATH 121 once (all 3 credits, grades fro
 the seeded 4.0 scale: A 4, B 3, C 2, F 0):
 
     2023FALL  CSC 101 F    MATH 121 A
-    2023SPRG  CSC 101 C
+    2024SPRG  CSC 101 C    (calendar order: Spring 2024 is after Fall 2023)
     2024FALL  CSC 101 B    (plus a 0-credit lab row without a grade)
 
 Only the latest attempt counts in the GPA, so:
 
-    term GPA   2023FALL (0*3 + 4*3) / 6 = 2.00   2023SPRG 2.00   2024FALL 3.00
+    term GPA   2023FALL (0*3 + 4*3) / 6 = 2.00   2024SPRG 2.00   2024FALL 3.00
     cum GPA    2023FALL 2.00 (F still counts)
-               2023SPRG (4*3 + 2*3) / 6 = 3.00 (C replaced F)
+               2024SPRG (4*3 + 2*3) / 6 = 3.00 (C replaced F)
                2024FALL (4*3 + 3*3) / 6 = 3.50 (B replaced C)
     cum earned 2024FALL 6 (MATH + one pass of CSC 101, not three attempts)
     cum attempted 2024FALL 12 (every attempt)
@@ -49,11 +49,11 @@ ROWS = [
     # student, year, season, course, sub_type, credits, grade
     (1, 2023, "FALL", "CSC 101", "LECT", 3, "F"),
     (1, 2023, "FALL", "MATH 121", "LECT", 3, "A"),
-    (1, 2023, "SPRG", "CSC 101", "LECT", 3, "C"),
+    (1, 2024, "SPRG", "CSC 101", "LECT", 3, "C"),
     (1, 2024, "FALL", "CSC 101", "LECT", 3, "B"),
     (1, 2024, "FALL", "CSC 101", "LAB", 0, None),
     (2, 2023, "FALL", "ENG 001", "LECT", 3, "F"),
-    (2, 2023, "SPRG", "ENG 001", "LECT", 3, "W"),
+    (2, 2024, "SPRG", "ENG 001", "LECT", 3, "W"),
 ]
 
 
@@ -141,13 +141,13 @@ async def test_only_the_latest_attempt_counts_for_gpa(pool) -> None:
 
 async def test_term_gpa_is_as_it_was_that_term(pool) -> None:
     assert (await gpa(pool, 1, "2023FALL"))["term_gpa"] == Decimal("2.00")
-    assert (await gpa(pool, 1, "2023SPRG"))["term_gpa"] == Decimal("2.00")
+    assert (await gpa(pool, 1, "2024SPRG"))["term_gpa"] == Decimal("2.00")
     assert (await gpa(pool, 1, "2024FALL"))["term_gpa"] == Decimal("3.00")
 
 
 async def test_cumulative_gpa_replaces_attempts_as_of_each_term(pool) -> None:
     assert (await gpa(pool, 1, "2023FALL"))["cum_gpa"] == Decimal("2.00")
-    assert (await gpa(pool, 1, "2023SPRG"))["cum_gpa"] == Decimal("3.00")
+    assert (await gpa(pool, 1, "2024SPRG"))["cum_gpa"] == Decimal("3.00")
     assert (await gpa(pool, 1, "2024FALL"))["cum_gpa"] == Decimal("3.50")
 
 
@@ -158,7 +158,7 @@ async def test_cumulative_credits(pool) -> None:
 
 
 async def test_withdrawal_does_not_replace_a_failing_grade(pool) -> None:
-    assert (await gpa(pool, 2, "2023SPRG"))["cum_gpa"] == Decimal("0.00")
+    assert (await gpa(pool, 2, "2024SPRG"))["cum_gpa"] == Decimal("0.00")
 
 
 async def test_transfer_credits_are_earned_but_not_attempted(pool) -> None:
