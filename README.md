@@ -45,6 +45,10 @@ The loader is idempotent and uses reserved student ids and demo-only email
 addresses. See [docs/demo_data.md](docs/demo_data.md) for the student list,
 edge cases, GPA verification queries and safety rules.
 
+Student-facing academic endpoints: dashboard and eligible courses in
+[docs/dashboard_api.md](docs/dashboard_api.md), full transcript with the per-term
+GPA series in [docs/transcript_api.md](docs/transcript_api.md).
+
 ### Demo student-ID login (anonymized data only)
 
 With `AUTH_MODE=dev` in `.env`, `POST /api/v1/auth/demo-login` lets a student

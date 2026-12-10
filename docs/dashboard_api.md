@@ -4,6 +4,7 @@ This document specifies the student-scoped endpoints built in Task 7.3:
 
 - `GET /api/v1/students/me/dashboard`
 - `GET /api/v1/students/me/eligible-courses`
+- `GET /api/v1/students/me/transcript` (Task 7.10, see [transcript_api.md](transcript_api.md))
 - `POST /api/v1/transcripts/upload`
 - `GET /api/v1/transcripts/uploads/{upload_id}`
 
@@ -50,6 +51,12 @@ Returns cumulative GPA, earned and in-progress credits, academic standing, and i
   "data_as_of": "2026-11-10T19:30:00Z"
 }
 ```
+
+### Figures
+
+- `gpa` and `earned_credits` come from the latest `v_term_gpa` row (by `terms.term_order`); `current_term` is that row's term.
+- `in_progress_credits` sums `credits` over rows with `grade IS NULL AND credits > 0`, the shared rule in `app/db/credit_rules.py` that the transcript endpoint also uses. **Changed in Task 7.10:** the earlier rule also required `sub_type IN ('LECT', 'PRAC', 'PROJ')`, so an ungraded LAB or TUT that carries credits was left out. It now counts; zero-credit rows still add nothing. For the 48 seeded demo students and the 8 demo students from the anonymized sheet, the numbers are unchanged.
+- The dashboard summary and the transcript `summary` always agree (`gpa` = `cum_gpa`, same `earned_credits` and `in_progress_credits`).
 
 ### Cited Rules (`app/services/rules.py`)
 
