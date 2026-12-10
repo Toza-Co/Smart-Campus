@@ -9,6 +9,8 @@ from typing import Any, Optional
 
 import asyncpg
 
+from app.db.credit_rules import in_progress_credit_sql
+
 
 @dataclass(frozen=True)
 class StudentDashboardRecord:
@@ -35,8 +37,9 @@ class DashboardRepository:
 
         Uses ``v_term_gpa`` for cumulative GPA and earned credits (which applies
         the project's grade scale, repeat policy, transfer credits, and 0-credit
-        lab/tutorial rules) and sums credit-bearing in-progress rows from
-        ``enrollments``.
+        lab/tutorial rules) and sums in-progress credits from ``enrollments``
+        with the shared rule in ``app.db.credit_rules`` (ungraded and
+        ``credits > 0``), the same rule the transcript endpoint uses.
         """
         numeric_id = int(student_id)
         row: Optional[asyncpg.Record] = await self._db.fetchrow(
@@ -61,12 +64,10 @@ class DashboardRepository:
                 SELECT COALESCE(SUM(e.credits), 0::numeric) AS in_progress_credits
                 FROM enrollments e
                 WHERE e.student_id = s.student_id
-                  AND e.is_in_progress = TRUE
-                  AND e.sub_type IN ('LECT', 'PRAC', 'PROJ')
-                  AND e.credits > 0
+                  AND {in_progress}
             ) ip ON TRUE
             WHERE s.student_id = $1
-            """,
+            """.format(in_progress=in_progress_credit_sql("e")),
             numeric_id,
         )
         if row is None:
