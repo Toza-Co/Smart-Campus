@@ -211,9 +211,27 @@ async def test_upload_rejects_empty_wrong_magic_oversized_and_too_many_pages(
 
 
 @pytest.mark.asyncio
-async def test_valid_upload_succeeds_updates_dashboard_eligible_and_deletes_temp_file(
+async def test_upload_enabled_cannot_modify_imported_rows_and_deletes_temp_file(
     db_pool: asyncpg.Pool,
 ) -> None:
+    # Seed an existing imported student and enrollment row that upload MUST NOT touch
+    await db_pool.execute(
+        "INSERT INTO terms (term_id, academic_year, season, term_order) "
+        "VALUES ('2024FALL', '2024-2025', 'FALL', 20243)"
+    )
+    await db_pool.execute(
+        "INSERT INTO students (student_id, curriculum, department) "
+        "VALUES (201, 'Computer Science', 'Computer Science')"
+    )
+    c101 = await db_pool.fetchval(
+        "SELECT course_id FROM courses WHERE canonical_code = 'CSCI 101'"
+    )
+    await db_pool.execute(
+        "INSERT INTO enrollments (student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "VALUES (201, '2024FALL', $1, 'CSCI 101', 'LECT', '01', 3, 'C')",
+        c101,
+    )
+
     fake_parser = FakeTranscriptParser(
         parsed=ParsedTranscript(
             student_id="000000201",
@@ -229,18 +247,6 @@ async def test_valid_upload_succeeds_updates_dashboard_eligible_and_deletes_temp
                     course_section="01",
                     credits=3.0,
                     grade="A",
-                ),
-                EnrollmentRow(
-                    student_id=201,
-                    academic_year=2024,
-                    term="FALL",
-                    curriculum="CS25",
-                    department="CS",
-                    course_id="MATH 121",
-                    course_sub_type="LECT",
-                    course_section="01",
-                    credits=3.0,
-                    grade="B",
                 ),
             ),
         )
@@ -264,15 +270,15 @@ async def test_valid_upload_succeeds_updates_dashboard_eligible_and_deletes_temp
         assert len(fake_parser.seen_paths) == 1
         assert not fake_parser.seen_paths[0].exists()
 
-        # Check job status for owning student -> succeeded
+        # Job fails cleanly with imported_data_readonly (never mutating imported tables)
         r_status = await client.get(
             f"/api/v1/transcripts/uploads/{upload_id}",
             headers={"X-Student-Id": "000000201"},
         )
         assert r_status.status_code == 200
         st_body = r_status.json()
-        assert st_body["status"] == "succeeded"
-        assert st_body["error_code"] is None
+        assert st_body["status"] == "failed"
+        assert st_body["error_code"] == "imported_data_readonly"
         assert st_body["finished_at"] is not None
 
         # Another student probing the same upload_id -> 404 upload_not_found
@@ -283,27 +289,41 @@ async def test_valid_upload_succeeds_updates_dashboard_eligible_and_deletes_temp
         assert r_other.status_code == 404
         assert r_other.json()["error"]["code"] == "upload_not_found"
 
-        # Dashboard reflects newly imported student records (A=4.0, B=3.0 -> GPA 3.50, 6.0 credits)
-        r_dash = await client.get(
-            "/api/v1/students/me/dashboard",
-            headers={"X-Student-Id": "000000201"},
+        # Existing imported student & enrollment row must be completely untouched
+        row_count = await db_pool.fetchval(
+            "SELECT count(*) FROM enrollments WHERE student_id = 201"
         )
-        assert r_dash.status_code == 200
-        dash = r_dash.json()
-        assert dash["gpa"] == 3.5
-        assert dash["earned_credits"] == 6.0
-        assert dash["current_term"] == "2024FALL"
-        assert dash["standing"]["status"] == "good_standing"
+        grade = await db_pool.fetchval(
+            "SELECT grade FROM enrollments WHERE student_id = 201"
+        )
+        curriculum = await db_pool.fetchval(
+            "SELECT curriculum FROM students WHERE student_id = 201"
+        )
+        assert row_count == 1
+        assert grade == "C"
+        assert curriculum == "Computer Science"
 
-        # Eligible courses reflect that CSCI 101 unlocked CSCI 102
-        r_elig = await client.get(
-            "/api/v1/students/me/eligible-courses",
-            headers={"X-Student-Id": "000000201"},
+        # Even a 0-row parsed PDF fails with imported_data_readonly (never silently succeeds)
+        empty_parser = FakeTranscriptParser(
+            parsed=ParsedTranscript(student_id="000000201", rows=())
         )
-        assert r_elig.status_code == 200
-        elig_codes = {c["course_code"] for c in r_elig.json()["eligible"]}
-        assert "CSCI 102" in elig_codes
-        assert "CSCI 101" not in elig_codes
+        app_empty = _make_upload_app(db_pool, enabled=True, parser=empty_parser)
+        async with AsyncClient(
+            transport=ASGITransport(app=app_empty), base_url="http://test"
+        ) as c2:
+            r_empty = await c2.post(
+                "/api/v1/transcripts/upload",
+                headers={"X-Student-Id": "000000201"},
+                files={"file": ("empty_rows.pdf", pdf_bytes, "application/pdf")},
+            )
+            assert r_empty.status_code == 202
+            empty_id = r_empty.json()["upload_id"]
+            r_st2 = await c2.get(
+                f"/api/v1/transcripts/uploads/{empty_id}",
+                headers={"X-Student-Id": "000000201"},
+            )
+            assert r_st2.json()["status"] == "failed"
+            assert r_st2.json()["error_code"] == "imported_data_readonly"
 
 
 @pytest.mark.asyncio

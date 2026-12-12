@@ -361,10 +361,12 @@ async def test_summary_matches_the_dashboard(db_pool) -> None:
     for sid in ("000000101", "000000102", "000000103"):
         t = (await _get(db_pool, URL, sid)).json()
         d = (await _get(db_pool, DASHBOARD_URL, sid)).json()
-        assert t["summary"]["cum_gpa"] == d["gpa"]
-        assert t["summary"]["earned_credits"] == d["earned_credits"]
-        assert t["summary"]["in_progress_credits"] == d["in_progress_credits"]
-        assert t["curriculum"] == d["curriculum"]
+        assert t["summary"]["cum_gpa"] == d["summary"]["cumulative_gpa"]
+        assert t["summary"]["earned_credits"] == d["summary"]["credits_earned"]
+        assert (
+            t["summary"]["in_progress_credits"] == d["summary"]["credits_in_progress"]
+        )
+        assert t["curriculum"] == d["student"]["curriculum"]
         assert t["data_as_of"] == d["data_as_of"]
         last = t["terms"][-1]["term_id"] if t["terms"] else None
         assert last == d["current_term"]
@@ -375,7 +377,7 @@ async def test_dashboard_counts_a_credit_bearing_lab_as_in_progress(db_pool) -> 
     # old dashboard rule (LECT/PRAC/PROJ only) gave 3 here; the 1-credit LAB
     # now counts and the 0-credit TUT still does not.
     d = (await _get(db_pool, DASHBOARD_URL, "000000101")).json()
-    assert d["in_progress_credits"] == 4.0
+    assert d["summary"]["credits_in_progress"] == 4.0
 
 
 async def test_in_progress_rule_rejects_bad_alias() -> None:

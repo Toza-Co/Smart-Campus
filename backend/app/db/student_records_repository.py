@@ -318,11 +318,19 @@ class PostgresStudentRecordsRepository:
         ]
         if len(same_plan_rows) == 1:
             r = same_plan_rows[0]
-            return (str(r["program_code"]), str(r["track"]), str(r["catalog_year"])), None
+            return (
+                str(r["program_code"]),
+                str(r["track"]),
+                str(r["catalog_year"]),
+            ), None
 
         for r in same_plan_rows:
             if str(r["track"]).lower() == "general":
-                return (str(r["program_code"]), str(r["track"]), str(r["catalog_year"])), None
+                return (
+                    str(r["program_code"]),
+                    str(r["track"]),
+                    str(r["catalog_year"]),
+                ), None
 
         return (
             None,
