@@ -128,6 +128,7 @@ class RequirementResult:
     required_credits: Decimal
     earned_credits: Decimal
     missing_credits: Decimal = ZERO
+    category: str = ""
     used_courses: list[CourseUse] = field(default_factory=list)
     missing_courses: list[str] = field(default_factory=list)
     review_courses: list[str] = field(default_factory=list)
@@ -255,6 +256,7 @@ def _evaluate_all_of(
         required_credits=required,
         earned_credits=earned,
         missing_credits=max(required - earned, ZERO),
+        category=req.category,
         used_courses=uses,
         missing_courses=missing,
         review_courses=review,
@@ -316,6 +318,7 @@ def _evaluate_choice(
         required_credits=req.min_credits,
         earned_credits=earned,
         missing_credits=missing_credits,
+        category=req.category,
         used_courses=[_use(c) for c in selected],
     )
 
@@ -351,6 +354,7 @@ def evaluate_requirement(
             required_credits=req.min_credits,
             earned_credits=earned,
             missing_credits=max(req.min_credits - earned, ZERO),
+            category=req.category,
             used_courses=uses,
             notes=[
                 "parent pool is evaluated through its child pools; its own course "
