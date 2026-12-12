@@ -47,7 +47,9 @@ edge cases, GPA verification queries and safety rules.
 
 Student-facing academic endpoints: dashboard and eligible courses in
 [docs/dashboard_api.md](docs/dashboard_api.md), full transcript with the per-term
-GPA series in [docs/transcript_api.md](docs/transcript_api.md).
+GPA series in [docs/transcript_api.md](docs/transcript_api.md), and the aggregate
+student-data coverage and quality audit in
+[docs/dashboard_data_coverage.md](docs/dashboard_data_coverage.md).
 
 ### Demo student-ID login (anonymized data only)
 
