@@ -550,9 +550,7 @@ def _student_cases(
         credits_by_term_course[(r.term_id, r.course_id)] += r.credits
         if r.sub_type in PRIMARY_SUBTYPES and r.credits == 0:
             has_zero_primary = True
-    if has_zero_primary or any(
-        total == 0 for total in credits_by_term_course.values()
-    ):
+    if has_zero_primary or any(total == 0 for total in credits_by_term_course.values()):
         cases.add("zero_credit")
 
     # 5. only_fall_2026 (strictly 2026FALL and all rows ungraded)
@@ -710,7 +708,9 @@ def render_markdown(
     lines.append(f"| Unmapped (stub) course codes | **{len(report.unmapped_codes)}** |")
     if report.unknown_grades_audited:
         unknown_total = sum(report.unknown_grades_by_value.values())
-        lines.append(f"| Unknown grade values (raw `.xlsx` audit) | **{unknown_total}** |")
+        lines.append(
+            f"| Unknown grade values (raw `.xlsx` audit) | **{unknown_total}** |"
+        )
     else:
         lines.append(
             "| Unknown grade values | N/A (DB-only; pass `--xlsx` to audit raw grades) |"
@@ -783,7 +783,9 @@ def render_markdown(
     lines.append("## Unmapped Course Codes & Decisions")
     lines.append("")
     if not report.unmapped_codes:
-        lines.append("All enrollment course codes map to the catalog (0 unmapped codes).")
+        lines.append(
+            "All enrollment course codes map to the catalog (0 unmapped codes)."
+        )
     else:
         lines.append(
             "| Canonical Code | Raw Export Spelling(s) | Rows | Curricula | Decision | Reason |"
@@ -893,8 +895,7 @@ async def fetch_from_db(
         else f"WHERE s.student_id NOT BETWEEN {SEED_DEMO_MIN_ID} AND {SEED_DEMO_MAX_ID}"
     )
 
-    enrollment_records = await pool.fetch(
-        f"""
+    enrollment_records = await pool.fetch(f"""
         SELECT
             e.student_id,
             s.curriculum,
@@ -919,8 +920,7 @@ async def fetch_from_db(
         LEFT JOIN grade_scale gs ON gs.grade = e.grade
         {where_clause}
         ORDER BY e.student_id, t.term_order, e.enrollment_id
-        """
-    )
+        """)
 
     rows = [
         EnrollmentSnapshotRow(
@@ -947,29 +947,30 @@ async def fetch_from_db(
     grade_rows = await pool.fetch("SELECT grade FROM grade_scale")
     known_grades = {str(r["grade"]).strip().upper() for r in grade_rows}
 
-    plan_rows = await pool.fetch(
-        """
+    plan_rows = await pool.fetch("""
         SELECT
             UPPER(p.code) AS program_code,
+            UPPER(p.name) AS program_name,
             MAX(dp.catalog_year) AS catalog_year,
             COUNT(DISTINCT dp.plan_id) AS track_count,
             COUNT(dr.requirement_id) AS requirement_count
         FROM programs p
         JOIN degree_plans dp ON dp.program_id = p.program_id
         JOIN degree_requirements dr ON dr.plan_id = dp.plan_id
-        GROUP BY UPPER(p.code)
+        GROUP BY UPPER(p.code), UPPER(p.name)
         HAVING COUNT(dr.requirement_id) > 0
-        """
-    )
-    plan_by_program_code = {
-        str(r["program_code"]): StudyPlanInfo(
+        """)
+    plan_by_program_code: dict[str, StudyPlanInfo] = {}
+    for r in plan_rows:
+        info = StudyPlanInfo(
             program_code=str(r["program_code"]),
             catalog_year=str(r["catalog_year"]),
             track_count=int(r["track_count"]),
             requirement_count=int(r["requirement_count"]),
         )
-        for r in plan_rows
-    }
+        plan_by_program_code[str(r["program_code"])] = info
+        if r["program_name"]:
+            plan_by_program_code[str(r["program_name"])] = info
 
     return rows, known_grades, plan_by_program_code
 
@@ -1060,9 +1061,7 @@ async def _run(args: argparse.Namespace) -> int:
     )
 
     selected, uncovered = select_demo_students(rows, plan_by_program_code)
-    demo_case_coverage = {
-        case: case not in uncovered for case in REQUIRED_DEMO_CASES
-    }
+    demo_case_coverage = {case: case not in uncovered for case in REQUIRED_DEMO_CASES}
 
     if args.select_demo:
         env_text = render_demo_env(selected, uncovered)

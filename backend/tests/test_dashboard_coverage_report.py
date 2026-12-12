@@ -56,7 +56,13 @@ CS_PLAN = {
         catalog_year="2025",
         track_count=3,
         requirement_count=18,
-    )
+    ),
+    "COMPUTER SCIENCE": StudyPlanInfo(
+        program_code="CS",
+        catalog_year="2025",
+        track_count=3,
+        requirement_count=18,
+    ),
 }
 
 
@@ -86,7 +92,12 @@ def make_row(**kw) -> EnrollmentSnapshotRow:
 def test_per_curriculum_coverage_and_plan_resolution():
     rows = [
         # CS student: 2 mapped, 1 unmapped stub
-        make_row(student_id=100000001, curriculum="CS25", course_id=1, canonical_code="CSC 205"),
+        make_row(
+            student_id=100000001,
+            curriculum="CS25",
+            course_id=1,
+            canonical_code="CSC 205",
+        ),
         make_row(
             student_id=100000001,
             curriculum="CS25",
@@ -160,8 +171,18 @@ def test_multi_credit_groups_by_course_and_subtype():
         make_row(canonical_code="CSC 205", sub_type="LECT", credits=Decimal("3.00")),
         make_row(canonical_code="CSC 205", sub_type="LAB", credits=Decimal("0.00")),
         # Real credit discrepancy within LECT (2 vs 3 credits) -> flagged
-        make_row(student_id=100000001, canonical_code="HUMA 101", sub_type="LECT", credits=Decimal("2.00")),
-        make_row(student_id=100000002, canonical_code="HUMA 101", sub_type="LECT", credits=Decimal("3.00")),
+        make_row(
+            student_id=100000001,
+            canonical_code="HUMA 101",
+            sub_type="LECT",
+            credits=Decimal("2.00"),
+        ),
+        make_row(
+            student_id=100000002,
+            canonical_code="HUMA 101",
+            sub_type="LECT",
+            credits=Decimal("3.00"),
+        ),
     ]
 
     report = compute_coverage_report(rows, KNOWN_GRADES, CS_PLAN)
@@ -187,7 +208,9 @@ def test_xlsx_unknown_grade_audit(tmp_path: Path):
     assert scanned == 4
     assert unknown == {"CS25": {"AU": 1}, "AI": {"EX": 1}}
 
-    report = compute_coverage_report([], KNOWN_GRADES, CS_PLAN, raw_unknown_grades=unknown)
+    report = compute_coverage_report(
+        [], KNOWN_GRADES, CS_PLAN, raw_unknown_grades=unknown
+    )
     assert report.unknown_grades_audited is True
     assert report.unknown_grades_by_value == {"AU": 1, "EX": 1}
 
@@ -211,24 +234,80 @@ def test_load_unmapped_decisions_csv(tmp_path: Path):
 def test_select_demo_students_covers_all_eight_cases():
     rows = [
         # 1. repeat (cross-term)
-        make_row(student_id=100000001, term_id="2024FALL", term_order=20243, course_id=10, grade="F", is_passing=False),
-        make_row(student_id=100000001, term_id="2025SPRG", term_order=20251, course_id=10, grade="B"),
+        make_row(
+            student_id=100000001,
+            term_id="2024FALL",
+            term_order=20243,
+            course_id=10,
+            grade="F",
+            is_passing=False,
+        ),
+        make_row(
+            student_id=100000001,
+            term_id="2025SPRG",
+            term_order=20251,
+            course_id=10,
+            grade="B",
+        ),
         # 2. withdrawal
-        make_row(student_id=100000002, grade="W", counts_in_gpa=False, is_passing=False),
+        make_row(
+            student_id=100000002, grade="W", counts_in_gpa=False, is_passing=False
+        ),
         # 3. transfer
-        make_row(student_id=100000003, grade="TR", counts_in_gpa=False, is_passing=True, is_transfer=True),
+        make_row(
+            student_id=100000003,
+            grade="TR",
+            counts_in_gpa=False,
+            is_passing=True,
+            is_transfer=True,
+        ),
         # 4. zero_credit (credit-based on primary component, not hardcoded code)
-        make_row(student_id=100000004, canonical_code="MATH 100", sub_type="LECT", credits=Decimal("0"), grade="P", counts_in_gpa=False, is_passing=True),
+        make_row(
+            student_id=100000004,
+            canonical_code="MATH 100",
+            sub_type="LECT",
+            credits=Decimal("0"),
+            grade="P",
+            counts_in_gpa=False,
+            is_passing=True,
+        ),
         # 5. only_fall_2026 (strictly 2026FALL + ungraded)
-        make_row(student_id=100000005, term_id="2026FALL", term_order=20263, grade=None, counts_in_gpa=False, is_passing=False),
+        make_row(
+            student_id=100000005,
+            term_id="2026FALL",
+            term_order=20263,
+            grade=None,
+            counts_in_gpa=False,
+            is_passing=False,
+        ),
         # 6. ai_student (and ensure 'MAIN' does NOT false-match AI)
         make_row(student_id=100000006, curriculum="AI", program="AI", department="AI"),
-        make_row(student_id=100000099, curriculum="MAIN", program="MAIN", department="ARABIC"),
+        make_row(
+            student_id=100000099, curriculum="MAIN", program="MAIN", department="ARABIC"
+        ),
         # 7. bi_student
-        make_row(student_id=100000007, curriculum="Biomedical Informatics", program="BMD", department="BMD"),
+        make_row(
+            student_id=100000007,
+            curriculum="Biomedical Informatics",
+            program="BMD",
+            department="BMD",
+        ),
         # 8. typical_cs (2 completed terms, confirmed plan)
-        make_row(student_id=100000008, curriculum="CS25", term_id="2024FALL", term_order=20243, grade="A"),
-        make_row(student_id=100000008, curriculum="CS25", term_id="2025SPRG", term_order=20251, course_id=2, grade="B+"),
+        make_row(
+            student_id=100000008,
+            curriculum="CS25",
+            term_id="2024FALL",
+            term_order=20243,
+            grade="A",
+        ),
+        make_row(
+            student_id=100000008,
+            curriculum="CS25",
+            term_id="2025SPRG",
+            term_order=20251,
+            course_id=2,
+            grade="B+",
+        ),
     ]
 
     selected, uncovered = select_demo_students(rows, CS_PLAN)
