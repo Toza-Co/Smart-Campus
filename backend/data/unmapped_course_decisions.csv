@@ -1,0 +1,182 @@
+# Task 2.14 (Issue #166): Decisions for unmapped (stub) course codes observed in the student export.
+# Format: canonical_code,decision,reason
+canonical_code,decision,reason
+ACCT 201,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+AIS 302,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 390,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 411,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 412,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 421,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 431,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 462,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 477,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 490,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 495,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+AIS 496,Accept & document,Old-bylaws AI course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+APBI 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+APBI 102,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ARTS 105,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+ARTS 108,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+ARTS 201,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+ARTS 205,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+ARUD 001,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ARUD 011,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ARUD 031,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+BIO 102,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+BMD 001,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 211,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 212,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 301,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 302,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 303,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 404,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 407,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 409,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 427,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 490,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 495,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+BMD 496,Accept & document,Old-bylaws BMD course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CBIO 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CBIO 202,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CBIO 203,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CBIO 204,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CHEM 001,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+CHIN 101,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+CHM 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CHM 102,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CHM 203,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+CIT 650,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+COMM 401,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+CSC 111,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 112,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 122,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 201,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 205,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 207,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 208,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 217,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 304,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 305,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 311,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 315,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 363,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 404,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 410,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 415,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 417,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 419,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 451,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 452,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 469,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 479,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 482,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 490,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 495,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSC 496,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSCE 001,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSCE 002,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSCE 101,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+CSCE 201,Accept & document,Old-bylaws CS course not in 2025 bylaws catalog; kept as stub until old-bylaws catalog is loaded
+ECE 121,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECE 151,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 101C,Accept & document,Old-bylaws ITCS physics/circuits course not in 2025 catalog; do not alias without registrar equivalence confirmation
+ECEN 202,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 203,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 301,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 302,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 303,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 305,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 306,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 307,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 308,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 310,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 313,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 401,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 402,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 403,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 404,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 406,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 409,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 411,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 412,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 413,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 424,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 504,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 510,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 521,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECEN 540,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECON 201,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ECON 202,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+EGR 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+EGR 121,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ENGR 001,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ENGR 002,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ENGR 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ENGR 201,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+ENTR 301,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+HUMA 002,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+HUMA 003,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+HUMA 003A,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+HUMA 010,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+IENG 301,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+IENG 302,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+INT 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+INT 121,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MAT 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MATH 001,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 002,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 003,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 100,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 103,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 104,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 111,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 112,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 201,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 201B,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 203,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 204,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 205,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 206,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 210,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 211,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 301,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 302,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MATH 303,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+MEC 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MENG 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MENG 102,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MENG 202,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MENG 391,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MGMT 201,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MGMT 303,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MKTG 301,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MNG 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MOIT 301,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MSD 610,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MSD 630,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MTH 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MTH 113,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+MTH 216,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+NSCI 102,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+NSCI 102A,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+NSCI 102B,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+NSCI 103,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+PHY 101,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+PHY 111,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+PHY 112,Accept & document,External-school (Engineering/Business/Biotech/Graduate) or transfer course outside 2025 ITCS catalog
+PHYS 001,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+PHYS 002,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+PHYS 101C,Accept & document,Old-bylaws ITCS physics/circuits course not in 2025 catalog; do not alias without registrar equivalence confirmation
+PHYS 102,Accept & document,Old-bylaws math/science course not in 2025 bylaws catalog; do not alias without registrar equivalence confirmation
+PSCI 201,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+PSYC 201,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SPAN 101,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 001,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 001A,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 002,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 002A,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 102A,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 103,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 104,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
+SSCI 201,Accept & document,University general-education / humanities / language elective outside 2025 ITCS requirement tables
