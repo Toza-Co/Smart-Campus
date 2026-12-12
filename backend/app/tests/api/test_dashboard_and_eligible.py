@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
+import logging
 from collections.abc import AsyncIterator
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import asyncpg
@@ -17,6 +20,7 @@ from app.db.session import get_db
 from app.ingestion.load_student_records import term_for
 from app.ingestion.store import apply_migration, create_pool, migrate_database
 from app.main import create_app
+from app.schemas.dashboard import DashboardResponse, build_dashboard_openapi
 from app.services.rules import (
     CS_OLD_BYLAWS_INTERNSHIP_REFERENCE,
     INTERNSHIP_GUIDELINES_REFERENCE,
@@ -443,8 +447,12 @@ async def test_dashboard_multi_term_repeat_withdrawal_transfer_in_progress(
         assert resp.status_code == 200
         body = resp.json()
 
-        # Never echo student_id
+        # Never echo student_id anywhere in response
         assert "student_id" not in body
+        assert "student_id" not in body["student"]
+        assert "000000101" not in resp.text
+
+        assert body["student"] == {"curriculum": "CS25", "department": "CS"}
 
         # Hand-verified GPA:
         # MATH 121 (3 cr * 4.0 = 12) + CSCI 101 repeat B (3 cr * 3.0 = 9)
@@ -452,16 +460,72 @@ async def test_dashboard_multi_term_repeat_withdrawal_transfer_in_progress(
         # = 27.0 quality points / 12.0 GPA credits = 2.25
         expected_gpa = round((3 * 4.0 + 3 * 3.0 + 3 * 2.0 + 3 * 0.0) / 12.0, 2)
         assert expected_gpa == 2.25
-        assert body["gpa"] == expected_gpa
-
+        assert body["summary"]["cumulative_gpa"] == expected_gpa
         # Hand-verified earned credits:
         # MATH 121 (3) + ENGL 101 TR (3) + CSCI 101 B (3) + PHYS 101 C (3) + ETHC 001 P (0) = 12.0
-        assert body["earned_credits"] == 12.0
-
+        assert body["summary"]["credits_earned"] == 12.0
+        # Completed non-transfer attempted credits:
+        # 2023FALL (CSCI 101 3 + MATH 121 3 + CSCI 205 3 = 9; ENGL 101 TR excluded)
+        # + 2024SPRG (CSCI 101 3 + PHYS 101 3 = 6) + 2024FALL (PHYS 101 W 3 + ETHC 001 0 = 3) = 18.0
+        # 2025SPRG in-progress (3.0) is excluded from credits_attempted
+        assert body["summary"]["credits_attempted"] == 18.0
         # In-progress credits: CSCI 201 LECT (3.0); 0-credit LAB adds 0
-        assert body["in_progress_credits"] == 3.0
-        assert body["curriculum"] == "CS25"
+        assert body["summary"]["credits_in_progress"] == 3.0
+        assert body["summary"]["gpa_basis"] == "provisional"
+
         assert body["current_term"] == "2025SPRG"
+        assert [t["term_id"] for t in body["terms"]] == [
+            "2023FALL",
+            "2024SPRG",
+            "2024FALL",
+            "2025SPRG",
+        ]
+        assert [t["status"] for t in body["terms"]] == [
+            "complete",
+            "complete",
+            "complete",
+            "in_progress",
+        ]
+        assert body["terms"][-1]["credits_attempted"] == 0.0
+        assert body["terms"][-1]["credits_in_progress"] == 3.0
+        assert body["terms"][-1]["term_gpa"] is None
+
+        # Grade distribution: one count per (term_id, course_id) graded attempt
+        # 2023FALL: CSCI 101 F (LECT beats 0-cr LAB A), MATH 121 A, ENGL 101 TR, CSCI 205 F
+        # 2024SPRG: CSCI 101 B, PHYS 101 C
+        # 2024FALL: PHYS 101 W, ETHC 001 P
+        assert body["grade_distribution"] == {
+            "A": 1,
+            "B": 1,
+            "C": 1,
+            "F": 2,
+            "P": 1,
+            "TR": 1,
+            "W": 1,
+        }
+
+        # Current courses: CSCI 201 LECT (3) + LAB (0) collapsed into one entry
+        assert body["current_courses"] == [
+            {
+                "course_code": "CSCI 201",
+                "title": "Data Structures and Algorithms",
+                "credits": 3.0,
+                "term_id": "2025SPRG",
+            }
+        ]
+
+        # Degree progress: CS25 matches seeded 2025 CS plan; ENGL 001 is placement_gated -> core is 'review'
+        dp = body["degree_progress"]
+        assert dp["available"] is True
+        assert dp["program_code"] == "CS"
+        assert dp["catalog_year"] == "2025"
+        assert dp["total_required_credits"] == 129.0
+        cat_by_name = {c["category"]: c for c in dp["categories"]}
+        assert cat_by_name["core"]["status"] == "review"
+        assert cat_by_name["core"]["required_credits"] == 30.0
+        assert cat_by_name["core"]["earned_credits"] == 12.0
+        assert cat_by_name["elective"]["status"] == "unmet"
+
         assert body["standing"] == {
             "status": "good_standing",
             "rule_reference": STANDING_RULE_REFERENCE,
@@ -471,7 +535,10 @@ async def test_dashboard_multi_term_repeat_withdrawal_transfer_in_progress(
             body["internship_eligibility"]["reasons"][0]["code"]
             == "rule_not_determined"
         )
+        assert body["data_source"] == "demo_anonymized"
+        assert body["demo_mode"] is True
         assert body["data_as_of"] is not None
+        assert body["generated_at"] is not None
 
 
 @pytest.mark.asyncio
@@ -482,15 +549,17 @@ async def test_dashboard_probation_senior_internship_null_gpa_and_404(
     app = _make_app(db_pool, auth_mode="dev")
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        # Student 000000102: probation (GPA 1.00 < 2.00) & ineligible under CS-OLD (< 106 credits)
+        # Student 000000102: probation (GPA 1.00 < 2.00), CS-OLD -> degree_progress unavailable
         r_prob = await client.get(
             "/api/v1/students/me/dashboard",
             headers={"X-Student-Id": "000000102"},
         )
         assert r_prob.status_code == 200
         b_prob = r_prob.json()
-        assert b_prob["gpa"] == 1.0
+        assert b_prob["summary"]["cumulative_gpa"] == 1.0
         assert b_prob["standing"]["status"] == "probation"
+        assert b_prob["degree_progress"]["available"] is False
+        assert b_prob["degree_progress"]["reason"] is not None
         assert b_prob["internship_eligibility"]["eligible"] is False
         assert (
             b_prob["internship_eligibility"]["reasons"][0]["code"]
@@ -504,7 +573,8 @@ async def test_dashboard_probation_senior_internship_null_gpa_and_404(
         )
         assert r_sen.status_code == 200
         b_sen = r_sen.json()
-        assert b_sen["earned_credits"] == 108.0
+        assert b_sen["summary"]["credits_earned"] == 108.0
+        assert b_sen["degree_progress"]["available"] is False
         assert b_sen["internship_eligibility"]["eligible"] is True
         assert (
             b_sen["internship_eligibility"]["rule_reference"]
@@ -518,9 +588,9 @@ async def test_dashboard_probation_senior_internship_null_gpa_and_404(
         )
         assert r_null.status_code == 200
         b_null = r_null.json()
-        assert b_null["gpa"] is None
-        assert b_null["earned_credits"] == 3.0
-        assert b_null["in_progress_credits"] == 3.0
+        assert b_null["summary"]["cumulative_gpa"] is None
+        assert b_null["summary"]["credits_earned"] == 3.0
+        assert b_null["summary"]["credits_in_progress"] == 3.0
         assert b_null["standing"]["status"] is None
 
         # Unknown student -> 404 student_not_found
@@ -530,6 +600,165 @@ async def test_dashboard_probation_senior_internship_null_gpa_and_404(
         )
         assert r_404.status_code == 404
         assert r_404.json()["error"]["code"] == "student_not_found"
+
+
+@pytest.mark.asyncio
+async def test_dashboard_ai_bi_no_plan_zero_enrollments_and_only_in_progress(
+    db_pool: asyncpg.Pool,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    cids = await _seed_catalog_and_students(db_pool)
+
+    # AI student (even with CS plan seeded, must NEVER use CS plan)
+    await db_pool.execute(
+        "INSERT INTO students (student_id, full_name, curriculum, program, department) "
+        "VALUES (105, 'AI Student', 'Artificial Intelligence', 'AI', 'Computer Science')"
+    )
+    await db_pool.execute(
+        "INSERT INTO enrollments (student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "VALUES (105, '2025SPRG', $1, 'CSCI 101', 'LECT', '01', 3, 'A')",
+        cids["CSCI 101"],
+    )
+
+    # Student with zero enrollments
+    await db_pool.execute(
+        "INSERT INTO students (student_id, full_name, curriculum, program, department) "
+        "VALUES (106, 'Empty Student', 'CS25', 'CS', 'CS')"
+    )
+
+    # Student with ONLY an in-progress term (including a 0-credit course)
+    await db_pool.execute(
+        "INSERT INTO students (student_id, full_name, curriculum, program, department) "
+        "VALUES (107, 'Freshman Student', 'Biomedical Informatics', 'BMD', 'Biomedical Informatics')"
+    )
+    await db_pool.execute(
+        "INSERT INTO enrollments (student_id, term_id, course_id, course_code, sub_type, section, credits, grade) "
+        "VALUES (107, '2025SPRG', $1, 'CSCI 101', 'LECT', '01', 3, NULL), "
+        "       (107, '2025SPRG', $2, 'ETHC 001', 'LECT', '01', 0, NULL)",
+        cids["CSCI 101"],
+        cids["ETHC 001"],
+    )
+
+    caplog.set_level(logging.DEBUG)
+    app = _make_app(db_pool, auth_mode="dev")
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        # AI student: degree_progress.available is False
+        r_ai = await client.get(
+            "/api/v1/students/me/dashboard",
+            headers={"X-Student-Id": "000000105"},
+        )
+        assert r_ai.status_code == 200
+        b_ai = r_ai.json()
+        assert b_ai["degree_progress"]["available"] is False
+        assert b_ai["degree_progress"]["categories"] == []
+
+        # Zero enrollments: empty lists, null GPA, not an error
+        r_empty = await client.get(
+            "/api/v1/students/me/dashboard",
+            headers={"X-Student-Id": "000000106"},
+        )
+        assert r_empty.status_code == 200
+        b_empty = r_empty.json()
+        assert b_empty["current_term"] is None
+        assert b_empty["terms"] == []
+        assert b_empty["current_courses"] == []
+        assert b_empty["grade_distribution"] == {}
+        assert b_empty["summary"]["cumulative_gpa"] is None
+        assert b_empty["summary"]["credits_earned"] == 0.0
+        assert b_empty["standing"]["status"] is None
+
+        # Only in-progress term: BI student gets available=False, 0-cr course shown
+        r_ip = await client.get(
+            "/api/v1/students/me/dashboard",
+            headers={"X-Student-Id": "000000107"},
+        )
+        assert r_ip.status_code == 200
+        b_ip = r_ip.json()
+        assert b_ip["degree_progress"]["available"] is False
+        assert b_ip["summary"]["cumulative_gpa"] is None
+        assert b_ip["summary"]["credits_attempted"] == 0.0
+        assert b_ip["summary"]["credits_in_progress"] == 3.0
+        assert b_ip["grade_distribution"] == {}
+        assert len(b_ip["terms"]) == 1
+        assert b_ip["terms"][0]["status"] == "in_progress"
+        assert [(c["course_code"], c["credits"]) for c in b_ip["current_courses"]] == [
+            ("CSCI 101", 3.0),
+            ("ETHC 001", 0.0),
+        ]
+
+        # 404 path also logs masked ID only
+        await client.get(
+            "/api/v1/students/me/dashboard",
+            headers={"X-Student-Id": "999999999"},
+        )
+
+    assert "******105" in caplog.text
+    for sid in ("000000105", "000000106", "000000107", "999999999"):
+        assert sid not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_dashboard_constant_query_count(db_pool: asyncpg.Pool) -> None:
+    from app.db.student_records_repository import PostgresStudentRecordsRepository
+
+    await _seed_catalog_and_students(db_pool)
+    calls: list[str] = []
+
+    class CountingConn:
+        def __init__(self, conn: Any) -> None:
+            self._conn = conn
+
+        def transaction(self, **kw: Any) -> Any:
+            return self._conn.transaction(**kw)
+
+        async def fetch(self, sql: str, *args: Any) -> Any:
+            calls.append("fetch")
+            return await self._conn.fetch(sql, *args)
+
+        async def fetchrow(self, sql: str, *args: Any) -> Any:
+            calls.append("fetchrow")
+            return await self._conn.fetchrow(sql, *args)
+
+        async def fetchval(self, sql: str, *args: Any) -> Any:
+            calls.append("fetchval")
+            return await self._conn.fetchval(sql, *args)
+
+    async with db_pool.acquire() as conn:
+        snap_102 = await PostgresStudentRecordsRepository(
+            CountingConn(conn)
+        ).get_dashboard_snapshot("000000102")
+    assert snap_102 is not None
+    # Unsupported program short-circuits plan lookup: summary + terms + rows = 3
+    assert len(calls) == 3
+
+    calls.clear()
+    async with db_pool.acquire() as conn:
+        snap_103 = await PostgresStudentRecordsRepository(
+            CountingConn(conn)
+        ).get_dashboard_snapshot("000000103")
+    assert snap_103 is not None
+    # Constant query count when plan lookup runs and no old-bylaws plan matches: 4
+    assert len(calls) == 4
+
+
+def test_dashboard_example_and_openapi_docs_match_schema() -> None:
+    repo_root = Path(__file__).resolve().parents[4]
+    example_path = repo_root / "docs" / "dashboard_example.json"
+    openapi_path = repo_root / "docs" / "dashboard_openapi.json"
+    if not example_path.exists() or not openapi_path.exists():
+        pytest.skip("docs/ directory not mounted inside backend-only container")
+
+    example_data = json.loads(example_path.read_text(encoding="utf-8"))
+    validated = DashboardResponse.model_validate(example_data)
+    assert validated.summary.gpa_basis == "provisional"
+    assert "student_id" not in example_data
+    assert "student_id" not in example_data["student"]
+
+    committed_openapi = json.loads(openapi_path.read_text(encoding="utf-8"))
+    live_openapi = build_dashboard_openapi(create_app().openapi())
+    assert committed_openapi == live_openapi
 
 
 # --------------------------------------------------------------------------- #

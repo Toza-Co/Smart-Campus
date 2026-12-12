@@ -1,8 +1,9 @@
 """Service layer and background worker for async transcript PDF uploads (Task 7.3 Part B).
 
-Integrates with ``app.services.document_parser`` (``parse_pdf``, ``EnrollmentRow``,
-``CorruptedDocumentError``, ``EncryptedDocumentError``, ``EmptyDocumentError``) and
-``app.ingestion.load_student_records`` (``prepare``, ``load_into_db``).
+Disabled by default behind ``TRANSCRIPT_UPLOAD_ENABLED=False`` (returns 404
+``feature_disabled``). Even if enabled, background parsing NEVER writes to the
+spreadsheet-owned student tables (``students``, ``terms``, ``enrollments``,
+``courses``).
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from fastapi import UploadFile
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.db.transcript_uploads_repository import TranscriptUploadsRepository
-from app.ingestion.load_student_records import load_into_db, prepare
 from app.schemas.transcripts import (
     TranscriptUploadAcceptedResponse,
     TranscriptUploadStatus,
@@ -287,6 +287,13 @@ class TranscriptUploadService:
                 error_code=error_code,
                 error_message=str(exc),
             )
+        except _ImportedDataReadOnlyError as exc:
+            error_code = "imported_data_readonly"
+            await self._repo.mark_failed(
+                upload_id,
+                error_code=error_code,
+                error_message=str(exc),
+            )
         except UnreadableTranscriptError as exc:
             error_code = "unreadable_pdf"
             await self._repo.mark_failed(
@@ -321,13 +328,11 @@ class TranscriptUploadService:
                     "Transcript student ID does not match the authenticated student."
                 )
 
-        if parsed.rows:
-            prepared = prepare(list(parsed.rows))
-            await load_into_db(self._repo.pool, prepared, replace=False)
-            await self._repo.pool.execute(
-                "UPDATE students SET created_at = now() WHERE student_id = $1",
-                int(student_id),
-            )
+        # Safeguard (Issue #33): transcript uploads must NEVER write to the
+        # spreadsheet-owned tables (students, terms, enrollments, courses).
+        raise _ImportedDataReadOnlyError(
+            "Transcript upload cannot modify spreadsheet-imported student records."
+        )
 
     async def get_upload_status(
         self, upload_id: UUID, student_id: str
@@ -353,6 +358,10 @@ class TranscriptUploadService:
 
 class _StudentMismatchJobError(Exception):
     """Internal marker when a transcript belongs to a different student."""
+
+
+class _ImportedDataReadOnlyError(Exception):
+    """Internal marker blocking writes to spreadsheet-imported student tables."""
 
 
 def build_transcript_upload_service(

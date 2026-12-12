@@ -1,0 +1,649 @@
+{
+  "components": {
+    "schemas": {
+      "CurrentCourseSchema": {
+        "additionalProperties": false,
+        "description": "One course currently in progress (collapsed so each course counts once).",
+        "properties": {
+          "course_code": {
+            "description": "Course code registered by the student.",
+            "title": "Course Code",
+            "type": "string"
+          },
+          "credits": {
+            "description": "Total in-progress credits for this course (0.0 for zero-credit courses).",
+            "minimum": 0.0,
+            "title": "Credits",
+            "type": "number"
+          },
+          "term_id": {
+            "description": "Term identifier in which the course is currently in progress.",
+            "title": "Term Id",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Course title from the catalog.",
+            "title": "Title"
+          }
+        },
+        "required": [
+          "course_code",
+          "credits",
+          "term_id"
+        ],
+        "title": "CurrentCourseSchema",
+        "type": "object"
+      },
+      "DashboardResponse": {
+        "additionalProperties": false,
+        "description": "Chart-ready student academic dashboard response (intentionally omits ``student_id``).",
+        "properties": {
+          "current_courses": {
+            "description": "Courses currently in progress (one entry per course, including 0-credit courses).",
+            "items": {
+              "$ref": "#/components/schemas/CurrentCourseSchema"
+            },
+            "title": "Current Courses",
+            "type": "array"
+          },
+          "current_term": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest enrollment term identifier (e.g. '2026FALL'), or null.",
+            "title": "Current Term"
+          },
+          "data_as_of": {
+            "description": "Timestamp of the latest student record update.",
+            "format": "date-time",
+            "title": "Data As Of",
+            "type": "string"
+          },
+          "data_source": {
+            "description": "Origin of the student records ('demo_anonymized', 'synthetic_demo', or 'university_sis').",
+            "enum": [
+              "demo_anonymized",
+              "synthetic_demo",
+              "university_sis"
+            ],
+            "title": "Data Source",
+            "type": "string"
+          },
+          "degree_progress": {
+            "$ref": "#/components/schemas/DegreeProgressSchema",
+            "description": "Per-category degree progress or available=False when no confirmed plan applies."
+          },
+          "demo_mode": {
+            "description": "True when running with demo/dev student-ID login (AUTH_MODE=dev).",
+            "title": "Demo Mode",
+            "type": "boolean"
+          },
+          "generated_at": {
+            "description": "UTC timestamp when this dashboard payload was generated.",
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "grade_distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Counts per grade across graded course attempts (one count per term course).",
+            "title": "Grade Distribution",
+            "type": "object"
+          },
+          "internship_eligibility": {
+            "$ref": "#/components/schemas/InternshipEligibilitySchema",
+            "description": "Internship eligibility evaluation, reasons, and rule reference."
+          },
+          "standing": {
+            "$ref": "#/components/schemas/StandingSchema",
+            "description": "Academic standing evaluation and rule reference."
+          },
+          "student": {
+            "$ref": "#/components/schemas/DashboardStudentSchema",
+            "description": "Non-identifying student curriculum and department."
+          },
+          "summary": {
+            "$ref": "#/components/schemas/DashboardSummarySchema",
+            "description": "Cumulative GPA and credit KPI summary."
+          },
+          "terms": {
+            "description": "Chronological term series (SPRG, SUMMER, FALL within each calendar year).",
+            "items": {
+              "$ref": "#/components/schemas/DashboardTermSchema"
+            },
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "student",
+          "summary",
+          "degree_progress",
+          "standing",
+          "internship_eligibility",
+          "data_source",
+          "demo_mode",
+          "data_as_of",
+          "generated_at"
+        ],
+        "title": "DashboardResponse",
+        "type": "object"
+      },
+      "DashboardStudentSchema": {
+        "additionalProperties": false,
+        "description": "Non-identifying student profile summary (intentionally omits ``student_id``).",
+        "properties": {
+          "curriculum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Student's declared curriculum or program name.",
+            "title": "Curriculum"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Student's academic department.",
+            "title": "Department"
+          }
+        },
+        "title": "DashboardStudentSchema",
+        "type": "object"
+      },
+      "DashboardSummarySchema": {
+        "additionalProperties": false,
+        "description": "Top-level GPA and credit KPI summary.",
+        "properties": {
+          "credits_attempted": {
+            "description": "Total non-transfer credits attempted in completed courses (excludes ungraded in-progress credits).",
+            "minimum": 0.0,
+            "title": "Credits Attempted",
+            "type": "number"
+          },
+          "credits_earned": {
+            "description": "Total earned credits from completed passing courses and transfers.",
+            "minimum": 0.0,
+            "title": "Credits Earned",
+            "type": "number"
+          },
+          "credits_in_progress": {
+            "description": "Total credits currently in progress (ungraded credit-bearing rows).",
+            "minimum": 0.0,
+            "title": "Credits In Progress",
+            "type": "number"
+          },
+          "cumulative_gpa": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cumulative GPA rounded to two decimal places, or null when no graded credit-bearing course exists.",
+            "title": "Cumulative Gpa"
+          },
+          "gpa_basis": {
+            "default": "provisional",
+            "description": "'provisional' until all repeat and bylaw rules are formally confirmed in docs/academic_rules.md; 'confirmed' once verified.",
+            "enum": [
+              "provisional",
+              "confirmed"
+            ],
+            "title": "Gpa Basis",
+            "type": "string"
+          }
+        },
+        "required": [
+          "credits_earned",
+          "credits_attempted",
+          "credits_in_progress"
+        ],
+        "title": "DashboardSummarySchema",
+        "type": "object"
+      },
+      "DashboardTermSchema": {
+        "additionalProperties": false,
+        "description": "One chronological term entry for the GPA and credit progression charts.",
+        "properties": {
+          "credits_attempted": {
+            "description": "Non-transfer completed credits attempted in this term (0 if in_progress).",
+            "minimum": 0.0,
+            "title": "Credits Attempted",
+            "type": "number"
+          },
+          "credits_earned": {
+            "description": "Credits earned in this term.",
+            "minimum": 0.0,
+            "title": "Credits Earned",
+            "type": "number"
+          },
+          "credits_in_progress": {
+            "description": "Ungraded credit-bearing credits in this term.",
+            "minimum": 0.0,
+            "title": "Credits In Progress",
+            "type": "number"
+          },
+          "cum_gpa": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cumulative GPA as of the end of this term, or null.",
+            "title": "Cum Gpa"
+          },
+          "status": {
+            "description": "'in_progress' when the term has no graded rows yet; otherwise 'complete'.",
+            "enum": [
+              "complete",
+              "in_progress"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "term": {
+            "description": "Calendar-ordered season within the year: SPRG, SUMMER, or FALL.",
+            "enum": [
+              "SPRG",
+              "SUMMER",
+              "FALL"
+            ],
+            "title": "Term",
+            "type": "string"
+          },
+          "term_gpa": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "GPA for this term alone, or null when ungraded / non-GPA.",
+            "title": "Term Gpa"
+          },
+          "term_id": {
+            "description": "Term identifier (e.g. '2025FALL').",
+            "title": "Term Id",
+            "type": "string"
+          },
+          "year": {
+            "description": "Calendar year of the term (e.g. 2025).",
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "term",
+          "term_id",
+          "credits_earned",
+          "credits_attempted",
+          "credits_in_progress",
+          "status"
+        ],
+        "title": "DashboardTermSchema",
+        "type": "object"
+      },
+      "DegreeProgressCategorySchema": {
+        "additionalProperties": false,
+        "description": "Progress summary for a single degree-requirement category.",
+        "properties": {
+          "category": {
+            "description": "Requirement category (e.g. 'university', 'faculty', 'core', 'elective', 'free').",
+            "title": "Category",
+            "type": "string"
+          },
+          "earned_credits": {
+            "description": "Earned credits counted toward this category.",
+            "minimum": 0.0,
+            "title": "Earned Credits",
+            "type": "number"
+          },
+          "remaining_credits": {
+            "description": "Remaining credits needed across unmet requirements.",
+            "minimum": 0.0,
+            "title": "Remaining Credits",
+            "type": "number"
+          },
+          "required_credits": {
+            "description": "Required credits for this category.",
+            "minimum": 0.0,
+            "title": "Required Credits",
+            "type": "number"
+          },
+          "status": {
+            "description": "Aggregated status: 'satisfied', 'partial', 'unmet', or 'review'.",
+            "enum": [
+              "satisfied",
+              "partial",
+              "unmet",
+              "review"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category",
+          "required_credits",
+          "earned_credits",
+          "remaining_credits",
+          "status"
+        ],
+        "title": "DegreeProgressCategorySchema",
+        "type": "object"
+      },
+      "DegreeProgressSchema": {
+        "additionalProperties": false,
+        "description": "Per-category degree progress, or an explicit unavailable explanation.",
+        "properties": {
+          "available": {
+            "description": "True only when a confirmed degree plan matches the student's curriculum and cohort.",
+            "title": "Available",
+            "type": "boolean"
+          },
+          "catalog_year": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Matched catalog year when available is True.",
+            "title": "Catalog Year"
+          },
+          "categories": {
+            "description": "Per-category progress breakdown (empty when available is False).",
+            "items": {
+              "$ref": "#/components/schemas/DegreeProgressCategorySchema"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "program_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Matched program code when available is True.",
+            "title": "Program Code"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explanation populated when available is False.",
+            "title": "Reason"
+          },
+          "total_earned_credits": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total earned credits counted toward the plan when available is True.",
+            "title": "Total Earned Credits"
+          },
+          "total_required_credits": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total plan required credits when available is True.",
+            "title": "Total Required Credits"
+          }
+        },
+        "required": [
+          "available"
+        ],
+        "title": "DegreeProgressSchema",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InternshipEligibilitySchema": {
+        "additionalProperties": false,
+        "description": "Internship eligibility summary, reasons, and cited bylaw reference.",
+        "properties": {
+          "eligible": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "True when eligible, False when ineligible, or null when the rule cannot be determined from governance documents.",
+            "title": "Eligible"
+          },
+          "reasons": {
+            "description": "Reasons explaining the eligibility result or rule_not_determined.",
+            "items": {
+              "$ref": "#/components/schemas/InternshipReasonSchema"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "rule_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Document and page/article reference consulted.",
+            "title": "Rule Reference"
+          }
+        },
+        "title": "InternshipEligibilitySchema",
+        "type": "object"
+      },
+      "InternshipReasonSchema": {
+        "additionalProperties": false,
+        "description": "Single machine-readable and human-readable internship eligibility reason.",
+        "properties": {
+          "code": {
+            "description": "Machine-readable reason code.",
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "description": "Human-readable explanation.",
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "InternshipReasonSchema",
+        "type": "object"
+      },
+      "StandingSchema": {
+        "additionalProperties": false,
+        "description": "Academic standing summary and its cited bylaw reference.",
+        "properties": {
+          "rule_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bylaw document, article, and page reference for the rule.",
+            "title": "Rule Reference"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Standing status ('good_standing' or 'probation'), or null when no graded credit-bearing courses exist or the rule is undetermined.",
+            "title": "Status"
+          }
+        },
+        "title": "StandingSchema",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Smart Campus \u2014 Student Academic Dashboard API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/students/me/dashboard": {
+      "get": {
+        "description": "Return chart-ready GPA, credits, term series, grades, current courses, and degree progress.",
+        "operationId": "get_my_dashboard_api_v1_students_me_dashboard_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get current student's chart-ready academic dashboard",
+        "tags": [
+          "students"
+        ]
+      }
+    }
+  }
+}

@@ -69,10 +69,10 @@ A student who exists but has no enrollments gets `200` with `"terms": []`,
 
 | Field | Source |
 |---|---|
-| `cum_gpa` | `v_term_gpa.cum_gpa` of the latest term (by `term_order`); `null` with no GPA credits. Equals the dashboard `gpa`. |
-| `earned_credits` | `v_term_gpa.cum_earned` of the latest term. Transfer and `P` credits included. Equals the dashboard `earned_credits`. |
+| `cum_gpa` | `v_term_gpa.cum_gpa` of the latest term (by `term_order`); `null` with no GPA credits. Equals the dashboard `summary.cumulative_gpa`. |
+| `earned_credits` | `v_term_gpa.cum_earned` of the latest term. Transfer and `P` credits included. Equals the dashboard `summary.credits_earned`. |
 | `transfer_credits` | `v_term_gpa.cum_transfer` of the latest term. |
-| `in_progress_credits` | Sum of `credits` over rows with `grade IS NULL AND credits > 0` (the shared rule). Equals the dashboard `in_progress_credits`. |
+| `in_progress_credits` | Sum of `credits` over rows with `grade IS NULL AND credits > 0` (the shared rule). Equals the dashboard `summary.credits_in_progress`. |
 
 ### `terms[]` (chronological, by `terms.term_order`)
 

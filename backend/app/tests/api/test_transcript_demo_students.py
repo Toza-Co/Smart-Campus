@@ -124,11 +124,11 @@ async def test_api_gpa_matches_hand_calculation(demo_pool, sid: str) -> None:
 async def test_transcript_is_consistent_with_dashboard(demo_pool, sid: str) -> None:
     t = await _get(demo_pool, "/api/v1/students/me/transcript", sid)
     d = await _get(demo_pool, "/api/v1/students/me/dashboard", sid)
-    assert t["summary"]["cum_gpa"] == d["gpa"]
-    assert t["summary"]["earned_credits"] == d["earned_credits"]
-    assert t["summary"]["in_progress_credits"] == d["in_progress_credits"]
+    assert t["summary"]["cum_gpa"] == d["summary"]["cumulative_gpa"]
+    assert t["summary"]["earned_credits"] == d["summary"]["credits_earned"]
+    assert t["summary"]["in_progress_credits"] == d["summary"]["credits_in_progress"]
     assert t["terms"][-1]["term_id"] == d["current_term"]
-    assert t["curriculum"] == d["curriculum"]
+    assert t["curriculum"] == d["student"]["curriculum"]
     # Term series is chronological; per-term in-progress credits add up to the
     # summary (same rule). Earned credits need not add up: a pass that is later
     # retaken is earned in its own term but superseded in the cumulative figure.
