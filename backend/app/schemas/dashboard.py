@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -292,3 +292,37 @@ class DashboardResponse(BaseModel):
         ...,
         description="UTC timestamp when this dashboard payload was generated.",
     )
+
+
+def build_dashboard_openapi(full_openapi: Dict[str, Any]) -> Dict[str, Any]:
+    """Extract a deterministic, environment-independent OpenAPI doc for the dashboard."""
+    path_key = "/api/v1/students/me/dashboard"
+    path_item = full_openapi["paths"][path_key]
+    all_schemas = full_openapi.get("components", {}).get("schemas", {})
+
+    needed: set[str] = set()
+    queue: list[Any] = [path_item]
+    while queue:
+        node = queue.pop()
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/components/schemas/"):
+                name = ref.rsplit("/", 1)[-1]
+                if name not in needed and name in all_schemas:
+                    needed.add(name)
+                    queue.append(all_schemas[name])
+            queue.extend(node.values())
+        elif isinstance(node, list):
+            queue.extend(node)
+
+    return {
+        "openapi": full_openapi["openapi"],
+        "info": {
+            "title": "Smart Campus — Student Academic Dashboard API",
+            "version": full_openapi["info"]["version"],
+        },
+        "paths": {path_key: path_item},
+        "components": {
+            "schemas": {name: all_schemas[name] for name in sorted(needed)},
+        },
+    }

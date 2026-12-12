@@ -1,0 +1,135 @@
+{
+  "student": {
+    "curriculum": "Computer Science",
+    "department": "Computer Science"
+  },
+  "summary": {
+    "cumulative_gpa": 3.12,
+    "credits_earned": 45.0,
+    "credits_attempted": 48.0,
+    "credits_in_progress": 15.0,
+    "gpa_basis": "provisional"
+  },
+  "current_term": "2026FALL",
+  "terms": [
+    {
+      "year": 2024,
+      "term": "FALL",
+      "term_id": "2024FALL",
+      "term_gpa": 2.85,
+      "cum_gpa": 2.85,
+      "credits_earned": 12.0,
+      "credits_attempted": 15.0,
+      "credits_in_progress": 0.0,
+      "status": "complete"
+    },
+    {
+      "year": 2025,
+      "term": "SPRG",
+      "term_id": "2025SPRG",
+      "term_gpa": 3.22,
+      "cum_gpa": 3.04,
+      "credits_earned": 15.0,
+      "credits_attempted": 15.0,
+      "credits_in_progress": 0.0,
+      "status": "complete"
+    },
+    {
+      "year": 2025,
+      "term": "FALL",
+      "term_id": "2025FALL",
+      "term_gpa": 3.25,
+      "cum_gpa": 3.12,
+      "credits_earned": 18.0,
+      "credits_attempted": 18.0,
+      "credits_in_progress": 0.0,
+      "status": "complete"
+    },
+    {
+      "year": 2026,
+      "term": "FALL",
+      "term_id": "2026FALL",
+      "term_gpa": null,
+      "cum_gpa": 3.12,
+      "credits_earned": 0.0,
+      "credits_attempted": 0.0,
+      "credits_in_progress": 15.0,
+      "status": "in_progress"
+    }
+  ],
+  "grade_distribution": {
+    "A": 4,
+    "A-": 2,
+    "B+": 3,
+    "B": 3,
+    "C+": 2,
+    "F": 1,
+    "P": 1,
+    "W": 1
+  },
+  "current_courses": [
+    {
+      "course_code": "CSC 313",
+      "title": "Operating Systems",
+      "credits": 3.0,
+      "term_id": "2026FALL"
+    },
+    {
+      "course_code": "CSC 321",
+      "title": "Software Engineering",
+      "credits": 3.0,
+      "term_id": "2026FALL"
+    },
+    {
+      "course_code": "CSC 341",
+      "title": "Introduction to Computer Networks",
+      "credits": 3.0,
+      "term_id": "2026FALL"
+    },
+    {
+      "course_code": "ENGL 101",
+      "title": "Intensive English",
+      "credits": 0.0,
+      "term_id": "2026FALL"
+    },
+    {
+      "course_code": "HUMA 203",
+      "title": "Ethics in Information Technology",
+      "credits": 3.0,
+      "term_id": "2026FALL"
+    },
+    {
+      "course_code": "MATH 321",
+      "title": "Linear Algebra",
+      "credits": 3.0,
+      "term_id": "2026FALL"
+    }
+  ],
+  "degree_progress": {
+    "available": false,
+    "reason": "No confirmed degree plan is loaded for pre-2025 (Old Bylaws) cohorts.",
+    "program_code": null,
+    "catalog_year": null,
+    "total_required_credits": null,
+    "total_earned_credits": null,
+    "categories": []
+  },
+  "standing": {
+    "status": "good_standing",
+    "rule_reference": "CS Old Bylaws, Article 30 (p. 16) & Article 18 (p. 12)"
+  },
+  "internship_eligibility": {
+    "eligible": null,
+    "reasons": [
+      {
+        "code": "rule_not_determined",
+        "message": "No unambiguous internship credit/GPA threshold is defined for curriculum 'Computer Science' in the extracted governance documents (Guidelines for Internships V10.pdf specifies no credit threshold)."
+      }
+    ],
+    "rule_reference": "Guidelines for Internships V10.pdf, pp. 4-6"
+  },
+  "data_source": "demo_anonymized",
+  "demo_mode": true,
+  "data_as_of": "2026-12-10T19:30:00Z",
+  "generated_at": "2026-12-12T10:30:00Z"
+}
