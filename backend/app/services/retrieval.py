@@ -25,8 +25,8 @@ import logging
 import math
 import re
 import time
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, field
+from typing import Any, Literal
 
 import asyncpg
 from pydantic import BaseModel, ConfigDict
@@ -56,14 +56,46 @@ SELECT
     chunk_index,
     page_start,
     page_end,
+    source_type,
+    source_month,
     1.0 - (embedding <=> $1::vector) AS score
 FROM campus_knowledge
-WHERE ($2::text IS NULL OR domain = $2)
+WHERE source_type = 'document'
+  AND ($2::text IS NULL OR domain = $2)
   AND ($3::text IS NULL OR department = $3)
   AND ($4::text IS NULL OR academic_year = $4)
 ORDER BY embedding <=> $1::vector ASC
 LIMIT $5
 """
+
+# Past internship Q&A pairs (Task 2.16), searched separately so they never
+# displace document chunks. Department / academic-year filters do not apply:
+# the pairs carry neither. Same ORDER BY rule as above (HNSW index).
+_TEAMS_QA_SEARCH_SQL = """
+SELECT
+    chunk_id,
+    content,
+    source_file,
+    language,
+    domain,
+    department,
+    academic_year,
+    chunk_index,
+    page_start,
+    page_end,
+    source_type,
+    source_month,
+    1.0 - (embedding <=> $1::vector) AS score
+FROM campus_knowledge
+WHERE source_type = 'teams_qa'
+  AND domain = 'internships'
+ORDER BY embedding <=> $1::vector ASC
+LIMIT $2
+"""
+
+_TEAMS_QA_EXISTS_SQL = (
+    "SELECT EXISTS (SELECT 1 FROM campus_knowledge WHERE source_type = 'teams_qa')"
+)
 
 
 class RetrievalValidationError(ValueError):
@@ -99,16 +131,23 @@ class RetrievedChunk(BaseModel):
     chunk_index: int | None = None
     page_start: int | None = None
     page_end: int | None = None
+    source_type: str = "document"
+    source_month: str | None = None
 
 
 @dataclass(frozen=True)
 class SearchResultWithTimings:
-    """Retrieval results paired with embedding and database timings in ms."""
+    """Retrieval results paired with embedding and database timings in ms.
+
+    ``chunks`` are document chunks only. ``teams_qa_chunks`` are past internship
+    Q&A pairs (Task 2.16), empty unless they were requested and are enabled.
+    """
 
     chunks: list[RetrievedChunk]
     embed_ms: float
     db_ms: float
     total_ms: float
+    teams_qa_chunks: list[RetrievedChunk] = field(default_factory=list)
 
 
 def _parse_pgvector_version(raw_version: str | None) -> tuple[int, ...]:
@@ -133,6 +172,7 @@ class RetrievalService:
         self._settings = app_settings
         self._pgvector_version: tuple[int, ...] | None = None
         self._supports_iterative_scan: bool | None = None
+        self._teams_qa_seen: tuple[float, bool] | None = None  # (checked_at, exists)
 
     @property
     def pgvector_version(self) -> tuple[int, ...] | None:
@@ -238,8 +278,16 @@ class RetrievalService:
         academic_year: str | None = None,
         top_k: int | None = None,
         min_score: float | None = None,
+        teams_qa_top_k: int = 0,
+        teams_qa_min_score: float | None = None,
     ) -> SearchResultWithTimings:
-        """Execute :meth:`search` and return chunks alongside stage timings."""
+        """Execute :meth:`search` and return chunks alongside stage timings.
+
+        With ``teams_qa_top_k > 0`` and the source enabled
+        (``TEAMS_QA_RETRIEVAL``), up to that many past internship Q&A pairs
+        scoring at least ``teams_qa_min_score`` are returned separately in
+        ``teams_qa_chunks``, using the same query embedding.
+        """
         total_start = time.perf_counter()
         stripped_query, resolved_top_k = self._validate_inputs(
             query, domain=domain, top_k=top_k, min_score=min_score
@@ -268,31 +316,15 @@ class RetrievalService:
                     academic_year,
                     resolved_top_k,
                 )
+                qa_rows: list[Any] = []
+                if teams_qa_top_k > 0 and await self._teams_qa_enabled(conn):
+                    qa_rows = await conn.fetch(
+                        _TEAMS_QA_SEARCH_SQL, query_vector, int(teams_qa_top_k)
+                    )
         db_ms = (time.perf_counter() - db_start) * 1000.0
 
-        chunks: list[RetrievedChunk] = []
-        for row in rows:
-            raw_score = float(row["score"])
-            # Clamp tiny floating-point drift outside [-1.0, 1.0].
-            score = max(-1.0, min(1.0, raw_score))
-            if min_score is not None and score < float(min_score):
-                continue
-            chunks.append(
-                RetrievedChunk(
-                    chunk_id=row["chunk_id"],
-                    content=row["content"],
-                    source_file=row["source_file"],
-                    section=None,
-                    score=score,
-                    language=row["language"],
-                    domain=row["domain"],
-                    department=row["department"],
-                    academic_year=row["academic_year"],
-                    chunk_index=row["chunk_index"],
-                    page_start=row["page_start"],
-                    page_end=row["page_end"],
-                )
-            )
+        chunks = _rows_to_chunks(rows, min_score)
+        qa_chunks = _rows_to_chunks(qa_rows, teams_qa_min_score)
 
         # Ensure strict descending score order (especially after HNSW relaxed_order).
         chunks.sort(key=lambda c: c.score, reverse=True)
@@ -312,12 +344,63 @@ class RetrievalService:
             db_ms,
             total_ms,
         )
+        if teams_qa_top_k > 0:
+            logger.info(
+                "retrieval teams_qa: candidates=%d kept=%d min_score=%s",
+                len(qa_rows),
+                len(qa_chunks),
+                teams_qa_min_score,
+            )
         return SearchResultWithTimings(
             chunks=chunks,
             embed_ms=embed_ms,
             db_ms=db_ms,
             total_ms=total_ms,
+            teams_qa_chunks=qa_chunks,
         )
+
+    async def _teams_qa_enabled(self, conn: asyncpg.Connection) -> bool:
+        """``TEAMS_QA_RETRIEVAL``: 'on', 'off', or 'auto' (= rows exist, cached)."""
+        mode = getattr(self._settings, "TEAMS_QA_RETRIEVAL", "auto")
+        if mode == "off":
+            return False
+        if mode == "on":
+            return True
+        ttl = float(getattr(self._settings, "TEAMS_QA_AVAILABILITY_TTL_SECONDS", 300.0))
+        now = time.monotonic()
+        if self._teams_qa_seen is None or now - self._teams_qa_seen[0] >= ttl:
+            exists = bool(await conn.fetchval(_TEAMS_QA_EXISTS_SQL))
+            self._teams_qa_seen = (now, exists)
+        return self._teams_qa_seen[1]
+
+
+def _rows_to_chunks(rows: list[Any], min_score: float | None) -> list[RetrievedChunk]:
+    chunks: list[RetrievedChunk] = []
+    for row in rows:
+        raw_score = float(row["score"])
+        # Clamp tiny floating-point drift outside [-1.0, 1.0].
+        score = max(-1.0, min(1.0, raw_score))
+        if min_score is not None and score < float(min_score):
+            continue
+        chunks.append(
+            RetrievedChunk(
+                chunk_id=row["chunk_id"],
+                content=row["content"],
+                source_file=row["source_file"],
+                section=None,
+                score=score,
+                language=row["language"],
+                domain=row["domain"],
+                department=row["department"],
+                academic_year=row["academic_year"],
+                chunk_index=row["chunk_index"],
+                page_start=row["page_start"],
+                page_end=row["page_end"],
+                source_type=row.get("source_type") or "document",
+                source_month=row.get("source_month"),
+            )
+        )
+    return chunks
 
 
 def build_retrieval_service(

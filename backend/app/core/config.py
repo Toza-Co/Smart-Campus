@@ -41,6 +41,7 @@ LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
 AuthMode = Literal["dev", "none"]
 RouterMode = Literal["llm", "passthrough"]
+TeamsQaRetrievalMode = Literal["auto", "on", "off"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -240,6 +241,42 @@ class Settings(BaseSettings):
         2000,
         ge=1,
         description="Maximum allowed character length for a retrieval query.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Past internship Q&A from Teams as a retrieval source (Task 2.16)
+    # ------------------------------------------------------------------ #
+    TEAMS_QA_RETRIEVAL: TeamsQaRetrievalMode = Field(
+        "auto",
+        description=(
+            "Past internship Q&A source (campus_knowledge.source_type='teams_qa'): "
+            "'auto' searches it only when such rows exist (checked at most every "
+            "TEAMS_QA_AVAILABILITY_TTL_SECONDS), 'on' always, 'off' never. "
+            "Changing it needs a restart, not a rebuild."
+        ),
+    )
+    TEAMS_QA_TOP_K: int = Field(
+        2,
+        ge=1,
+        le=10,
+        description=(
+            "Maximum past Q&A pairs added after the document chunks for an "
+            "internships question. They never replace document chunks."
+        ),
+    )
+    TEAMS_QA_MIN_SCORE: float = Field(
+        0.6,
+        ge=-1.0,
+        le=1.0,
+        description=(
+            "Minimum cosine similarity between the question and a stored past "
+            "question for the pair to be used (see docs/teams_qa_ingest.md)."
+        ),
+    )
+    TEAMS_QA_AVAILABILITY_TTL_SECONDS: float = Field(
+        300.0,
+        ge=0.0,
+        description="How long 'auto' caches whether any Teams Q&A rows exist.",
     )
 
     # ------------------------------------------------------------------ #
