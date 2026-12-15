@@ -250,3 +250,49 @@ Measured on the local CPU environment (**Intel(R) Core(TM) Ultra 9 285H**, 16 co
 2. **Single-Call Batching (`RERANKER_BATCH_SIZE=20`):** All 20 `(query, chunk.content)` pairs are scored in a single batched `model.predict(pairs, batch_size=20)` call.
 3. **Configurable Sequence Cap (`RERANKER_MAX_LENGTH=512`):** Caps cross-encoder token length to match the `CHUNK_TOKENS=500` ingestion budget rather than the 8,192-token maximum window, avoiding quadratic self-attention blowup on CPU.
 4. **CPU Trade-off Note:** Because `BAAI/bge-reranker-v2-m3` is a 568M-parameter (`XLM-RoBERTa-Large`, 24-layer) cross-encoder, scoring 20 candidates on CPU takes ~5.2s (with INT8 dynamic quantization) to ~8.3s (FP32 with 6 threads). In deployments without a GPU where sub-second CPU re-ranking is required, either dynamic INT8 quantization or a lighter 6-to-12 layer multilingual cross-encoder can be swapped in via `RERANKER_MODEL` without changing any pipeline code.
+
+---
+
+## 7. Task 3.8 CPU Optimization, Candidate-Count & Threshold Recalibration (Real Neural Benchmarks)
+
+Measured on real pretrained weights (`BAAI/bge-reranker-v2-m3` 2.27 GB and `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` ONNX INT8) on **12th Gen Intel(R) Core(TM) i7-1255U** (10 cores / 12 threads, 15.69 GB RAM, Windows / Python 3.11.18, `torch 2.15.0+cpu`, `onnxruntime 1.32.0`, `transformers 5.24.1`) across the same **36 bilingual queries** (`14` relevant, `10` difficult/ambiguous, `12` out-of-scope; `21 EN`, `15 AR`) over all **279 corpus chunks**.
+
+Reproducible command:
+```bash
+PYTHONPATH=backend python -m app.eval.reranker_benchmark \
+  --output backend/data/reranker_optimization_results.json \
+  --latency-plot docs/reranker_latency_vs_quality.png \
+  --threshold-plot docs/reranker_threshold_calibration.png
+```
+
+### A. Summary Benchmark Comparison (All 36 Bilingual Queries)
+
+| Config ID | Backend / Model | Cand `k` | Max Len | Init (ms) | Mean Rerank (ms) | P50 (ms) | P95 (ms) | RSS Delta (MB) | Hit@1 | Hit@5 | MRR@5 | AR MRR@5 | EN MRR@5 | Calib Thresh | FAR | FRR | OOS Rej |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `Disabled` | NoOp (Dense/Lexical Top-5) | 5 | — | `0.0` | `0.0` | `0.0` | `0.0` | `+0.0` | `20.8%` | `58.3%` | `0.3535` | `0.2444` | `0.4189` | `+0.75` | `91.7%` | `0.0%` | `8.3%` |
+| `FP32_K3` | BGE-M3 PyTorch FP32 (`T=8`) | 3 | 512 | `8,847.5` | `18,273.8` | `11,884.2` | `13,270.9` | `+2,563.9` | `41.7%` | `45.8%` | `0.4375` | `0.3333` | `0.5000` | `-5.75` | `0.0%` | `8.3%` | `100.0%` |
+| `FP32_K5` | BGE-M3 PyTorch FP32 (`T=8`) | 5 | 512 | `8,847.5` | `17,583.6` | `18,360.5` | `19,969.1` | `+2,563.9` | `54.2%` | `58.3%` | `0.5500` | `0.4444` | `0.6133` | `-5.75` | `0.0%` | `4.2%` | `100.0%` |
+| `FP32_K10` | BGE-M3 PyTorch FP32 (`T=8`, `bs=5`) | 10 | 512 | `12,296.9` | `34,728.9` | `40,746.4` | `47,219.4` | `+2,563.7` | `66.7%` | `70.8%` | `0.6750` | `0.6667` | `0.6800` | `-4.75` | `0.0%` | `0.0%` | `100.0%` |
+| `INT8_K3` | BGE-M3 PyTorch INT8 (`T=8`) | 3 | 512 | `20,953.7` | `6,420.5` | `6,645.1` | `7,011.0` | `+2,032.2` | `41.7%` | `45.8%` | `0.4375` | `0.3333` | `0.5000` | `-5.75` | `0.0%` | `8.3%` | `100.0%` |
+| `INT8_K5` | BGE-M3 PyTorch INT8 (`T=8`) | 5 | 512 | `20,953.7` | `9,256.4` | `8,943.0` | `11,763.4` | `+2,032.2` | `54.2%` | `58.3%` | `0.5500` | `0.4444` | `0.6133` | `-5.50` | `0.0%` | `4.2%` | `100.0%` |
+| `INT8_K5_L384` | BGE-M3 PyTorch INT8 (`T=8`) | 5 | 384 | `20,953.7` | `5,944.3` | `5,732.9` | `8,087.7` | `+2,032.2` | `45.8%` | `58.3%` | `0.5083` | `0.3889` | `0.5800` | `-5.00` | `0.0%` | `4.2%` | `100.0%` |
+| `INT8_K5_L256` | BGE-M3 PyTorch INT8 (`T=8`) | 5 | 256 | `20,953.7` | `4,621.1` | `4,809.4` | `5,204.1` | `+2,032.2` | `45.8%` | `58.3%` | `0.5035` | `0.4444` | `0.5389` | `-5.50` | `0.0%` | `4.2%` | `100.0%` |
+| `INT8_K10_L256` | BGE-M3 PyTorch INT8 (`T=8`) | 10 | 256 | `20,953.7` | `8,751.8` | `9,913.5` | `10,669.9` | `+2,032.2` | `54.2%` | `62.5%` | `0.5764` | `0.5556` | `0.5889` | `-5.50` | `0.0%` | `0.0%` | `100.0%` |
+| **`INT8_K10`** | **BGE-M3 PyTorch INT8 (`T=8`, `bs=5`)** | **10** | **512** | `20,953.7` | **`14,392.4`** | **`14,169.9`** | **`21,401.3`** | **`+2,032.2`** | **`66.7%`** | **`66.7%`** | **`0.6667`** | **`0.6667`** | **`0.6667`** | **`-4.75`** | **`0.0%`** | **`0.0%`** | **`100.0%`** |
+| `ONNX_K3` | mMiniLM ONNX INT8 (`T=6`) | 3 | 512 | `4,571.3` | `1,015.5` | `1,023.0` | `1,187.7` | `+302.6` | `37.5%` | `45.8%` | `0.4167` | `0.3333` | `0.4667` | `-5.75` | `16.7%` | `0.0%` | `83.3%` |
+| `ONNX_K5` | mMiniLM ONNX INT8 (`T=6`) | 5 | 512 | `4,571.3` | `1,632.0` | `1,664.6` | `2,020.8` | `+302.6` | `50.0%` | `58.3%` | `0.5347` | `0.4444` | `0.5889` | `-5.50` | `16.7%` | `4.2%` | `83.3%` |
+| `ONNX_K10` | mMiniLM ONNX INT8 (`T=6`) | 10 | 512 | `4,571.3` | `2,929.4` | `3,092.3` | `4,213.2` | `+302.6` | `54.2%` | `70.8%` | `0.6111` | `0.5926` | `0.6222` | `-2.75` | `0.0%` | `8.3%` | `100.0%` |
+| `ONNX_K20` | mMiniLM ONNX INT8 (`T=6`) | 20 | 512 | `4,571.3` | `5,704.2` | `6,316.3` | `9,879.4` | `+302.6` | `70.8%` | `87.5%` | `0.7722` | `0.8556` | `0.7222` | `-1.50` | `0.0%` | `0.0%` | `100.0%` |
+
+### B. Visualizations
+
+![Latency vs Retrieval Quality](reranker_latency_vs_quality.png)
+
+![Threshold Calibration Curve](reranker_threshold_calibration.png)
+
+### C. Key Takeaways & Threshold Recalibration
+
+1. **INT8 Dynamic Quantization (`PyTorchCrossEncoder`)**: Delivers **1.90x–2.41x faster mean latency** (`2.05x–2.88x` faster P50) and **-532 MB RSS** over FP32 on `BAAI/bge-reranker-v2-m3` with identical Top-3/Top-5 quality (`MRR@5 = 0.4375 / 0.5500`) and negligible Top-10 delta (`0.6667` vs `0.6750`, identical Arabic `MRR@5 = 0.6667`), while eliminating the FP32 `batch_size=10` activation OOM.
+2. **ONNX Runtime Investigation**: `BAAI/bge-reranker-v2-m3` ships no pre-exported ONNX files on Hugging Face Hub and exceeds the 2 GB protobuf limit (requiring external data + optional `onnx` export toolchain). `OnnxCrossEncoder` (`ORT_ENABLE_ALL`, `ORT_SEQUENTIAL`, `inter_op_num_threads=1`) is implemented behind `RERANKER_BACKEND=onnx` and verified on `cross-encoder/mmarco-mMiniLMv2-L12-H384-v1` (`onnx/model_quint8_avx2.onnx`), achieving **`1.63 s` (Top-5) / `2.93 s` (Top-10) / `5.70 s` (Top-20)** with only **`+302.6 MB`** RSS delta.
+3. **Recalibrated Threshold (`RERANKER_THRESHOLD = -4.75`)**: The legacy `-1.5` default (calibrated on the offline heuristic proxy) caused **16.7%–25.0% false rejections** on real `BAAI/bge-reranker-v2-m3` logits. Recalibrating to **`-4.75`** achieves **`0.0%` FAR / `100.0%` out-of-scope rejection** across all BGE-M3 Top-5 and Top-10 runs, with **`0.0%` FRR / `100.0%` accuracy** on `INT8_K10` & `FP32_K10` and **`4.2%` FRR / `97.2%` accuracy** on `INT8_K5`.
+4. **Configuration Settings**: `RERANKER_CANDIDATE_TOP_K=5` (initial default; raise to `10` for higher recall and `0.0%` FRR), `RERANKER_QUANTIZATION=int8`, `RERANKER_BATCH_SIZE=5`, `RERANKER_THRESHOLD=-4.75`, `RERANKER_BACKEND=pytorch` (or `onnx` with an ONNX-compatible model), and `RERANKER_CPU_THREADS` configurable (6 threads optimal on the 10-core i7-1255U).

@@ -35,7 +35,7 @@ import sys
 import time
 from typing import Any, Sequence
 
-from app.core.config import settings
+from app.core.config import RerankerBackend, RerankerQuantization, settings
 from app.ingestion.chunker import BgeM3Tokenizer, TokenCounter, chunk_text
 from app.ingestion.normalize import detect_language, normalize_text
 from app.ingestion.run import discover_files, read_source_text, resolve_file_metadata
@@ -44,7 +44,7 @@ from app.services.reranker import (
     CrossEncoderModel,
     NoOpReranker,
     Reranker,
-    RerankerModelLoadError,
+    _load_default_cross_encoder,
 )
 from app.services.retrieval import RetrievedChunk
 
@@ -658,38 +658,58 @@ def select_best_threshold(sweep_rows: Sequence[dict[str, Any]]) -> dict[str, Any
     return best
 
 
-def _try_load_cached_bge_model() -> CrossEncoderModel | None:
-    """Return a cached local ``BAAI/bge-reranker-v2-m3`` CrossEncoder if weights exist on disk."""
+def _try_load_cached_bge_model(
+    *,
+    model_name: str | None = None,
+    max_length: int | None = None,
+    backend: RerankerBackend | None = None,
+    quantization: RerankerQuantization | None = None,
+    cpu_threads: int | None = None,
+    onnx_file: str | None = None,
+) -> CrossEncoderModel | None:
+    """Return a cached local cross-encoder if weights exist on disk."""
+    resolved_model = model_name or settings.RERANKER_MODEL
+    resolved_max_len = max_length or settings.RERANKER_MAX_LENGTH
+    resolved_backend: RerankerBackend = backend or settings.RERANKER_BACKEND
+    resolved_quant: RerankerQuantization = (
+        quantization or settings.RERANKER_QUANTIZATION
+    )
+    resolved_threads = (
+        cpu_threads if cpu_threads is not None else settings.RERANKER_CPU_THREADS
+    )
+    resolved_onnx = onnx_file if onnx_file is not None else settings.RERANKER_ONNX_FILE
+
     try:
+        if resolved_backend == "onnx":
+            return _load_default_cross_encoder(
+                resolved_model,
+                resolved_max_len,
+                backend="onnx",
+                quantization=resolved_quant,
+                cpu_threads=resolved_threads,
+                onnx_file=resolved_onnx,
+                local_files_only=True,
+            )
+
         import huggingface_hub as hf
-        from sentence_transformers import CrossEncoder
-        import torch.nn as nn
 
-        # Fast offline check: only load if model.safetensors or pytorch_model.bin is already cached
-        try:
-            hf.try_to_load_from_cache(settings.RERANKER_MODEL, "model.safetensors")
-            has_safetensors = isinstance(
-                hf.try_to_load_from_cache(settings.RERANKER_MODEL, "model.safetensors"),
-                str,
-            )
-        except Exception:
-            has_safetensors = False
-        try:
-            has_bin = isinstance(
-                hf.try_to_load_from_cache(settings.RERANKER_MODEL, "pytorch_model.bin"),
-                str,
-            )
-        except Exception:
-            has_bin = False
-
+        has_safetensors = isinstance(
+            hf.try_to_load_from_cache(resolved_model, "model.safetensors"),
+            str,
+        )
+        has_bin = isinstance(
+            hf.try_to_load_from_cache(resolved_model, "pytorch_model.bin"),
+            str,
+        )
         if not (has_safetensors or has_bin):
             return None
 
-        return CrossEncoder(
-            settings.RERANKER_MODEL,
-            device="cpu",
-            max_length=settings.RERANKER_MAX_LENGTH,
-            default_activation_function=nn.Identity(),
+        return _load_default_cross_encoder(
+            resolved_model,
+            resolved_max_len,
+            backend="pytorch",
+            quantization=resolved_quant,
+            cpu_threads=resolved_threads,
             local_files_only=True,
         )
     except Exception:
@@ -786,7 +806,10 @@ async def run_evaluation(
             top_k=rerank_top_k,
             threshold=None,
         )
-        bge_flags = [is_chunk_relevant(ch, item) for ch in bge_res.chunks]
+        # Use all_ranked_chunks (pre-threshold top-k) for unbiased ranking & sweep calibration
+        bge_top_chunks = bge_res.all_ranked_chunks[:rerank_top_k]
+        bge_top_scores = [float(ch.score) for ch in bge_top_chunks]
+        bge_flags = [is_chunk_relevant(ch, item) for ch in bge_top_chunks]
         bge_p5, bge_r5, bge_mrr, bge_ndcg = compute_ranking_metrics(
             bge_flags, total_rel, k=rerank_top_k
         )
@@ -810,8 +833,8 @@ async def run_evaluation(
                 baseline_mrr=base_mrr,
                 baseline_ndcg_at_5=base_ndcg,
                 baseline_retrieve_ms=retrieve_ms,
-                rerank_top5_ids=[ch.chunk_id for ch in bge_res.chunks],
-                rerank_top5_scores=[ round(s, 4) for s in bge_res.scores ],
+                rerank_top5_ids=[ch.chunk_id for ch in bge_top_chunks],
+                rerank_top5_scores=[round(s, 4) for s in bge_top_scores],
                 rerank_top5_relevant_flags=bge_flags,
                 rerank_max_score=round(bge_res.max_score, 4)
                 if bge_res.max_score is not None
