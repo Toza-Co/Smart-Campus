@@ -224,9 +224,15 @@ class Settings(BaseSettings):
         50, ge=1, description="Maximum allowed top_k per retrieval search request."
     )
     RETRIEVAL_EF_SEARCH: int = Field(
-        100,
+        10,
         ge=1,
-        description="pgvector hnsw.ef_search candidate pool size for retrieval.",
+        description=(
+            "pgvector hnsw.ef_search candidate pool size for retrieval. "
+            "See docs/retrieval_tuning.md: 10 is the smallest measured ef "
+            "reaching forced-HNSW recall@10 >= 0.95; on the 279-chunk dev "
+            "corpus the unforced planner prefers a sequential scan, so this "
+            "setting is inert until the corpus grows."
+        ),
     )
     RETRIEVAL_DENSE_MIN_SCORE: Optional[float] = Field(
         None,
