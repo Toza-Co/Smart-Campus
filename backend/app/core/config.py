@@ -541,6 +541,27 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _require_llm_api_key(self) -> "Settings":
+        """A key-protected LLM endpoint needs LLM_API_KEY outside development.
+
+        The Colab server rejects requests without the shared key, so starting
+        without one would only break chat later. The ``fake`` provider needs no
+        key. Placeholder values are rejected in production by
+        :meth:`_enforce_production_safety`. The message never includes the value.
+        """
+        if (
+            self.LLM_PROVIDER == "openai_compatible"
+            and self.ENVIRONMENT in ("staging", "production")
+            and not self.LLM_API_KEY.get_secret_value()
+        ):
+            raise ValueError(
+                f"LLM_API_KEY is required when LLM_PROVIDER='openai_compatible' "
+                f"and ENVIRONMENT={self.ENVIRONMENT!r}; create it in the "
+                "Kubernetes Secret (see docs/llm_kubernetes.md)"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _enforce_production_safety(self) -> "Settings":
         """Reject insecure development defaults when ENVIRONMENT=production."""
         if self.ENVIRONMENT != "production":

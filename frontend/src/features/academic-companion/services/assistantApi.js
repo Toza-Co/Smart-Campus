@@ -154,6 +154,12 @@ async function readSseStream(response, onToken, initialSessionId = null) {
           pushDelta(parsed.choices[0].delta.content);
         }
 
+        // Terminal `error` event, e.g. the LLM is temporarily unavailable.
+        // Show the backend's short message instead of an empty reply.
+        if (typeof parsed.error?.message === "string" && parsed.error.message) {
+          pushDelta(content ? `\n\n${parsed.error.message}` : parsed.error.message);
+        }
+
         if (Array.isArray(parsed.citations)) {
           sources = formatCitationsAsSources(parsed.citations);
         } else if (Array.isArray(parsed.sources)) {
