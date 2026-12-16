@@ -22,6 +22,9 @@ from app.llm.retry import RetryPolicy, parse_retry_after
 
 logger = logging.getLogger(__name__)
 
+# Upper bound for opening a connection (TCP + TLS) to the LLM endpoint.
+CONNECT_TIMEOUT_SECONDS: float = 10.0
+
 
 def _map_status_error(response: httpx.Response) -> tuple[LLMError, bool, float | None]:
     """Map a non-2xx ``httpx.Response`` to ``(error, retryable, retry_after)``."""
@@ -78,7 +81,10 @@ class OpenAICompatibleClient:
         self._http: httpx.AsyncClient = httpx.AsyncClient(
             base_url=self._base_url,
             headers=headers,
-            timeout=httpx.Timeout(timeout),
+            # A dead tunnel should fail fast; generation keeps the full timeout.
+            timeout=httpx.Timeout(
+                timeout, connect=min(timeout, CONNECT_TIMEOUT_SECONDS)
+            ),
             transport=transport,
         )
 
