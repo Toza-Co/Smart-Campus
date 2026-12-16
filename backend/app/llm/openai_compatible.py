@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -18,6 +19,7 @@ from app.llm.errors import (
     LLMRateLimitError,
     LLMTimeoutError,
 )
+from app.llm.health import LLMHealthStatus
 from app.llm.retry import RetryPolicy, parse_retry_after
 
 logger = logging.getLogger(__name__)
@@ -258,6 +260,36 @@ class OpenAICompatibleClient:
                     await self._retry.sleep(delay)
                     continue
                 raise mapped_err from exc
+
+    async def check_health(self, timeout: float) -> LLMHealthStatus:
+        """Cheap authenticated reachability check: ``GET {base_url}/models``.
+
+        Listing models needs the key (the Colab proxy rejects requests without
+        it) but runs no generation, so it never competes with a chat answer on
+        the GPU. ``ok`` only if the configured model is listed. No retries; any
+        failure maps to a status word and nothing upstream is logged.
+        """
+        try:
+            response = await asyncio.wait_for(
+                self._http.get("/models", timeout=timeout), timeout=timeout
+            )
+        except (asyncio.TimeoutError, httpx.HTTPError) as exc:
+            logger.debug("LLM health check failed (error_type=%s)", type(exc).__name__)
+            return "down"
+
+        if response.status_code in (401, 403):
+            return "unauthorized"
+        if not 200 <= response.status_code < 300:
+            return "down"
+        try:
+            data = response.json()
+        except ValueError:
+            return "down"
+        models = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(models, list):
+            return "down"
+        listed = {m.get("id") for m in models if isinstance(m, dict)}
+        return "ok" if self.model in listed else "down"
 
     async def aclose(self) -> None:
         """Close the underlying ``httpx.AsyncClient``."""

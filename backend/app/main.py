@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.core.errors import register_exception_handlers
 from app.db.session import close_db_pool, create_db_pool
 from app.llm.factory import build_llm_client
+from app.llm.health import LLMHealthCache
 from app.services.embedding_client import get_embedder, warmup_with_retry
 from app.services.reranker import NoOpReranker, get_reranker
 
@@ -23,6 +24,11 @@ logging.basicConfig(
     level=settings.LOG_LEVEL,
     format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
 )
+# httpx logs every request at INFO with the full URL, which would put the
+# Colab tunnel URL in the backend logs. Keep only its warnings and errors.
+for _noisy in ("httpx", "httpcore"):
+    logging.getLogger(_noisy).setLevel(logging.WARNING)
+
 logger = logging.getLogger("smartcampus.api")
 
 CORS_ALLOW_CREDENTIALS: bool = True
@@ -143,6 +149,8 @@ def create_app() -> FastAPI:
         }
 
     application.include_router(api_router)
+    # Per-app cache for GET /api/v1/health/llm (never part of the probes).
+    application.state.llm_health_cache = LLMHealthCache()
     return application
 
 

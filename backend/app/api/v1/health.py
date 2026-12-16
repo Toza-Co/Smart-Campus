@@ -9,6 +9,9 @@
   ``ready`` and is reported as ``checks.reranker``; when disabled (default) it
   is left out entirely. The body names each check's state but never exception
   text, hostnames or connection strings.
+* ``GET /api/v1/health/llm``: whether the configured LLM endpoint (the Colab
+  tunnel) answers and accepts the key. For the Teams bot and operators only;
+  never used by any probe (see the route below).
 * ``GET /api/v1/health``: legacy database-only check, kept unchanged for the
   Docker ``HEALTHCHECK``, Compose and the README.
 """
@@ -24,6 +27,11 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.db.session import DB_UNAVAILABLE_ERRORS, DatabaseUnavailableError, get_db
+from app.llm.health import (
+    LLM_HEALTH_TIMEOUT_SECONDS,
+    LLMHealthCache,
+    LLMHealthStatus,
+)
 from app.services.embedding_client import EmbedderStatus
 
 logger = logging.getLogger("smartcampus.health")
@@ -124,5 +132,49 @@ async def readiness(request: Request) -> JSONResponse:
             "service": settings.SERVICE_NAME,
             "checks": checks,
         },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/health/llm",
+    responses={
+        503: {"description": "LLM endpoint down or rejecting the key."},
+    },
+)
+async def llm_health(request: Request) -> JSONResponse:
+    """Is the configured LLM endpoint reachable, and is the key accepted?
+
+    Body is only ``{"status": "ok" | "down" | "unauthorized" | "fake"}``:
+    200 for ``ok`` and ``fake``, 503 otherwise. The upstream check is a cheap
+    authenticated ``GET /models`` with a short timeout, cached for a few
+    seconds so repeated calls do not hammer Colab.
+
+    NOT a probe: do not wire this into liveness, readiness or startup probes,
+    or the Docker/Compose health checks. The LLM runs on Colab and sleeps;
+    when it is off only chat and the Teams bot are affected, and pods must stay
+    ready (Task 1.8). The Teams bot calls this to fall back cleanly.
+    """
+    client = getattr(request.app.state, "llm_client", None)
+    status: LLMHealthStatus
+    if client is not None and getattr(client, "provider", None) == "fake":
+        status = "fake"
+    else:
+        check = getattr(client, "check_health", None)
+        cache: LLMHealthCache | None = getattr(
+            request.app.state, "llm_health_cache", None
+        )
+        if check is None or cache is None:
+            status = "down"
+        else:
+
+            async def _probe() -> LLMHealthStatus:
+                result: LLMHealthStatus = await check(LLM_HEALTH_TIMEOUT_SECONDS)
+                return result
+
+            status = await cache.get(_probe)
+    return JSONResponse(
+        status_code=200 if status in ("ok", "fake") else 503,
+        content={"status": status},
         headers={"Cache-Control": "no-store"},
     )
