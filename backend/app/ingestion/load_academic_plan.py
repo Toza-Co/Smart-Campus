@@ -175,6 +175,9 @@ _REVIEW_NOTES = {
 
 _FRONTMATTER_RE = re.compile(r"\A---\n.*?\n---\n\n?", re.DOTALL)
 _SOURCE_FILE_RE = re.compile(r"^source_file:\s*(.+)$", re.MULTILINE)
+# Article heading in the Arabic bylaws: "## مادة (36) ..." The PDF extraction
+# often mirrors the brackets, giving "مادة )36(", so either order is accepted.
+_ARTICLE_RE = re.compile(r"^#*\s*(?:ال)?مادة\s*[()]\s*(\d+)\s*[()]")
 _PAGE_RE = re.compile(r"<!--\s*Page\s+(\d+)")
 _COURSE_CODE_CELL_RE = re.compile(r"^([A-Z]{2,5})\s*(\d{3,4})$")
 _TEXT_ROW_RE = re.compile(r"^([A-Z]{2,5}\s*\d{3,4})\s+(.+)$")
@@ -270,6 +273,7 @@ class Req:
     header_credits: Decimal | None = None
     labeled: bool = True
     page: int | None = None
+    article: str | None = None  # bylaws article heading above the table, if any
     courses: list[str] = field(default_factory=list)
     credit_of: dict[str, Decimal] = field(default_factory=dict)
     placement_gated: set[str] = field(default_factory=set)
@@ -432,6 +436,7 @@ class _Scan:
     track_map: list[tuple[re.Pattern[str], str]]
     shared_pages: set[int]
     page: int | None = None
+    article: str | None = None  # last "مادة (N)" heading seen, on any page
     track: str | None = None
     seen_track: bool = False
     context: str = ""
@@ -535,6 +540,7 @@ class _Builder:
                     credits=n,
                     header_credits=n,
                     page=st.page,
+                    article=st.article,
                     track=st.table_track(),
                     section=self.title,
                 )
@@ -568,6 +574,7 @@ class _Builder:
 
     def _add_top(self, req: Req) -> None:
         req.page = self.st.page
+        req.article = self.st.article
         req.track = self.st.table_track()
         req.section = self.title
         self.reqs.append(req)
@@ -599,6 +606,7 @@ class _Builder:
             credits=slot.credits,
             pattern=slot,
             page=self.st.page,
+            article=self.st.article,
             track=self.st.table_track(),
             section=self.title,
         )
@@ -1190,6 +1198,11 @@ def parse_plan_markdown(
                 st.at_page_start = True
             i += 1
             continue
+        heading = _ARTICLE_RE.match(s)
+        if heading:
+            # Remembered even outside --pages: the article heading usually sits
+            # on an earlier page than the requirement tables it introduces.
+            st.article = heading.group(1)
         active = pages is None or (st.page is not None and st.page in pages)
         if s.startswith("|"):
             j = i
@@ -1443,8 +1456,8 @@ def _missing_requirement_codes(
 _REQ_SQL = (
     "INSERT INTO degree_requirements "
     "(plan_id, category, name, rule_type, min_credits, parent_requirement_id, "
-    " source_file, source_page) "
-    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING requirement_id"
+    " source_file, source_page, article) "
+    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING requirement_id"
 )
 
 
@@ -1467,6 +1480,7 @@ async def _write_req(
         parent_id,
         source_file,
         req.page,
+        req.article,
     )
     counts["requirements"] += 1
     if req.courses:
