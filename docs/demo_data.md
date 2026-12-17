@@ -41,19 +41,19 @@ here.
 
 | Data | Rows |
 | :--- | ---: |
-| Students | 48 |
-| Student users | 48 |
+| Students | 56 |
+| Student users | 56 |
 | Staff users | 10 |
-| Total users | 58 |
+| Total users | 66 |
 | Terms (shared) | 9 |
-| Enrollments / transcript attempts | 1084 |
-| Term summaries | 323 |
+| Enrollments / transcript attempts | 1434 |
+| Term summaries | 382 |
 | Chat sessions | 10 |
 | Chat messages | 38 |
 | Message feedback | 6 |
-| Catalog course definitions | 45 |
-| Courses with prerequisites | 31 |
-| Prerequisite edges | 38 |
+| Catalog course definitions | 67 |
+| Courses with prerequisites | 40 |
+| Prerequisite edges | 47 |
 
 The first seven students are hand-built to cover the required edge cases. Three
 additional cohorts replay the same seven plans with distinct names and ids over
@@ -61,6 +61,14 @@ the same nine shared terms. A further 20 students (cohorts `N1`–`N5`) follow
 four clean progression templates: early, mid-program, upper-division and full
 degree. They contain no retakes, withdrawals, pass/fail or transfer results, and
 no prerequisite gaps.
+
+Eight more students (cohort `A`, ids `990000049`–`990000056`) exist for the
+degree audit (`GET /api/v1/students/me/degree-audit`, see
+[degree_audit.md](degree_audit.md)). Seven are Computer Science students in the
+Software Engineering track (`major = "Software Engineering"`, so the plan map
+finds the 2025 CS `software_engineering` plan). Each is a variant of Salma's
+complete transcript that isolates one audit rule. The eighth is in a program
+with no degree plan.
 
 ## Named Students
 
@@ -114,6 +122,14 @@ no prerequisite gaps.
 | N5 | `ramy_ibrahim` | Ramy Ibrahim | 990000046 | `ramy.ibrahim@demo.smartcampus.test` | Normal progression (clean transcript, no retakes or special grades). |
 | N5 | `noor_adel` | Noor Adel | 990000047 | `noor.adel@demo.smartcampus.test` | Normal progression (clean transcript, no retakes or special grades). |
 | N5 | `bilal_hany` | Bilal Hany | 990000048 | `bilal.hany@demo.smartcampus.test` | Normal progression (clean transcript, no retakes or special grades). |
+| A | `salma_fawzy` | Salma Fawzy | 990000049 | `salma.fawzy@demo.smartcampus.test` | Audit: every SE-track requirement completed. Expected `satisfied`, 138 of 138. |
+| A | `khaled_mounir` | Khaled Mounir | 990000050 | `khaled.mounir@demo.smartcampus.test` | Audit: `CSC 221` passed, then retaken and failed; the later `F` wins, so it is missing. Expected `partial`, 135 of 138. |
+| A | `dina_raouf` | Dina Raouf | 990000051 | `dina.raouf@demo.smartcampus.test` | Audit: `PHYS 101` by transfer (`TR`); `CSC 442` failed, then passed. Both count. Expected `satisfied`, 138 of 138. |
+| A | `hany_lotfy` | Hany Lotfy | 990000052 | `hany.lotfy@demo.smartcampus.test` | Audit: track electives `CSC 424` (`I`), `CSC 426` (`WP`), `CSC 427` (`W`) are not credited. Expected `partial`, 129 of 138. |
+| A | `rana_samy` | Rana Samy | 990000053 | `rana.samy@demo.smartcampus.test` | Audit: `CSC 426`, `CSC 427`, `CSC 494` in progress; listed separately, not credited. Expected `partial`, 129 of 138. |
+| A | `ziad_hamdy` | Ziad Hamdy | 990000054 | `ziad.hamdy@demo.smartcampus.test` | Audit: placement course `MATH 120` not on the transcript. Expected `review`, 138 of 138. |
+| A | `nada_sabry` | Nada Sabry | 990000055 | `nada.sabry@demo.smartcampus.test` | Audit: a third humanities course (`HUMA 203`) beyond the 6-credit pool is reported unused. Expected `satisfied`, 138 of 138. |
+| A | `mariam_adly` | Mariam Adly | 990000056 | `mariam.adly@demo.smartcampus.test` | Audit: Business Administration has no degree plan. Expected `plan_not_available`. |
 
 Ten staff accounts are also created:
 
@@ -168,7 +184,11 @@ The loader uses the live catalog first:
 
 The built-in catalog is a small Computer Science plan (CSC, CSEC, AIS, ECEN,
 MATH, PHYS, ENG, HUMA, ARTS, ECON, POLS, PSYC, CHEM and BIO courses). It is
-used by `--dry-run` and by the pure tests.
+used by `--dry-run` and by the pure tests. For the audit students it also holds
+the rest of the 2025 CS Software Engineering track plan (ENGL, HUMA, SSCI, MATH
+12x/223, CSC 291/391/493/494 and CSC 424/426/427), with titles, credits and
+prerequisites copied from the plan tables; the zero-credit `ENGL 001`–`003`
+and `MATH 120` placement courses are recorded as `P`.
 
 ## Grade Policy and GPA
 

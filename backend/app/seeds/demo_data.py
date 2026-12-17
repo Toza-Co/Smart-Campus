@@ -155,6 +155,38 @@ DEMO_COURSES: tuple[CourseDef, ...] = (
     CourseDef("BIO 101", "General Biology"),
     CourseDef("MATH 101", "Calculus I"),
     CourseDef("MATH 102", "Calculus II", prerequisites=("MATH 101",)),
+    # Task 7.11: the rest of the 2025 CS Software Engineering track plan, so the
+    # degree-audit students can complete it. Titles, credits and prerequisites
+    # are copied from the plan tables (bylaws_2025_cs.md, pages 24-28); the
+    # zero-credit ENGL 00x / MATH 120 rows are the plan's placement courses.
+    CourseDef("ENGL 001", "Intensive English", Decimal("0.00")),
+    CourseDef("ENGL 002", "English I", Decimal("0.00")),
+    CourseDef("ENGL 003", "English II", Decimal("0.00"), ("ENGL 002",)),
+    CourseDef("ENGL 201", "Scientific Writing", prerequisites=("ENGL 003",)),
+    CourseDef(
+        "ENGL 202", "Communication and Presentation Skills", prerequisites=("ENGL 201",)
+    ),
+    CourseDef("HUMA 103", "Selected Topics in Humanities and Arts"),
+    CourseDef("HUMA 111", "Introduction to Logic and Critical Thinking"),
+    CourseDef("HUMA 203", "Ethics in Information Technology"),
+    CourseDef("SSCI 101", "Selected Topics in Egyptian and Arab Heritage"),
+    CourseDef("SSCI 102", "Selected Topics in World Cultures and Diversity"),
+    CourseDef("SSCI 301", "Project Management"),
+    CourseDef("MATH 120", "Pre-calculus Mathematics", Decimal("0.00")),
+    CourseDef("MATH 121", "Calculus I and Analytical Geometry"),
+    CourseDef("MATH 122", "Calculus II", prerequisites=("MATH 121",)),
+    CourseDef("MATH 223", "Differential Equations", prerequisites=("MATH 122",)),
+    CourseDef("CSC 291", "Industrial/Research Training I"),
+    CourseDef("CSC 391", "Industrial/Research Training II"),
+    CourseDef("CSC 493", "Senior Project I"),
+    CourseDef("CSC 494", "Senior Project II", prerequisites=("CSC 493",)),
+    CourseDef("CSC 424", "Enterprise Architecture", prerequisites=("CSC 321",)),
+    CourseDef("CSC 426", "Software Quality Assurance", prerequisites=("CSC 321",)),
+    CourseDef(
+        "CSC 427",
+        "Selected Topics in Software Engineering",
+        prerequisites=("CSC 321",),
+    ),
 )
 
 DEMO_COURSE_BY_CODE: dict[str, CourseDef] = {c.code: c for c in DEMO_COURSES}
@@ -766,7 +798,203 @@ def _expand_student_specs() -> tuple[StudentSpec, ...]:
     return tuple(specs)
 
 
-DEMO_STUDENT_SPECS = _expand_student_specs()
+# --------------------------------------------------------------------------- #
+# Degree-audit students (Task 7.11)
+# --------------------------------------------------------------------------- #
+# Computer Science, Software Engineering track (major names the track, so
+# student_plan_map finds the 2025 CS software_engineering plan). Each one is a
+# variant of Salma's complete transcript that isolates one audit rule. Expected
+# results are in docs/demo_data.md and backend/app/tests/api/test_degree_audit_me.py.
+_AUDIT_EDGE_CASE_PREFIX = "Degree audit: "
+
+
+def _salma_terms(
+    *,
+    drop: tuple[str, ...] = (),
+    grades: Mapping[str, str] | None = None,
+    extra: Mapping[tuple[int, str], tuple[AttemptSpec, ...]] | None = None,
+) -> tuple[TermSpec, ...]:
+    """The complete SE-track transcript, with codes dropped, graded or added."""
+    grades = grades or {}
+    extra = extra or {}
+    plan: tuple[tuple[int, str, tuple[str, ...]], ...] = (
+        (
+            2022,
+            "FALL",
+            (
+                "ENGL 001",
+                "ENGL 002",
+                "MATH 120",
+                "CSC 101",
+                "MATH 113",
+                "PHYS 101",
+                "MATH 121",
+            ),
+        ),
+        (
+            2023,
+            "SPRG",
+            ("ENGL 003", "CSC 102", "MATH 202", "ECEN 111", "MATH 122", "HUMA 103"),
+        ),
+        (
+            2023,
+            "FALL",
+            ("ENGL 201", "CSC 103", "MATH 321", "CSC 211", "MATH 223", "SSCI 101"),
+        ),
+        (
+            2024,
+            "SPRG",
+            ("ENGL 202", "CSC 204", "CSC 212", "CSC 221", "CSC 321", "HUMA 111"),
+        ),
+        (
+            2024,
+            "FALL",
+            ("CSC 231", "CSC 306", "CSC 313", "CSC 331", "AIS 201", "SSCI 102"),
+        ),
+        (
+            2025,
+            "SPRG",
+            ("CSC 341", "CSC 351", "CSC 471", "CSC 472", "CSEC 211", "CSC 291"),
+        ),
+        (
+            2025,
+            "FALL",
+            (
+                "CSC 333",
+                "AIS 301",
+                "CSC 422",
+                "CSC 423",
+                "CSC 424",
+                "SSCI 301",
+                "CSC 493",
+            ),
+        ),
+        (2026, "SPRG", ("CSC 442", "CSC 391", "CSC 494", "CSC 426", "CSC 427")),
+    )
+    placement = {"ENGL 001", "ENGL 002", "ENGL 003", "MATH 120"}
+    terms = []
+    for year, season, codes in plan:
+        attempts = [
+            _a(code, grades.get(code, "P" if code in placement else None))
+            for code in codes
+            if code not in drop
+        ]
+        attempts.extend(extra.get((year, season), ()))
+        terms.append(_t(year, season, *attempts))
+    for (year, season), more in extra.items():
+        if not any(t.year == year and t.season == season for t in terms):
+            terms.append(_t(year, season, *more))
+    return tuple(terms)
+
+
+def _audit_student(
+    key: str,
+    student_id: int,
+    full_name: str,
+    edge_case: str,
+    terms: tuple[TermSpec, ...],
+) -> StudentSpec:
+    return StudentSpec(
+        key=key,
+        student_id=student_id,
+        full_name=full_name,
+        previous_school="Cairo STEM School",
+        program="Computer Science",
+        major="Software Engineering",
+        curriculum="CS25",
+        department="ITCS",
+        terms=terms,
+        edge_case=_AUDIT_EDGE_CASE_PREFIX + edge_case,
+    )
+
+
+_AUDIT_STUDENT_SPECS: tuple[StudentSpec, ...] = (
+    _audit_student(
+        "salma_fawzy",
+        990000049,
+        "Salma Fawzy",
+        "every SE-track requirement completed (satisfied, 138 of 138).",
+        _salma_terms(),
+    ),
+    _audit_student(
+        "khaled_mounir",
+        990000050,
+        "Khaled Mounir",
+        "CSC 221 passed, then retaken and failed: the later F wins, so CSC 221 "
+        "is missing (partial, 135 of 138).",
+        _salma_terms(extra={(2025, "FALL"): (_a("CSC 221", "F"),)}),
+    ),
+    _audit_student(
+        "dina_raouf",
+        990000051,
+        "Dina Raouf",
+        "PHYS 101 by transfer (TR) and CSC 442 failed then passed: both count "
+        "(satisfied, 138 of 138).",
+        _salma_terms(
+            grades={"PHYS 101": "TR"},
+            extra={(2025, "FALL"): (_a("CSC 442", "F"),)},
+        ),
+    ),
+    _audit_student(
+        "hany_lotfy",
+        990000052,
+        "Hany Lotfy",
+        "track electives CSC 424 (I), CSC 426 (WP) and CSC 427 (W) are not "
+        "credited (partial, 129 of 138).",
+        _salma_terms(grades={"CSC 424": "I", "CSC 426": "WP", "CSC 427": "W"}),
+    ),
+    _audit_student(
+        "rana_samy",
+        990000053,
+        "Rana Samy",
+        "CSC 426, CSC 427 and CSC 494 in progress: listed separately, not "
+        "credited (partial, 129 of 138).",
+        _salma_terms(
+            drop=("CSC 426", "CSC 427", "CSC 494"),
+            extra={
+                (2026, "FALL"): (
+                    _a("CSC 426", in_progress=True),
+                    _a("CSC 427", in_progress=True),
+                    _a("CSC 494", in_progress=True),
+                )
+            },
+        ),
+    ),
+    _audit_student(
+        "ziad_hamdy",
+        990000054,
+        "Ziad Hamdy",
+        "placement course MATH 120 not on the transcript: Mathematics needs "
+        "adviser review (review, 138 of 138).",
+        _salma_terms(drop=("MATH 120",)),
+    ),
+    _audit_student(
+        "nada_sabry",
+        990000055,
+        "Nada Sabry",
+        "a third humanities course (HUMA 203) beyond the 6-credit pool is "
+        "reported as unused (satisfied, 138 of 138).",
+        _salma_terms(extra={(2026, "SPRG"): (_a("HUMA 203"),)}),
+    ),
+    StudentSpec(
+        key="mariam_adly",
+        student_id=990000056,
+        full_name="Mariam Adly",
+        previous_school="Giza International School",
+        program="Business Administration",
+        major="Business Administration",
+        curriculum="BA25",
+        department="BUSS",
+        terms=(
+            _t(2025, "FALL", _a("ECON 101"), _a("HUMA 101"), _a("PSYC 101")),
+            _t(2026, "SPRG", _a("POLS 101"), _a("ARTS 101")),
+        ),
+        edge_case=_AUDIT_EDGE_CASE_PREFIX
+        + "program with no degree plan: the audit answers plan_not_available.",
+    ),
+)
+
+DEMO_STUDENT_SPECS = _expand_student_specs() + _AUDIT_STUDENT_SPECS
 _EXTRA_STUDENT_SPECS = DEMO_STUDENT_SPECS[len(_BASE_STUDENT_SPECS) :]
 _COHORT_CHAT_USER = {
     base.key: clone.key
