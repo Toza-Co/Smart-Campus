@@ -27,6 +27,7 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `0004_degree_plans.sql` | Versioned | `programs`, `degree_plans`, `degree_requirements`, `degree_requirement_courses`, `degree_requirement_patterns` |
 | `0005_student_records.sql` | Versioned | `students`, `terms`, `enrollments`, `test_scores`, `term_summaries`, `sync_enrollment_transfer()` and `trg_enrollment_transfer` |
 | `0006_chat_persistence.sql` | Versioned | `users`, `chat_sessions`, `chat_messages`, `message_feedback` |
+| `0011_degree_audit_article_and_plan_map.sql` | Versioned | `degree_requirements.article`; `student_plan_map` (program/major → degree plan) with its seed rows |
 | `R001_grade_scale.sql` | Repeatable | Seeds and maintains the `grade_scale` policy rows |
 | `R002_views.sql` | Repeatable | Views `v_transcript`, `v_term_gpa`, `v_completed_courses` |
 
@@ -188,6 +189,7 @@ Prerequisite rules use **conjunctive normal form**: every group of a course must
   - `min_credits NUMERIC(5,2) NOT NULL CHECK (min_credits >= 0)`
   - `max_credits NUMERIC(5,2)`, `choose_n INTEGER`
   - `note TEXT`, `source_file TEXT`, `source_page INTEGER`
+  - `article TEXT` (`0011`): bylaws article number from the source heading above the requirement table (`مادة (36)` → `'36'`), written by the plan loader; `NULL` when the source has none. Never guessed.
   - `parent_requirement_id INTEGER REFERENCES degree_requirements(requirement_id) ON DELETE CASCADE`
   - `CHECK (max_credits IS NULL OR max_credits >= min_credits)`
   - `CHECK (rule_type <> 'choose_n' OR (choose_n IS NOT NULL AND choose_n >= 1))`
@@ -206,6 +208,12 @@ Prerequisite rules use **conjunctive normal form**: every group of a course must
   - `subject_prefix TEXT`, `min_level INTEGER`, `max_level INTEGER`
   - `CHECK (min_level IS NULL OR max_level IS NULL OR max_level >= min_level)`
   - Index: `idx_degree_req_patterns (requirement_id)`.
+- **`student_plan_map`** (`0011`): maps `students.program` / `students.major` to a plan for `GET /api/v1/students/me/degree-audit` ([degree_audit.md](degree_audit.md)).
+  - `program_text TEXT NOT NULL`, `major_text TEXT NOT NULL DEFAULT ''`, both normalised (lower case, trimmed, single spaces; enforced by `CHECK`); `major_text = ''` matches any major.
+  - `program_code TEXT NOT NULL`, `track TEXT NOT NULL DEFAULT 'general'`, `catalog_year TEXT` (`NULL` = newest), `note TEXT`. Plain text, no foreign key, so the map can exist before plans are loaded.
+  - `PRIMARY KEY (program_text, major_text)`.
+  - Lookup: exact `(program, major)` first, then `(program, '')`. No match, or a mapped plan that is not loaded, gives `plan_not_available`.
+  - Seed rows: Artificial Intelligence → `AI/general`, Biomedical Informatics → `BMD/general`, Cybersecurity → `CSEC/general`, Computer Science + major Data Engineering / Media Informatics / Software Engineering / Quantum Computing → the matching CS track. Computer Science with no major (or a major that names no track) → `CS/general`, the shared core the loader writes with `--core-plan general`.
 
 ---
 

@@ -94,17 +94,19 @@ def test_build_demo_dataset_is_deterministic() -> None:
 
 def test_dataset_volume_matches_the_demo_scale() -> None:
     dataset = build_demo_dataset()
-    assert len(dataset.students) == 48
-    assert len(dataset.users) == 58
-    assert sum(1 for user in dataset.users if user.role == "student") == 48
+    # 48 original students + 8 degree-audit students (Task 7.11, ids ...049-056).
+    assert len(dataset.students) == 56
+    assert len(dataset.users) == 66
+    assert sum(1 for user in dataset.users if user.role == "student") == 56
     assert sum(1 for user in dataset.users if user.role != "student") == 10
     assert len(dataset.terms) == 9
-    assert len(dataset.enrollments) == 1084
-    assert len(dataset.term_summaries) == 323
+    assert len(dataset.enrollments) == 1434
+    assert len(dataset.term_summaries) == 382
     assert len(dataset.chat_sessions) == 10
     assert len(dataset.chat_messages) == 38
     assert len(dataset.message_feedback) == 6
-    assert len(DEMO_COURSES) == 45
+    # 45 original courses + 22 SE-track plan courses for the audit students.
+    assert len(DEMO_COURSES) == 67
 
 
 def test_normal_students_have_clean_transcripts() -> None:

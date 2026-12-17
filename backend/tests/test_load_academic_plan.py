@@ -54,6 +54,7 @@ import pytest
 from app.ingestion.load_academic_plan import (
     check_requirements,
     classify_label,
+    core_plan,
     find_cycles,
     iter_reqs,
     load_into_db,
@@ -1056,6 +1057,50 @@ def test_one_plan_per_track_each_with_shared_requirements():
     # core 38 + track compulsory 6 + training 12
     assert {a[3] for a in plans} == {Decimal(56)}
     assert counts["plans"] == 2
+
+
+def test_core_plan_is_the_shared_requirements_only():
+    plan = parse(_tracks_md(), shared_pages={28})
+    courses = {c for r in core_plan(plan) for c in r.courses}
+    assert "CSC 101" in courses and "CSC 291" in courses
+    # track compulsory courses belong to one track, not the core
+    assert "CSC 327" not in courses and "CSC 461" not in courses
+
+
+def test_core_plan_is_empty_without_track_titles():
+    assert core_plan(parse(page(24) + ENGLISH + MATH)) == []
+
+
+def test_core_plan_option_writes_an_extra_shared_plan():
+    plan = parse(_tracks_md(), shared_pages={28})
+    pool, counts = run_db(
+        plan, core_track="general", total_credits_override=Decimal(138)
+    )
+    plans = {
+        a[1]: a[3]
+        for k, sql, a in pool.log
+        if k == "fetchval" and "INSERT INTO degree_plans" in sql
+    }
+    # core 38 + training 12; the override is the full degree total and
+    # is not applied to the smaller shared-core plan
+    assert plans == {
+        "data_engineering": Decimal(138),
+        "quantum_computing": Decimal(138),
+        "general": Decimal(50),
+    }
+    assert counts["plans"] == 3
+
+
+def test_core_plan_option_is_off_by_default():
+    pool, counts = run_db(parse(_tracks_md(), shared_pages={28}))
+    assert counts["plans"] == 2
+
+
+def test_core_plan_name_that_is_a_track_is_an_error():
+    plan = parse(_tracks_md(), shared_pages={28})
+    _pool, counts = run_db(plan, core_track="data_engineering")
+    assert counts["plans"] == 2
+    assert any("--core-plan" in m for m in issues(plan, "error"))
 
 
 def test_migrations_define_the_columns_the_writer_uses():
