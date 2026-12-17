@@ -17,10 +17,13 @@ import pytest_asyncio
 from app.core.config import settings
 from app.ingestion.store import create_pool, migrate_database
 from app.services.degree_audit import (
+    Citation,
     CompletedCourse,
     Requirement,
     RequirementCourse,
     RequirementPattern,
+    TranscriptRow,
+    classify_transcript,
     evaluate_audit,
     load_audit,
 )
@@ -338,3 +341,242 @@ async def test_load_audit_rejects_unknown_student_and_program(pool) -> None:
     await pool.execute("INSERT INTO students (student_id) VALUES (1)")
     assert await load_audit(pool, 99, "CS") is None
     assert await load_audit(pool, 1, "NOPE") is None
+
+
+# --------------------------------------------------------------------------- #
+# Task 7.11: transcript rules (pure, no database), citations, in progress
+# --------------------------------------------------------------------------- #
+_ENROLLMENT = iter(range(1, 10_000))
+
+
+def row(
+    course_id: int,
+    code: str,
+    grade: str | None,
+    *,
+    term: int,
+    credits: int = 3,
+    sub_type: str = "LECT",
+    passing: bool | None = None,
+    latest: bool = True,
+) -> TranscriptRow:
+    """A v_transcript row. ``passing`` defaults from the grade like grade_scale."""
+    if passing is None:
+        passing = grade in {"A", "B", "C", "D", "P", "TR"}
+    return TranscriptRow(
+        course_id=course_id,
+        code=code,
+        title=code,
+        sub_type=sub_type,
+        grade=grade,
+        credits=Decimal(credits),
+        term_id=f"T{term}",
+        term_order=term,
+        enrollment_id=next(_ENROLLMENT),
+        is_passing=passing,
+        is_latest_attempt=latest,
+        in_progress=grade is None and credits > 0,
+    )
+
+
+def _completed(rows: list[TranscriptRow]) -> dict[str, tuple[str | None, Decimal]]:
+    completed, _ = classify_transcript(rows)
+    return {c.code: (c.grade, c.credits) for c in completed}
+
+
+def test_repeat_latest_attempt_wins_failed_then_passed() -> None:
+    # The view marks the F as replaced by the later pass.
+    rows = [
+        row(1, "CSC 204", "F", term=1, latest=False),
+        row(1, "CSC 204", "C", term=2),
+    ]
+    assert _completed(rows) == {"CSC 204": ("C", Decimal(3))}
+
+
+def test_repeat_latest_attempt_wins_passed_then_failed() -> None:
+    # Transcript rule (7.10): the later F replaces the earlier pass.
+    rows = [
+        row(1, "CSC 221", "B", term=1, latest=False),
+        row(1, "CSC 221", "F", term=2),
+    ]
+    assert _completed(rows) == {}
+
+
+def test_transfer_course_counts_toward_a_requirement() -> None:
+    completed, _ = classify_transcript([row(5, "PHYS 101", "TR", term=1, credits=4)])
+    assert [(c.code, c.grade, c.credits) for c in completed] == [
+        ("PHYS 101", "TR", Decimal(4))
+    ]
+    req = Requirement(
+        1, "Physics", "all_of", "core", Decimal(4), courses=[listed(5, "PHYS 101", 4)]
+    )
+    result = audit([req], completed, total=4)
+    assert result.requirements[0].status == "satisfied"
+    assert result.total_earned == Decimal(4)
+
+
+def test_w_wp_and_i_are_not_credited() -> None:
+    rows = [
+        row(1, "CSC 424", "I", term=1),
+        row(2, "CSC 426", "WP", term=1),
+        row(3, "CSC 427", "W", term=1),
+    ]
+    assert _completed(rows) == {}
+    req = Requirement(
+        1,
+        "Track",
+        "choose_credits",
+        "elective",
+        Decimal(9),
+        courses=[listed(1, "CSC 424"), listed(2, "CSC 426"), listed(3, "CSC 427")],
+    )
+    completed, in_progress = classify_transcript(rows)
+    result = audit([req], completed, total=9)
+    assert result.requirements[0].status == "unmet"
+    assert result.requirements[0].earned_credits == Decimal(0)
+    assert in_progress == []
+
+
+def test_withdrawal_after_a_pass_keeps_the_pass() -> None:
+    # W never replaces an earlier attempt, so the view keeps the pass latest.
+    rows = [row(1, "CSC 321", "A", term=1), row(1, "CSC 321", "W", term=2)]
+    assert _completed(rows) == {"CSC 321": ("A", Decimal(3))}
+
+
+def test_zero_credit_lab_cannot_complete_a_failed_credit_course() -> None:
+    rows = [
+        row(1, "CSC 102", "F", term=1, credits=3),
+        row(1, "CSC 102", "A", term=1, credits=0, sub_type="LAB"),
+        row(2, "ENGL 001", "P", term=1, credits=0),  # 0-credit-only course
+    ]
+    assert _completed(rows) == {"ENGL 001": ("P", Decimal(0))}
+
+
+def test_in_progress_is_listed_separately_and_not_credited() -> None:
+    rows = [row(1, "CSC 101", "A", term=1), row(2, "CSC 494", None, term=2)]
+    completed, in_progress = classify_transcript(rows)
+    assert [c.code for c in completed] == ["CSC 101"]
+    assert [(c.code, c.credits, c.term_id) for c in in_progress] == [
+        ("CSC 494", Decimal(3), "T2")
+    ]
+    req = Requirement(
+        1,
+        "Project",
+        "all_of",
+        "core",
+        Decimal(6),
+        courses=[listed(1, "CSC 101"), listed(2, "CSC 494")],
+    )
+    result = evaluate_audit(
+        [req],
+        completed,
+        student_id=1,
+        program_code="CS",
+        track="general",
+        catalog_year="2025-2026",
+        total_required=Decimal(6),
+        in_progress=in_progress,
+    )
+    node = result.requirements[0]
+    assert node.status == "unmet"
+    assert node.missing_courses == ["CSC 494"]
+    assert node.earned_credits == Decimal(3)
+    assert result.total_earned == Decimal(3)
+    assert [c.code for c in result.in_progress] == ["CSC 494"]
+
+
+def test_zero_credit_in_progress_row_is_not_listed() -> None:
+    _, in_progress = classify_transcript([row(1, "ENGL 001", None, term=1, credits=0)])
+    assert in_progress == []
+
+
+def test_missing_placement_course_gives_review_with_a_citation() -> None:
+    req = Requirement(
+        1,
+        "Mathematics",
+        "all_of",
+        "core",
+        Decimal(3),
+        courses=[listed(1, "MATH 120", 0, gated=True), listed(2, "MATH 121")],
+        source_file="bylaws.md",
+        article="36",
+        page=24,
+    )
+    result = audit([req], [course(2, "MATH 121")], total=3)
+    node = result.requirements[0]
+    assert node.status == "review"
+    assert node.review_courses == ["MATH 120"]
+    assert node.missing_courses == []
+    assert node.citation == Citation(source_file="bylaws.md", article="36", page=24)
+    assert result.status == "review"
+
+
+def test_every_unsatisfied_requirement_carries_a_citation() -> None:
+    done = Requirement(
+        1,
+        "Done",
+        "all_of",
+        "core",
+        Decimal(3),
+        courses=[listed(1, "CSC 101")],
+        source_file="bylaws.md",
+        article="36",
+        page=25,
+    )
+    missing = Requirement(
+        2,
+        "Missing",
+        "all_of",
+        "core",
+        Decimal(3),
+        courses=[listed(2, "CSC 102")],
+        source_file="bylaws.md",
+        article="36",
+        page=25,
+    )
+    no_article = Requirement(
+        3,
+        "No article",
+        "choose_credits",
+        "elective",
+        Decimal(3),
+        courses=[listed(3, "HUMA 103")],
+        source_file="bylaws.md",
+        page=24,
+    )
+    parent = Requirement(
+        4,
+        "Select 6",
+        "choose_credits",
+        "elective",
+        Decimal(6),
+        source_file="bylaws.md",
+        article="42",
+        page=39,
+        children=[
+            Requirement(
+                5,
+                "Pool 1",
+                "choose_credits",
+                "elective",
+                Decimal(3),
+                courses=[listed(6, "AIS 401")],
+                source_file="bylaws.md",
+                article="42",
+                page=39,
+                parent_id=4,
+            ),
+        ],
+    )
+    result = audit([done, missing, no_article, parent], [course(1, "CSC 101")])
+    by_name = {r.name: r for r in result.requirements}
+    assert by_name["Done"].status == "satisfied"
+    assert by_name["Done"].citation is None
+    assert by_name["Missing"].citation == Citation("bylaws.md", "36", 25)
+    # The source had no article: null, never filled in.
+    assert by_name["No article"].citation == Citation("bylaws.md", None, 24)
+    assert by_name["Select 6"].citation == Citation("bylaws.md", "42", 39)
+    assert by_name["Select 6"].children[0].citation == Citation("bylaws.md", "42", 39)
+    for node in result.requirements:
+        if node.status != "satisfied":
+            assert node.citation is not None

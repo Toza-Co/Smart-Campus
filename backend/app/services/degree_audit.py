@@ -45,15 +45,22 @@ Pure evaluation
 Database loaders (asyncpg)
     load_plan             plan row plus its requirement tree
     load_completed_courses completed courses with identities and credit totals
-    load_audit            load and evaluate in one call
+    load_audit            load and evaluate in one call (dashboard, admin route)
+
+Student-facing audit (GET /api/v1/students/me/degree-audit)
+    resolve_student_plan  students.program/major -> plan through student_plan_map
+    classify_transcript   pure: v_transcript rows -> completed / in progress
+    load_transcript_courses  fetch the rows and classify them
+    load_student_audit    all of the above; PLAN_NOT_AVAILABLE when unmapped
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal, Sequence
 
+from app.db.credit_rules import in_progress_credit_sql
 from app.services.course_codes import (
     course_identity,
     identity_prefix,
@@ -96,6 +103,9 @@ class Requirement:
     choose_n: int | None = None
     note: str | None = None
     parent_id: int | None = None
+    source_file: str | None = None
+    article: str | None = None
+    page: int | None = None
     courses: list[RequirementCourse] = field(default_factory=list)
     patterns: list[RequirementPattern] = field(default_factory=list)
     children: list["Requirement"] = field(default_factory=list)
@@ -119,6 +129,26 @@ class CourseUse:
     credits: Decimal
 
 
+@dataclass(frozen=True)
+class Citation:
+    """Where a requirement comes from. ``article`` is None when the source has none."""
+
+    source_file: str | None
+    article: str | None
+    page: int | None
+
+
+@dataclass(frozen=True)
+class InProgressCourse:
+    """A registered course with no grade yet: listed, never credited."""
+
+    course_id: int
+    code: str
+    title: str
+    credits: Decimal
+    term_id: str
+
+
 @dataclass
 class RequirementResult:
     requirement_id: int
@@ -134,6 +164,9 @@ class RequirementResult:
     review_courses: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     children: list["RequirementResult"] = field(default_factory=list)
+    # Set on every requirement that is not satisfied, so the student can look
+    # the rule up. Never fabricated: fields the source lacks stay None.
+    citation: Citation | None = None
 
     @property
     def satisfied(self) -> bool:
@@ -152,6 +185,7 @@ class DegreeAudit:
     requirements: list[RequirementResult] = field(default_factory=list)
     unused_courses: list[CompletedCourse] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    in_progress: list[InProgressCourse] = field(default_factory=list)
 
 
 # --------------------------------------------------------------------------- #
@@ -323,13 +357,32 @@ def _evaluate_choice(
     )
 
 
+def _citation(req: Requirement) -> Citation:
+    return Citation(source_file=req.source_file, article=req.article, page=req.page)
+
+
 def evaluate_requirement(
     req: Requirement,
     completed: dict[int, CompletedCourse],
     used: dict[int, int],
     warnings: list[str],
 ) -> RequirementResult:
-    """Evaluate one requirement node, consuming courses through ``used``."""
+    """Evaluate one requirement node, consuming courses through ``used``.
+
+    Every result that is not ``satisfied`` carries the requirement's citation.
+    """
+    result = _evaluate_node(req, completed, used, warnings)
+    if result.status != "satisfied":
+        result.citation = _citation(req)
+    return result
+
+
+def _evaluate_node(
+    req: Requirement,
+    completed: dict[int, CompletedCourse],
+    used: dict[int, int],
+    warnings: list[str],
+) -> RequirementResult:
     if req.children:
         children = [
             evaluate_requirement(child, completed, used, warnings)
@@ -377,8 +430,13 @@ def evaluate_audit(
     track: str,
     catalog_year: str,
     total_required: Decimal | None = None,
+    in_progress: Sequence[InProgressCourse] = (),
 ) -> DegreeAudit:
-    """Evaluate a plan tree and return progress, unused courses and warnings."""
+    """Evaluate a plan tree and return progress, unused courses and warnings.
+
+    ``completed`` must hold only completed courses. ``in_progress`` courses are
+    passed through to the result as a separate list and never credited.
+    """
     by_id = {course.course_id: course for course in completed}
     used: dict[int, int] = {}
     warnings: list[str] = []
@@ -420,6 +478,7 @@ def evaluate_audit(
         requirements=results,
         unused_courses=unused,
         warnings=sorted(set(warnings)),
+        in_progress=sorted(in_progress, key=lambda c: (c.term_id, c.code)),
     )
 
 
@@ -460,7 +519,8 @@ async def load_plan(
     rows = await pool.fetch(
         """
         SELECT requirement_id, parent_requirement_id, name, category, rule_type,
-               min_credits, max_credits, choose_n, note
+               min_credits, max_credits, choose_n, note,
+               source_file, source_page, article
         FROM degree_requirements
         WHERE plan_id = $1
         ORDER BY requirement_id
@@ -507,6 +567,9 @@ async def load_plan(
             ),
             choose_n=row["choose_n"],
             note=row["note"],
+            source_file=row["source_file"],
+            article=row["article"],
+            page=row["source_page"],
         )
     for row in courses:
         req = by_id.get(row["requirement_id"])
@@ -617,4 +680,243 @@ async def load_audit(
         track=plan["track"],
         catalog_year=plan["catalog_year"],
         total_required=Decimal(plan["total_credits"]),
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Student-facing audit (GET /api/v1/students/me/degree-audit)
+# --------------------------------------------------------------------------- #
+# Completed courses follow the transcript rules of task 7.10, read from
+# v_transcript (no view is changed):
+#   * the latest grade-counting attempt of each (course, component) wins, so a
+#     pass followed by a later F or WF no longer completes the course, and a
+#     fail followed by a pass does;
+#   * W, WP, I, INC never replace an earlier attempt and never complete one;
+#   * TR (transfer) and P complete a course;
+#   * if a course has a credit-bearing component, only a credit-bearing pass
+#     completes it (a 0-credit lab alone does not); a 0-credit-only course can;
+#   * ungraded credit-bearing rows (grade IS NULL AND credits > 0, the shared
+#     in-progress rule) are listed separately and never credited.
+# load_completed_courses above (v_completed_courses, best grade of any attempt)
+# is kept unchanged for the dashboard and the admin route.
+
+_TRANSCRIPT_ROWS_SQL = f"""
+SELECT t.course_id, t.course_code, t.course_title, t.sub_type, t.grade,
+       t.credits, t.term_id, t.term_order, t.enrollment_id,
+       t.is_passing, t.is_latest_attempt,
+       {in_progress_credit_sql("t")} AS in_progress
+FROM v_transcript t
+WHERE t.student_id = $1
+ORDER BY t.term_order, t.enrollment_id
+"""
+
+
+@dataclass(frozen=True)
+class TranscriptRow:
+    """One ``v_transcript`` row; the view decides passing and latest attempt."""
+
+    course_id: int
+    code: str
+    title: str
+    sub_type: str
+    grade: str | None
+    credits: Decimal
+    term_id: str
+    term_order: int
+    enrollment_id: int
+    is_passing: bool
+    is_latest_attempt: bool
+    in_progress: bool  # grade IS NULL AND credits > 0 (app.db.credit_rules)
+    is_stub: bool = False
+
+
+def classify_transcript(
+    rows: Sequence[TranscriptRow],
+) -> tuple[list[CompletedCourse], list[InProgressCourse]]:
+    """Split transcript rows into completed and in-progress courses (pure).
+
+    Repeat replacement is NOT recomputed here: ``is_latest_attempt`` and
+    ``is_passing`` come from ``v_transcript``. This only applies the rules in
+    the comment block above. ``identities`` are left empty; the loader fills
+    them from ``course_codes``.
+    """
+    has_credit: dict[int, bool] = {}
+    for row in rows:
+        has_credit[row.course_id] = has_credit.get(row.course_id, False) or (
+            row.credits > ZERO
+        )
+
+    # Latest passing row per (course, component).
+    components: dict[tuple[int, str], TranscriptRow] = {}
+    for row in rows:
+        if not (row.is_passing and row.is_latest_attempt):
+            continue
+        if row.credits <= ZERO and has_credit[row.course_id]:
+            continue  # a 0-credit lab cannot complete a credit-bearing course
+        key = (row.course_id, row.sub_type)
+        best = components.get(key)
+        if best is None or (row.term_order, row.enrollment_id) > (
+            best.term_order,
+            best.enrollment_id,
+        ):
+            components[key] = row
+
+    by_course: dict[int, list[TranscriptRow]] = {}
+    for row in components.values():
+        by_course.setdefault(row.course_id, []).append(row)
+
+    completed: list[CompletedCourse] = []
+    for course_id, parts in sorted(by_course.items()):
+        # The grade shown is the biggest component's (the lecture), latest first.
+        main = max(parts, key=lambda r: (r.credits, r.term_order, r.enrollment_id))
+        completed.append(
+            CompletedCourse(
+                course_id=course_id,
+                code=main.code,
+                grade=main.grade,
+                credits=sum((r.credits for r in parts), ZERO),
+                is_stub=main.is_stub,
+            )
+        )
+
+    totals: dict[tuple[int, str], list[TranscriptRow]] = {}
+    for row in rows:
+        if row.in_progress:
+            totals.setdefault((row.course_id, row.term_id), []).append(row)
+    in_progress = [
+        InProgressCourse(
+            course_id=course_id,
+            code=parts[0].code,
+            title=parts[0].title,
+            credits=sum((r.credits for r in parts), ZERO),
+            term_id=term_id,
+        )
+        for (course_id, term_id), parts in totals.items()
+    ]
+    in_progress.sort(key=lambda c: (c.term_id, c.code))
+    return completed, in_progress
+
+
+_NORMALISE = "lower(btrim(regexp_replace(COALESCE({col}, ''), '\\s+', ' ', 'g')))"
+
+_PLAN_FOR_STUDENT_SQL = f"""
+SELECT m.program_code, m.track, m.catalog_year
+FROM students s
+JOIN student_plan_map m
+  ON m.program_text = {_NORMALISE.format(col="s.program")}
+ AND m.major_text IN ({_NORMALISE.format(col="s.major")}, '')
+WHERE s.student_id = $1
+ORDER BY (m.major_text = '') ASC
+LIMIT 1
+"""
+
+PLAN_NOT_AVAILABLE: Literal["plan_not_available"] = "plan_not_available"
+PlanNotAvailable = Literal["plan_not_available"]
+
+
+async def _add_identities(
+    pool: Any, completed: list[CompletedCourse]
+) -> list[CompletedCourse]:
+    if not completed:
+        return []
+    codes = await pool.fetch(
+        "SELECT course_id, code FROM course_codes WHERE course_id = ANY($1::bigint[])",
+        [c.course_id for c in completed],
+    )
+    codes_by_id: dict[int, list[str]] = {}
+    for row in codes:
+        codes_by_id.setdefault(row["course_id"], []).append(row["code"])
+    return [
+        replace(
+            c,
+            identities=tuple(
+                sorted(
+                    {
+                        course_identity(c.code),
+                        *(course_identity(x) for x in codes_by_id.get(c.course_id, [])),
+                    }
+                )
+            ),
+        )
+        for c in completed
+    ]
+
+
+async def load_transcript_courses(
+    pool: Any, student_id: int
+) -> tuple[list[CompletedCourse], list[InProgressCourse]]:
+    """Completed and in-progress courses under the transcript (7.10) rules."""
+    rows = await pool.fetch(_TRANSCRIPT_ROWS_SQL, student_id)
+    stubs = {
+        r["course_id"]
+        for r in await pool.fetch(
+            "SELECT course_id FROM courses "
+            "WHERE is_stub AND course_id = ANY($1::bigint[])",
+            list({row["course_id"] for row in rows}),
+        )
+    }
+    parsed = [
+        TranscriptRow(
+            course_id=row["course_id"],
+            code=row["course_code"],
+            title=row["course_title"],
+            sub_type=row["sub_type"],
+            grade=row["grade"],
+            credits=Decimal(row["credits"]),
+            term_id=row["term_id"],
+            term_order=row["term_order"],
+            enrollment_id=row["enrollment_id"],
+            is_passing=bool(row["is_passing"]),
+            is_latest_attempt=bool(row["is_latest_attempt"]),
+            in_progress=bool(row["in_progress"]),
+            is_stub=row["course_id"] in stubs,
+        )
+        for row in rows
+    ]
+    completed, in_progress = classify_transcript(parsed)
+    return await _add_identities(pool, completed), in_progress
+
+
+async def resolve_student_plan(
+    pool: Any, student_id: int
+) -> tuple[str, str, str | None] | None:
+    """``(program_code, track, catalog_year)`` from ``student_plan_map``, or None."""
+    row = await pool.fetchrow(_PLAN_FOR_STUDENT_SQL, student_id)
+    if row is None:
+        return None
+    return row["program_code"], row["track"], row["catalog_year"]
+
+
+async def load_student_audit(
+    pool: Any, student_id: int
+) -> DegreeAudit | PlanNotAvailable | None:
+    """Audit for one student through the plan map.
+
+    Returns ``None`` when the student does not exist and
+    :data:`PLAN_NOT_AVAILABLE` when the curriculum is not mapped or the mapped
+    plan is not loaded. Never guesses a plan.
+    """
+    exists = await pool.fetchval(
+        "SELECT 1 FROM students WHERE student_id = $1", student_id
+    )
+    if exists is None:
+        return None
+    key = await resolve_student_plan(pool, student_id)
+    if key is None:
+        return PLAN_NOT_AVAILABLE
+    program_code, track, catalog_year = key
+    loaded = await load_plan(pool, program_code, track=track, catalog_year=catalog_year)
+    if loaded is None:
+        return PLAN_NOT_AVAILABLE
+    plan, requirements = loaded
+    completed, in_progress = await load_transcript_courses(pool, student_id)
+    return evaluate_audit(
+        requirements,
+        completed,
+        student_id=student_id,
+        program_code=plan["program_code"],
+        track=plan["track"],
+        catalog_year=plan["catalog_year"],
+        total_required=Decimal(plan["total_credits"]),
+        in_progress=in_progress,
     )
