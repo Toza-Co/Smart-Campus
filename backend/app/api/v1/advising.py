@@ -89,7 +89,9 @@ async def eligibility(
 async def degree_audit(
     student_id: int,
     program: str = Query(..., description="Program code, for example CS."),
-    track: str | None = Query(None, description="Plan track; newest if omitted."),
+    track: str | None = Query(
+        None, description="Plan track; the general plan if omitted."
+    ),
     catalog_year: str | None = Query(
         None, description="Catalog year; newest if omitted."
     ),

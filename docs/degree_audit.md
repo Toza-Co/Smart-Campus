@@ -35,6 +35,7 @@ row.
 | Artificial Intelligence | any | `AI` / `general` |
 | Biomedical Informatics | any | `BMD` / `general` |
 | Cybersecurity | any | `CSEC` / `general` |
+| Computer Science | none, or one that names no track | `CS` / `general` (shared core) |
 | Computer Science | Data Engineering | `CS` / `data_engineering` |
 | Computer Science | Media Informatics | `CS` / `media_informatics` |
 | Computer Science | Software Engineering | `CS` / `software_engineering` |
@@ -42,11 +43,40 @@ row.
 
 The catalog year is the newest loaded for that program and track.
 
-Computer Science has four track plans and no general plan, so a CS student
-whose major does not name a track is **not mapped**. Students loaded from the
-records export have no `program` or `major` at all (the export has only a
-curriculum), so they are not mapped either. Both get "plan not available"
-until the track or program is recorded; the audit never guesses a plan.
+### Computer Science with no major
+
+Computer Science has four track plans. A CS student whose major does not name
+a track gets the **CS shared core** (`CS` / `general`): the requirements every
+track has in common, 123 credits for the 2025 bylaws (138 minus the track's
+"Compulsory: 6" and its 9-credit track pool). The track is never guessed. The
+response carries this warning:
+
+> No track is recorded for your major, so this audit covers only the
+> requirements shared by every track of your program. Track courses are not
+> included; ask your academic adviser to record your track.
+
+Track courses the student already took show up in `unused_courses`.
+
+The shared-core plan is written by the plan loader with `--core-plan general`.
+Load the CS plan with it, or CS students without a track get
+"plan not available":
+
+```bash
+python -m app.ingestion.load_academic_plan -i <cs bylaws markdown> --program CS \
+    --program-name "Computer Science" --catalog-year 2025-2026 \
+    --pages 24-28 --shared-pages 24-25,28 --core-plan general
+```
+
+The same default applies everywhere a CS plan is picked without a track:
+
+- the admin route without `track` uses `general` when it exists;
+- the dashboard already prefers a `general` plan.
+
+Eligible courses still uses its own choice (the first track by name).
+
+Students loaded from the records export have no `program` or `major` at all
+(the export has only a curriculum), so they are not mapped and get
+"plan not available" until the program is recorded.
 
 ## Plan not available
 

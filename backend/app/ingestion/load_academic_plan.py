@@ -67,6 +67,8 @@ Table parsing
 Plans and validation (pure)
     iter_reqs            flatten a requirement tree (parents and child pools)
     plans_by_track       copy shared requirements into every track plan
+    core_plan            the shared requirements alone (--core-plan), for
+                         students whose track is not recorded
     merge_catalog_courses add prerequisite courses found only on --catalog-pages
     resolve_prereqs      apply the --missing policy (stub / skip / fail) for
                          prerequisite codes absent from the catalog
@@ -1256,6 +1258,18 @@ def plans_by_track(plan: ParsedPlan, default_track: str) -> dict[str, list[Req]]
     return {track: shared + reqs for track, reqs in per_track.items()}
 
 
+def core_plan(plan: ParsedPlan) -> list[Req]:
+    """Requirements shared by every track, or ``[]`` when there are no tracks.
+
+    Loaded as an extra plan (``--core-plan``) so a student whose track is not
+    recorded is audited against what every track requires, without guessing
+    the track. A document without track titles already has one plan.
+    """
+    if not any(table.track is not None for table in plan.tables):
+        return []
+    return [req for table in plan.tables if table.track is None for req in table.reqs]
+
+
 def merge_catalog_courses(plan: ParsedPlan, catalog: ParsedPlan) -> list[str]:
     """Copy prerequisite courses that only exist on ``--catalog-pages``.
 
@@ -1526,6 +1540,7 @@ async def load_into_db(
     default_track: str,
     total_credits_override: Decimal | None,
     prune_plans: bool = False,
+    core_track: str | None = None,
 ) -> dict[str, int]:
     counts = {
         "courses": 0,
@@ -1539,6 +1554,18 @@ async def load_into_db(
         "pruned_plans": 0,
     }
     by_track = plans_by_track(plan, default_track)
+    core_tracks: set[str] = set()
+    if core_track:
+        core = core_plan(plan)
+        if core_track in by_track:
+            plan.issue(
+                "error",
+                f"track {core_track}",
+                "--core-plan name is already a track, core plan skipped",
+            )
+        elif core:
+            by_track[core_track] = core
+            core_tracks.add(core_track)
     source = plan.source_file or None
     aliases = alias_map()
     specs = [
@@ -1673,8 +1700,13 @@ async def load_into_db(
             )
             written_keys: list[tuple[str, str]] = []
             for track, reqs in by_track.items():
-                total = total_credits_override or sum(
-                    (r.credits for r in reqs), Decimal(0)
+                computed = sum((r.credits for r in reqs), Decimal(0))
+                # The override is the full degree total; never apply it to
+                # the shared-core plan, which is smaller by design.
+                total = (
+                    computed
+                    if track in core_tracks
+                    else total_credits_override or computed
                 )
                 if total <= 0:
                     plan.issue(
@@ -1795,6 +1827,14 @@ def build_parser() -> argparse.ArgumentParser:
         "(removed tracks or catalog years).",
     )
     p.add_argument(
+        "--core-plan",
+        metavar="TRACK",
+        default=None,
+        help="Also write a plan with only the requirements shared by every "
+        "track, under this track slug (for example general). Used for "
+        "students whose track is not recorded.",
+    )
+    p.add_argument(
         "--report", type=Path, default=None, help="Write a JSON report here."
     )
     return p
@@ -1889,6 +1929,7 @@ async def _run(args: argparse.Namespace) -> int:
                 default_track=args.default_track,
                 total_credits_override=args.total_credits,
                 prune_plans=args.prune_plans,
+                core_track=args.core_plan,
             )
         except ValueError as exc:
             logger.error("%s", exc)

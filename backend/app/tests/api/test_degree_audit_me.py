@@ -12,6 +12,11 @@ tables (bylaws pages 24-28, Article 36), not copied from the code's output:
     Mathematics 18 (MATH 120 placement + six 3-credit courses)   ECEN 111 3
     Compulsory 38   Compulsory 27   Training and Graduation Project 12
     Compulsory 6    Software Engineering Track pool 9          total 138
+
+The plan is loaded with ``--core-plan general`` as well, so a Computer Science
+student with no track recorded is audited against the shared core: the ten
+requirements above without "Compulsory: 6" (track specific) and the track
+pool, 138 - 6 - 9 = 123 credits.
 """
 
 from __future__ import annotations
@@ -42,6 +47,7 @@ from app.main import create_app
 from app.schemas.degree_audit import PLAN_NOT_AVAILABLE_MESSAGE
 from app.seeds.demo_data import DEMO_STUDENT_SPECS, demo_email
 from app.seeds.seed_demo import seed_database
+from app.services.degree_audit import CORE_PLAN_WARNING
 
 pytestmark = pytest.mark.asyncio
 
@@ -91,6 +97,7 @@ async def audit_pool() -> AsyncIterator[asyncpg.Pool]:
         catalog_year="2025-2026",
         default_track="general",
         total_credits_override=None,
+        core_track="general",
     )
     await seed_database(pool)
     try:
@@ -161,6 +168,7 @@ async def test_salma_complete_plan_is_satisfied(audit_pool: asyncpg.Pool) -> Non
     _others_satisfied(body)
     assert body["unused_courses"] == []
     assert body["in_progress"] == []
+    assert CORE_PLAN_WARNING not in body["warnings"]
     english = _req(body, ENGLISH)
     assert english["earned_credits"] == 6
     assert sorted(c["code"] for c in english["used_courses"]) == [
@@ -274,20 +282,128 @@ async def test_every_requirement_row_has_an_article(audit_pool: asyncpg.Pool) ->
 # --------------------------------------------------------------------------- #
 # 11. No plan for the curriculum
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize(
-    "key",
-    ["mariam_adly", "layla_hassan"],
-    ids=["program-without-plan", "cs-without-track"],
-)
 async def test_unmapped_curriculum_is_plan_not_available(
-    audit_pool: asyncpg.Pool, key: str
+    audit_pool: asyncpg.Pool,
 ) -> None:
-    status, body, _ = await _audit(audit_pool, key)
+    status, body, _ = await _audit(audit_pool, "mariam_adly")
     assert status == 200
     assert body == {
         "status": "plan_not_available",
         "message": PLAN_NOT_AVAILABLE_MESSAGE,
     }
+
+
+# --------------------------------------------------------------------------- #
+# 11b. Computer Science with no major: the CS shared core, on every endpoint
+# --------------------------------------------------------------------------- #
+CORE_REQUIREMENTS = {
+    ENGLISH,
+    HUMANITIES,
+    "Social Sciences",
+    "Social Science",
+    PHYSICS,
+    MATHEMATICS,
+    "Electrical and Computer Engineering",
+    CORE_38,
+    "Compulsory: 27 credit hours",
+    PROJECT,
+}
+# Salma's Software Engineering-only courses (bylaws p. 27), 3 credits each
+SE_ONLY = ["CSC 422", "CSC 423", "CSC 424", "CSC 426", "CSC 427"]
+
+
+async def _set_major(pool: asyncpg.Pool, key: str, major: str | None) -> None:
+    await pool.execute(
+        "UPDATE students SET major = $2 WHERE student_id = $1",
+        SPEC[key].student_id,
+        major,
+    )
+
+
+@pytest.mark.parametrize(
+    "major",
+    [None, "", "  ", "Computer Science"],
+    ids=["null", "empty", "blank", "no-track"],
+)
+async def test_me_no_major_defaults_to_cs_shared_core(
+    audit_pool: asyncpg.Pool, major: str | None
+) -> None:
+    await _set_major(audit_pool, "salma_fawzy", major)
+    status, body, _ = await _audit(audit_pool, "salma_fawzy")
+    assert status == 200
+    assert body["program_code"] == "CS"
+    assert body["track"] == "general"
+    assert body["catalog_year"] == "2025-2026"
+    assert {r["name"] for r in body["requirements"]} == CORE_REQUIREMENTS
+    assert body["total_required"] == 123
+    assert body["total_earned"] == 123
+    assert body["total_missing"] == 0
+    assert body["status"] == "satisfied"
+    _others_satisfied(body)
+    assert sorted(c["code"] for c in body["unused_courses"]) == SE_ONLY
+    assert body["warnings"] == [CORE_PLAN_WARNING]
+
+
+async def test_me_no_major_demo_student_gets_the_shared_core(
+    audit_pool: asyncpg.Pool,
+) -> None:
+    """Layla (990000001) is a CS demo student with no major recorded."""
+    _, body, _ = await _audit(audit_pool, "layla_hassan")
+    assert body["status"] != "plan_not_available"
+    assert body["track"] == "general"
+    assert body["total_required"] == 123
+    assert CORE_PLAN_WARNING in body["warnings"]
+
+
+async def test_admin_route_without_track_uses_cs_shared_core(
+    audit_pool: asyncpg.Pool,
+) -> None:
+    sid = SPEC["salma_fawzy"].student_id
+    async with AsyncClient(
+        transport=ASGITransport(app=_app(audit_pool, dev=True)), base_url="http://t"
+    ) as client:
+        res = await client.get(
+            f"/api/v1/advising/students/{sid}/degree-audit",
+            params={"program": "CS"},
+            headers={"X-Admin-Email": demo_email("admin")},
+        )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["track"] == "general"
+    assert body["total_required"] == 123
+    assert body["total_earned"] == 123
+    assert body["status"] == "satisfied"
+
+
+async def test_dashboard_no_major_uses_cs_shared_core(
+    audit_pool: asyncpg.Pool,
+) -> None:
+    await _set_major(audit_pool, "salma_fawzy", None)
+    async with AsyncClient(
+        transport=ASGITransport(app=_app(audit_pool, student_key="salma_fawzy")),
+        base_url="http://t",
+    ) as client:
+        res = await client.get("/api/v1/students/me/dashboard")
+    assert res.status_code == 200
+    progress = res.json()["degree_progress"]
+    assert progress["available"] is True
+    assert progress["program_code"] == "CS"
+    assert progress["total_required_credits"] == 123
+    assert progress["total_earned_credits"] == 123
+
+
+async def test_eligible_courses_no_major_still_has_a_plan(
+    audit_pool: asyncpg.Pool,
+) -> None:
+    """Eligible courses keeps its own plan choice (see the PR notes)."""
+    await _set_major(audit_pool, "salma_fawzy", None)
+    async with AsyncClient(
+        transport=ASGITransport(app=_app(audit_pool, student_key="salma_fawzy")),
+        base_url="http://t",
+    ) as client:
+        res = await client.get("/api/v1/students/me/eligible-courses")
+    assert res.status_code == 200
+    assert res.json()["plan_available"] is True
 
 
 # --------------------------------------------------------------------------- #

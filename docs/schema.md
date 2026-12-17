@@ -213,7 +213,7 @@ Prerequisite rules use **conjunctive normal form**: every group of a course must
   - `program_code TEXT NOT NULL`, `track TEXT NOT NULL DEFAULT 'general'`, `catalog_year TEXT` (`NULL` = newest), `note TEXT`. Plain text, no foreign key, so the map can exist before plans are loaded.
   - `PRIMARY KEY (program_text, major_text)`.
   - Lookup: exact `(program, major)` first, then `(program, '')`. No match, or a mapped plan that is not loaded, gives `plan_not_available`.
-  - Seed rows: Artificial Intelligence → `AI/general`, Biomedical Informatics → `BMD/general`, Cybersecurity → `CSEC/general`, Computer Science + major Data Engineering / Media Informatics / Software Engineering / Quantum Computing → the matching CS track. Computer Science without a track major is deliberately unmapped.
+  - Seed rows: Artificial Intelligence → `AI/general`, Biomedical Informatics → `BMD/general`, Cybersecurity → `CSEC/general`, Computer Science + major Data Engineering / Media Informatics / Software Engineering / Quantum Computing → the matching CS track. Computer Science with no major (or a major that names no track) → `CS/general`, the shared core the loader writes with `--core-plan general`.
 
 ---
 

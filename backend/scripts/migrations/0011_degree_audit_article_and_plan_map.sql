@@ -17,9 +17,12 @@
 --    program_code / track / catalog_year are plain text (no foreign key) so the
 --    map can exist before the plans are loaded; catalog_year NULL = newest.
 --
---    Computer Science has four track plans and no 'general' plan, so it is
---    mapped only when the major names the track. A CS student without a track
---    gets "plan not available" rather than a guessed track.
+--    Computer Science has four track plans. A CS student whose major names a
+--    track gets that track's plan. Any other CS student (no major, or a major
+--    that names no track) defaults to CS 'general': the shared core that every
+--    track requires, written by the plan loader with --core-plan general. The
+--    track is never guessed; the audit warns that track courses are not
+--    included.
 --
 -- Numbered 0011 because the Teams Q&A work adds 0010_knowledge_source_type.sql;
 -- the runner refuses a new file that sorts before an applied one.
@@ -49,6 +52,7 @@ INSERT INTO student_plan_map (program_text, major_text, program_code, track, not
     ('artificial intelligence', '', 'AI',   'general', 'single plan'),
     ('biomedical informatics',  '', 'BMD',  'general', 'single plan'),
     ('cybersecurity',           '', 'CSEC', 'general', 'single plan'),
+    ('computer science', '', 'CS', 'general', 'no track recorded: shared core only'),
     ('computer science', 'data engineering',     'CS', 'data_engineering',     'CS track'),
     ('computer science', 'media informatics',    'CS', 'media_informatics',    'CS track'),
     ('computer science', 'software engineering', 'CS', 'software_engineering', 'CS track'),

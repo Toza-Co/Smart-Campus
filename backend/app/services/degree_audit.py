@@ -494,7 +494,9 @@ async def load_plan(
 ) -> tuple[dict[str, Any], list[Requirement]] | None:
     """Load one plan and its requirement tree.
 
-    Without ``track``/``catalog_year`` the newest plan of the program wins.
+    Without ``catalog_year`` the newest catalog year wins. Without ``track``
+    the ``general`` plan wins (for Computer Science that is the shared core
+    written with ``--core-plan general``), then the first track by name.
     Returns ``None`` when the program or plan does not exist.
     """
     plan = await pool.fetchrow(
@@ -506,7 +508,8 @@ async def load_plan(
         WHERE p.code = $1
           AND ($2::text IS NULL OR dp.track = $2)
           AND ($3::text IS NULL OR dp.catalog_year = $3)
-        ORDER BY dp.catalog_year DESC, dp.track, dp.plan_id DESC
+        ORDER BY dp.catalog_year DESC, (dp.track = 'general') DESC, dp.track,
+                 dp.plan_id DESC
         LIMIT 1
         """,
         program_code,
@@ -813,6 +816,21 @@ LIMIT 1
 PLAN_NOT_AVAILABLE: Literal["plan_not_available"] = "plan_not_available"
 PlanNotAvailable = Literal["plan_not_available"]
 
+CORE_PLAN_WARNING = (
+    "No track is recorded for your major, so this audit covers only the "
+    "requirements shared by every track of your program. Track courses are "
+    "not included; ask your academic adviser to record your track."
+)
+
+_HAS_TRACK_PLANS_SQL = """
+SELECT EXISTS (
+    SELECT 1
+    FROM degree_plans dp
+    JOIN programs p ON p.program_id = dp.program_id
+    WHERE p.code = $1 AND dp.catalog_year = $2 AND dp.track <> $3
+)
+"""
+
 
 async def _add_identities(
     pool: Any, completed: list[CompletedCourse]
@@ -910,7 +928,7 @@ async def load_student_audit(
         return PLAN_NOT_AVAILABLE
     plan, requirements = loaded
     completed, in_progress = await load_transcript_courses(pool, student_id)
-    return evaluate_audit(
+    audit = evaluate_audit(
         requirements,
         completed,
         student_id=student_id,
@@ -920,3 +938,10 @@ async def load_student_audit(
         total_required=Decimal(plan["total_credits"]),
         in_progress=in_progress,
     )
+    # A 'general' plan next to track plans is the shared core (--core-plan):
+    # say so, the track courses are not in it.
+    if plan["track"] == "general" and await pool.fetchval(
+        _HAS_TRACK_PLANS_SQL, plan["program_code"], plan["catalog_year"], "general"
+    ):
+        audit.warnings.append(CORE_PLAN_WARNING)
+    return audit
