@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Sequence, Union, cast
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union, cast
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -89,6 +89,42 @@ LIMIT $2
 """
 
 
+_FIND_USER_FOR_STUDENT_SQL = """
+SELECT id
+FROM users
+WHERE student_id = $1
+"""
+
+# Keyset pagination, oldest first; (created_at, id) breaks ties deterministically.
+# Served by idx_chat_messages_session_created (session_id, created_at).
+_LIST_MESSAGES_SQL = """
+SELECT id, session_id, role, content, citations, prompt_version, token_count,
+       latency_ms, created_at
+FROM chat_messages
+WHERE session_id = $1
+  AND role IN ('user', 'assistant')
+  AND ($2::timestamptz IS NULL OR (created_at, id) > ($2::timestamptz, $3::uuid))
+ORDER BY created_at, id
+LIMIT $4
+"""
+
+MessageCursor = Tuple[datetime, UUID]
+
+
+def _decode_citations(raw: Any) -> List[Any]:
+    """jsonb ``citations`` as a Python list; anything else becomes ``[]``.
+
+    Items are not checked here; :func:`citations_from_stored` converts them.
+    """
+    value = raw
+    if isinstance(raw, (str, bytes)):
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            return []
+    return list(value) if isinstance(value, list) else []
+
+
 def _resolve_session_domain(domain: Optional[ChatDomain]) -> SessionDomain:
     """Map an optional request domain to a valid ``chat_sessions.domain`` value."""
     if domain in ("advising", "internships"):
@@ -99,15 +135,19 @@ def _resolve_session_domain(domain: Optional[ChatDomain]) -> SessionDomain:
 def _normalize_citations(
     citations: Optional[Sequence[Union[Citation, Dict[str, Any]]]],
 ) -> List[Dict[str, Any]]:
-    """Convert citations into plain JSON-serializable dictionaries."""
+    """Store citations in the shared :class:`Citation` shape (Task 7.8).
+
+    Dicts are validated through :class:`Citation`, so only the official shape
+    is ever written; the dump matches the ``citations`` SSE payload exactly.
+    """
     if not citations:
         return []
     normalized: List[Dict[str, Any]] = []
     for item in citations:
-        if isinstance(item, Citation):
-            normalized.append(item.model_dump())
-        else:
-            normalized.append(dict(item))
+        citation = (
+            item if isinstance(item, Citation) else Citation.model_validate(dict(item))
+        )
+        normalized.append(citation.model_dump(mode="json"))
     return normalized
 
 
@@ -278,6 +318,46 @@ class AsyncpgChatRepository:
         except DB_UNAVAILABLE_ERRORS as exc:
             raise DatabaseUnavailableError() from exc
 
+    async def find_user_for_student(self, student_id: str) -> Optional[UUID]:
+        """``users.id`` linked to a 9-digit student ID (``users.student_id``)."""
+        try:
+            async with self._pool.acquire() as conn:
+                value = await conn.fetchval(_FIND_USER_FOR_STUDENT_SQL, int(student_id))
+        except DB_UNAVAILABLE_ERRORS as exc:
+            raise DatabaseUnavailableError() from exc
+        return cast(Optional[UUID], value)
+
+    async def list_messages(
+        self,
+        session_id: UUID,
+        *,
+        limit: int,
+        after: Optional[MessageCursor] = None,
+    ) -> List[MessageRecord]:
+        """``user``/``assistant`` messages, oldest first, after ``after``."""
+        after_at, after_id = after if after is not None else (None, None)
+        try:
+            async with self._pool.acquire() as conn:
+                rows = await conn.fetch(
+                    _LIST_MESSAGES_SQL, session_id, after_at, after_id, limit
+                )
+        except DB_UNAVAILABLE_ERRORS as exc:
+            raise DatabaseUnavailableError() from exc
+        return [
+            MessageRecord(
+                id=row["id"],
+                session_id=row["session_id"],
+                role=cast(MessageRole, row["role"]),
+                content=row["content"],
+                citations=_decode_citations(row["citations"]),
+                prompt_version=row["prompt_version"],
+                token_count=row["token_count"],
+                latency_ms=row["latency_ms"],
+                created_at=row["created_at"],
+            )
+            for row in rows
+        ]
+
 
 class InMemoryChatRepository:
     """In-memory :class:`ChatRepository` for fast, dependency-free unit tests."""
@@ -285,6 +365,8 @@ class InMemoryChatRepository:
     def __init__(self) -> None:
         self.sessions: Dict[UUID, SessionRecord] = {}
         self.messages: Dict[UUID, List[MessageRecord]] = {}
+        # 9-digit student ID -> users.id (stands in for users.student_id)
+        self.student_users: Dict[str, UUID] = {}
 
     async def create_session(
         self,
@@ -362,6 +444,28 @@ class InMemoryChatRepository:
                 created_at=existing.created_at,
                 last_message_at=datetime.now(timezone.utc),
             )
+
+    async def find_user_for_student(self, student_id: str) -> Optional[UUID]:
+        return self.student_users.get(student_id)
+
+    async def list_messages(
+        self,
+        session_id: UUID,
+        *,
+        limit: int,
+        after: Optional[MessageCursor] = None,
+    ) -> List[MessageRecord]:
+        rows = sorted(
+            (
+                m
+                for m in self.messages.get(session_id, [])
+                if m.role in ("user", "assistant")
+            ),
+            key=lambda m: (m.created_at, m.id),
+        )
+        if after is not None:
+            rows = [m for m in rows if (m.created_at, m.id) > after]
+        return rows[:limit]
 
     def get_messages(self, session_id: UUID) -> List[MessageRecord]:
         """Return a copy of all stored messages for ``session_id`` in order."""
