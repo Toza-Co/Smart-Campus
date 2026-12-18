@@ -274,6 +274,7 @@ class UserRecord:
     role: str
     faculty: str | None
     created_at: datetime
+    student_id: int | None = None  # users.student_id (0013): owns chat sessions
 
 
 @dataclass(frozen=True)
@@ -1336,6 +1337,7 @@ def build_demo_dataset(
                 role="student",
                 faculty=spec.department,
                 created_at=created_at,
+                student_id=spec.student_id,
             )
         )
 
