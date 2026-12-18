@@ -45,6 +45,7 @@ from app.prompts.internships import (
 from app.schemas.chat import Citation
 from app.services.chat.defaults import DefaultContextRetriever
 from app.services.chat.protocols import RetrievalFilters
+from app.services.embedding_client import EmbedderStatus
 from app.services.reranker import NoOpReranker
 from app.services.retrieval import RetrievalService
 from app.services.router.types import RoutingDecision
@@ -82,7 +83,9 @@ class BowEmbedder:
 
 
 class BowQueryEmbedder:
-    status = "ready"
+    @property
+    def status(self) -> EmbedderStatus:
+        return "ready"
 
     async def warmup(self) -> None:
         return None

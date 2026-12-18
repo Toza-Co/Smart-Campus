@@ -26,7 +26,7 @@ is used.
 # 1. Count what would be indexed and skipped (no model, no database).
 python scripts/teams_qa_ingest.py --input /secure/path/teams_qa.jsonl --dry-run
 
-# 2. Load (applies pending migrations first, including 0010).
+# 2. Load (applies pending migrations first, including 0012).
 python scripts/teams_qa_ingest.py --input /secure/path/teams_qa.jsonl
 
 # Delete every Teams Q&A row (no other row) and load again from scratch.

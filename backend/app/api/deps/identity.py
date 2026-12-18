@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Optional
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
@@ -69,3 +69,35 @@ async def get_current_student_id(
             status_code=401,
         )
     return normalize_student_id(x_student_id)
+
+
+async def require_admin(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_admin_email: Annotated[
+        Optional[str], Header(alias="X-Admin-Email", include_in_schema=False)
+    ] = None,
+) -> None:
+    """Allow only an admin user; reject everyone else, students included.
+
+    TODO(Task 7.9): replace with verified staff authentication. Until then, as
+    with ``X-Student-Id``, only ``AUTH_MODE == "dev"`` accepts a stand-in: the
+    ``X-Admin-Email`` header must match a ``users`` row with ``role = 'admin'``.
+    ``X-Student-Id`` never grants access. Outside dev mode every call gets 401.
+    The email is never logged or echoed.
+    """
+    if settings.AUTH_MODE != "dev" or not x_admin_email:
+        raise AppError(
+            "Authentication required.", code="unauthenticated", status_code=401
+        )
+    pool = getattr(request.app.state, "db_pool", None)
+    role = None
+    if pool is not None:
+        role = await pool.fetchval(
+            "SELECT role FROM users WHERE lower(email) = lower($1)",
+            x_admin_email.strip(),
+        )
+    if role != "admin":
+        raise AppError(
+            "Administrator access required.", code="forbidden", status_code=403
+        )

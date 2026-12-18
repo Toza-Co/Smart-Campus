@@ -67,6 +67,8 @@ Table parsing
 Plans and validation (pure)
     iter_reqs            flatten a requirement tree (parents and child pools)
     plans_by_track       copy shared requirements into every track plan
+    core_plan            the shared requirements alone (--core-plan), for
+                         students whose track is not recorded
     merge_catalog_courses add prerequisite courses found only on --catalog-pages
     resolve_prereqs      apply the --missing policy (stub / skip / fail) for
                          prerequisite codes absent from the catalog
@@ -175,6 +177,9 @@ _REVIEW_NOTES = {
 
 _FRONTMATTER_RE = re.compile(r"\A---\n.*?\n---\n\n?", re.DOTALL)
 _SOURCE_FILE_RE = re.compile(r"^source_file:\s*(.+)$", re.MULTILINE)
+# Article heading in the Arabic bylaws: "## مادة (36) ..." The PDF extraction
+# often mirrors the brackets, giving "مادة )36(", so either order is accepted.
+_ARTICLE_RE = re.compile(r"^#*\s*(?:ال)?مادة\s*[()]\s*(\d+)\s*[()]")
 _PAGE_RE = re.compile(r"<!--\s*Page\s+(\d+)")
 _COURSE_CODE_CELL_RE = re.compile(r"^([A-Z]{2,5})\s*(\d{3,4})$")
 _TEXT_ROW_RE = re.compile(r"^([A-Z]{2,5}\s*\d{3,4})\s+(.+)$")
@@ -270,6 +275,7 @@ class Req:
     header_credits: Decimal | None = None
     labeled: bool = True
     page: int | None = None
+    article: str | None = None  # bylaws article heading above the table, if any
     courses: list[str] = field(default_factory=list)
     credit_of: dict[str, Decimal] = field(default_factory=dict)
     placement_gated: set[str] = field(default_factory=set)
@@ -432,6 +438,7 @@ class _Scan:
     track_map: list[tuple[re.Pattern[str], str]]
     shared_pages: set[int]
     page: int | None = None
+    article: str | None = None  # last "مادة (N)" heading seen, on any page
     track: str | None = None
     seen_track: bool = False
     context: str = ""
@@ -535,6 +542,7 @@ class _Builder:
                     credits=n,
                     header_credits=n,
                     page=st.page,
+                    article=st.article,
                     track=st.table_track(),
                     section=self.title,
                 )
@@ -568,6 +576,7 @@ class _Builder:
 
     def _add_top(self, req: Req) -> None:
         req.page = self.st.page
+        req.article = self.st.article
         req.track = self.st.table_track()
         req.section = self.title
         self.reqs.append(req)
@@ -599,6 +608,7 @@ class _Builder:
             credits=slot.credits,
             pattern=slot,
             page=self.st.page,
+            article=self.st.article,
             track=self.st.table_track(),
             section=self.title,
         )
@@ -1190,6 +1200,11 @@ def parse_plan_markdown(
                 st.at_page_start = True
             i += 1
             continue
+        heading = _ARTICLE_RE.match(s)
+        if heading:
+            # Remembered even outside --pages: the article heading usually sits
+            # on an earlier page than the requirement tables it introduces.
+            st.article = heading.group(1)
         active = pages is None or (st.page is not None and st.page in pages)
         if s.startswith("|"):
             j = i
@@ -1241,6 +1256,18 @@ def plans_by_track(plan: ParsedPlan, default_track: str) -> dict[str, list[Req]]
     if not per_track:
         return {default_track: shared} if shared else {}
     return {track: shared + reqs for track, reqs in per_track.items()}
+
+
+def core_plan(plan: ParsedPlan) -> list[Req]:
+    """Requirements shared by every track, or ``[]`` when there are no tracks.
+
+    Loaded as an extra plan (``--core-plan``) so a student whose track is not
+    recorded is audited against what every track requires, without guessing
+    the track. A document without track titles already has one plan.
+    """
+    if not any(table.track is not None for table in plan.tables):
+        return []
+    return [req for table in plan.tables if table.track is None for req in table.reqs]
 
 
 def merge_catalog_courses(plan: ParsedPlan, catalog: ParsedPlan) -> list[str]:
@@ -1443,8 +1470,8 @@ def _missing_requirement_codes(
 _REQ_SQL = (
     "INSERT INTO degree_requirements "
     "(plan_id, category, name, rule_type, min_credits, parent_requirement_id, "
-    " source_file, source_page) "
-    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING requirement_id"
+    " source_file, source_page, article) "
+    "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING requirement_id"
 )
 
 
@@ -1467,6 +1494,7 @@ async def _write_req(
         parent_id,
         source_file,
         req.page,
+        req.article,
     )
     counts["requirements"] += 1
     if req.courses:
@@ -1512,6 +1540,7 @@ async def load_into_db(
     default_track: str,
     total_credits_override: Decimal | None,
     prune_plans: bool = False,
+    core_track: str | None = None,
 ) -> dict[str, int]:
     counts = {
         "courses": 0,
@@ -1525,6 +1554,18 @@ async def load_into_db(
         "pruned_plans": 0,
     }
     by_track = plans_by_track(plan, default_track)
+    core_tracks: set[str] = set()
+    if core_track:
+        core = core_plan(plan)
+        if core_track in by_track:
+            plan.issue(
+                "error",
+                f"track {core_track}",
+                "--core-plan name is already a track, core plan skipped",
+            )
+        elif core:
+            by_track[core_track] = core
+            core_tracks.add(core_track)
     source = plan.source_file or None
     aliases = alias_map()
     specs = [
@@ -1659,8 +1700,13 @@ async def load_into_db(
             )
             written_keys: list[tuple[str, str]] = []
             for track, reqs in by_track.items():
-                total = total_credits_override or sum(
-                    (r.credits for r in reqs), Decimal(0)
+                computed = sum((r.credits for r in reqs), Decimal(0))
+                # The override is the full degree total; never apply it to
+                # the shared-core plan, which is smaller by design.
+                total = (
+                    computed
+                    if track in core_tracks
+                    else total_credits_override or computed
                 )
                 if total <= 0:
                     plan.issue(
@@ -1781,6 +1827,14 @@ def build_parser() -> argparse.ArgumentParser:
         "(removed tracks or catalog years).",
     )
     p.add_argument(
+        "--core-plan",
+        metavar="TRACK",
+        default=None,
+        help="Also write a plan with only the requirements shared by every "
+        "track, under this track slug (for example general). Used for "
+        "students whose track is not recorded.",
+    )
+    p.add_argument(
         "--report", type=Path, default=None, help="Write a JSON report here."
     )
     return p
@@ -1875,6 +1929,7 @@ async def _run(args: argparse.Namespace) -> int:
                 default_track=args.default_track,
                 total_credits_override=args.total_credits,
                 prune_plans=args.prune_plans,
+                core_track=args.core_plan,
             )
         except ValueError as exc:
             logger.error("%s", exc)

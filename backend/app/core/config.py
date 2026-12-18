@@ -225,9 +225,15 @@ class Settings(BaseSettings):
         50, ge=1, description="Maximum allowed top_k per retrieval search request."
     )
     RETRIEVAL_EF_SEARCH: int = Field(
-        100,
+        10,
         ge=1,
-        description="pgvector hnsw.ef_search candidate pool size for retrieval.",
+        description=(
+            "pgvector hnsw.ef_search candidate pool size for retrieval. "
+            "See docs/retrieval_tuning.md: 10 is the smallest measured ef "
+            "reaching forced-HNSW recall@10 >= 0.95; on the 279-chunk dev "
+            "corpus the unforced planner prefers a sequential scan, so this "
+            "setting is inert until the corpus grows."
+        ),
     )
     RETRIEVAL_DENSE_MIN_SCORE: Optional[float] = Field(
         None,
@@ -574,6 +580,27 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"AUTH_MODE='dev' is forbidden when ENVIRONMENT={self.ENVIRONMENT!r}; "
                 "X-Student-Id header stand-in may only be used in development"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _require_llm_api_key(self) -> "Settings":
+        """A key-protected LLM endpoint needs LLM_API_KEY outside development.
+
+        The Colab server rejects requests without the shared key, so starting
+        without one would only break chat later. The ``fake`` provider needs no
+        key. Placeholder values are rejected in production by
+        :meth:`_enforce_production_safety`. The message never includes the value.
+        """
+        if (
+            self.LLM_PROVIDER == "openai_compatible"
+            and self.ENVIRONMENT in ("staging", "production")
+            and not self.LLM_API_KEY.get_secret_value()
+        ):
+            raise ValueError(
+                f"LLM_API_KEY is required when LLM_PROVIDER='openai_compatible' "
+                f"and ENVIRONMENT={self.ENVIRONMENT!r}; create it in the "
+                "Kubernetes Secret (see docs/llm_kubernetes.md)"
             )
         return self
 

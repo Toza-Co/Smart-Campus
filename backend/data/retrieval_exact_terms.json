@@ -1,0 +1,132 @@
+{
+  "exact_terms": [
+    {
+      "id": "code-comm401",
+      "query": "How many hours are required for COMM401?",
+      "domain": "internships",
+      "kind": "course_code",
+      "terms": ["COMM401", "COMM 401"],
+      "relevance_regex": "\\mCOMM\\s*401\\M"
+    },
+    {
+      "id": "code-csci490",
+      "query": "CSCI490 external course hours",
+      "domain": "internships",
+      "kind": "course_code",
+      "terms": ["CSCI490", "CSCI 490"],
+      "relevance_regex": "\\mCSCI\\s*490\\M"
+    },
+    {
+      "id": "code-ais390",
+      "query": "AIS390 external course requirements",
+      "domain": "internships",
+      "kind": "course_code",
+      "terms": ["AIS390", "AIS 390"],
+      "relevance_regex": "\\mAIS\\s*390\\M"
+    },
+    {
+      "id": "code-ais490",
+      "query": "AIS490 external course rules",
+      "domain": "internships",
+      "kind": "course_code",
+      "terms": ["AIS490", "AIS 490"],
+      "relevance_regex": "\\mAIS\\s*490\\M"
+    },
+    {
+      "id": "code-bmd490",
+      "query": "BMD490 external course hours",
+      "domain": "internships",
+      "kind": "course_code",
+      "terms": ["BMD490", "BMD 490"],
+      "relevance_regex": "\\mBMD\\s*490\\M"
+    },
+    {
+      "id": "code-csc204",
+      "query": "What are the prerequisites for CSC 204?",
+      "domain": "advising",
+      "kind": "course_code",
+      "terms": ["CSC 204", "CSC204"],
+      "relevance_regex": "\\mCSC\\s*204\\M"
+    },
+    {
+      "id": "code-math202-ar",
+      "query": "المتطلب السابق لمقرر MATH 202",
+      "domain": "advising",
+      "kind": "course_code",
+      "terms": ["MATH 202", "MATH202"],
+      "relevance_regex": "\\mMATH\\s*202\\M"
+    },
+    {
+      "id": "code-ais301",
+      "query": "AIS 301 Machine Learning prerequisites",
+      "domain": "advising",
+      "kind": "course_code",
+      "terms": ["AIS 301", "AIS301"],
+      "relevance_regex": "\\mAIS\\s*301\\M"
+    },
+    {
+      "id": "code-csec341",
+      "query": "CSEC 341 Network Security course details",
+      "domain": "advising",
+      "kind": "course_code",
+      "terms": ["CSEC 341", "CSEC341"],
+      "relevance_regex": "\\mCSEC\\s*341\\M"
+    },
+    {
+      "id": "code-csc381-ar",
+      "query": "ما هي متطلبات مقرر CSC 381؟",
+      "domain": "advising",
+      "kind": "course_code",
+      "terms": ["CSC 381", "CSC381"],
+      "relevance_regex": "\\mCSC\\s*381\\M"
+    },
+    {
+      "id": "article-1-ar",
+      "query": "ماذا تقول المادة 1 من اللائحة؟",
+      "domain": "advising",
+      "kind": "article",
+      "terms": ["مادة 1", "المادة 1", "مادة )1("],
+      "relevance_regex": "مادة\\s*[\\)\\(]?\\s*1\\s*[\\)\\(:]"
+    },
+    {
+      "id": "article-5-ar",
+      "query": "ماذا تنص المادة 5 من اللائحة؟",
+      "domain": "advising",
+      "kind": "article",
+      "terms": ["مادة 5", "المادة 5", "مادة )5("],
+      "relevance_regex": "مادة\\s*[\\)\\(]?\\s*5\\s*[\\)\\(:]"
+    },
+    {
+      "id": "article-11-ar",
+      "query": "ماذا تقول المادة 11 عن متطلبات الحصول على الدرجة؟",
+      "domain": "advising",
+      "kind": "article",
+      "terms": ["مادة 11", "المادة 11", "مادة )11("],
+      "relevance_regex": "مادة\\s*[\\)\\(]?\\s*11\\s*[\\)\\(:]"
+    },
+    {
+      "id": "article-15-ar",
+      "query": "ماذا تقول المادة 15 من اللائحة؟",
+      "domain": "advising",
+      "kind": "article",
+      "terms": ["مادة 15", "المادة 15", "مادة )15("],
+      "relevance_regex": "مادة\\s*[\\)\\(]?\\s*15\\s*[\\)\\(:]"
+    },
+    {
+      "id": "credits-138-ar",
+      "query": "كم ساعة معتمدة مطلوبة للتخرج؟",
+      "domain": "advising",
+      "kind": "numeric",
+      "terms": ["138"],
+      "relevance_regex": "\\m138\\M"
+    },
+    {
+      "id": "cgpa-2-00",
+      "query": "الحد الأدنى للمعدل التراكمي 2.00",
+      "domain": "advising",
+      "kind": "numeric",
+      "terms": ["2,00", "2.00"],
+      "relevance_regex": "2[.,]00"
+    }
+  ]
+}

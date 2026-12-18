@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 
+from app.api.deps.identity import require_admin
 from app.core.errors import AppError
 from app.db.session import get_db
 from app.services.degree_audit import load_audit
@@ -77,17 +78,28 @@ async def eligibility(
     }
 
 
-@router.get("/students/{student_id}/degree-audit")
+@router.get(
+    "/students/{student_id}/degree-audit",
+    dependencies=[Depends(require_admin)],
+    responses={
+        401: {"description": "Not authenticated as staff (`unauthenticated`)."},
+        403: {"description": "Caller is not an administrator (`forbidden`)."},
+    },
+)
 async def degree_audit(
     student_id: int,
     program: str = Query(..., description="Program code, for example CS."),
-    track: str | None = Query(None, description="Plan track; newest if omitted."),
+    track: str | None = Query(
+        None, description="Plan track; the general plan if omitted."
+    ),
     catalog_year: str | None = Query(
         None, description="Catalog year; newest if omitted."
     ),
     conn: Any = Depends(get_db),
 ) -> dict[str, Any]:
-    """Evaluate a student against one degree plan.
+    """Evaluate any student against one degree plan. Administrators only.
+
+    Students use ``GET /api/v1/students/me/degree-audit`` instead.
 
     ``status`` is ``satisfied``, ``partial``, ``unmet`` or ``review`` (a
     placement-gated course or another manual condition needs an adviser).
