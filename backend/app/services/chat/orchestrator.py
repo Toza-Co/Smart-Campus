@@ -118,6 +118,11 @@ class DefaultChatOrchestrator:
         turn_start = time.perf_counter()
         accumulated_parts: List[str] = []
         citations: List[Citation] = []
+        # Task 7.8: the stored list must equal what the client was sent. Set
+        # only after the ``citations`` event is handed to the consumer, so a
+        # turn that fails or is cancelled mid-stream stores [] (the client
+        # never saw that list).
+        streamed_citations: List[Citation] = []
         prompt_version: Optional[str] = getattr(
             self._prompt_builder, "prompt_version", PLACEHOLDER_PROMPT_VERSION
         )
@@ -293,6 +298,7 @@ class DefaultChatOrchestrator:
 
             full_text = "".join(accumulated_parts)
             yield CitationsEvent(citations=citations)
+            streamed_citations = citations
 
             latency_ms = max(0, int((time.perf_counter() - turn_start) * 1000.0))
             record = None
@@ -300,7 +306,7 @@ class DefaultChatOrchestrator:
                 record = await self._persist_turn_output(
                     turn=turn,
                     content=full_text,
-                    citations=citations,
+                    citations=streamed_citations,
                     prompt_version=prompt_version,
                     token_count=token_count,
                     latency_ms=latency_ms,
@@ -383,7 +389,7 @@ class DefaultChatOrchestrator:
                     await self._persist_turn_output(
                         turn=turn,
                         content=partial_text,
-                        citations=citations,
+                        citations=streamed_citations,
                         prompt_version=prompt_version,
                         token_count=token_count,
                         latency_ms=elapsed_ms,

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import List, Literal, Optional
+from datetime import datetime
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -61,10 +62,36 @@ class ChatRequest(BaseModel):
         return value
 
 
-class Citation(BaseModel):
-    """Source chunk citation returned in the ``citations`` SSE event and stored in DB."""
+CITATION_EXAMPLE: Dict[str, Any] = {
+    "index": 1,
+    "chunk_id": "cs_new_bylaws_25.md#0042",
+    "source_file": "cs_new_bylaws_25.md",
+    "section": "Article 15 > Graduation requirements",
+    "page_numbers": [12, 13],
+    "snippet": "Students must complete 138 credit hours to graduate ...",
+    "score": 0.8731,
+    "language": "en",
+}
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+
+class Citation(BaseModel):
+    """One source citation (Task 7.8): the single shared shape.
+
+    The same model is used for the live ``citations`` SSE event, the JSON
+    stored in ``chat_messages.citations`` and the reload response of
+    ``GET /api/v1/sessions/{session_id}/messages``. Field names are fixed: the
+    frontend and the Teams bot depend on them.
+
+    Unknown extra fields are ignored rather than rejected, so a later optional
+    field (for example citation verification, Task 3.10) does not break
+    readers of stored rows or clients generated from this schema.
+    """
+
+    model_config = ConfigDict(
+        extra="ignore",
+        frozen=True,
+        json_schema_extra={"examples": [CITATION_EXAMPLE]},
+    )
 
     index: int = Field(
         ...,
@@ -81,11 +108,23 @@ class Citation(BaseModel):
         default=None,
         description="1-based page numbers covered by the chunk, if available.",
     )
-    snippet: str = Field(
+    snippet: Optional[str] = Field(
         ...,
-        description="First ~300 characters of the chunk content.",
+        description=(
+            "First ~300 characters of the chunk content. Always set for live "
+            "citations; null only for a reloaded message stored in an older "
+            "shape that had no snippet."
+        ),
     )
-    score: float = Field(..., description="Cosine similarity score in [-1.0, 1.0].")
+    score: Optional[float] = Field(
+        ...,
+        description=(
+            "Retrieval score of the chunk (cosine similarity in [-1.0, 1.0], or "
+            "the reranker score when reranking is on). Always set for live "
+            "citations; null only for a reloaded message stored in an older "
+            "shape that had no score."
+        ),
+    )
     language: Optional[str] = Field(
         default=None,
         description="Detected chunk language ('ar', 'en', or 'mixed').",
@@ -207,3 +246,44 @@ class ErrorEventPayload(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     error: ErrorEventDetail
+
+
+SESSION_MESSAGES_DEFAULT_LIMIT = 50
+SESSION_MESSAGES_MAX_LIMIT = 200
+
+
+class SessionMessage(BaseModel):
+    """One message of a reloaded chat session (``user`` or ``assistant``)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: UUID = Field(..., description="Message id.")
+    role: Literal["user", "assistant"] = Field(..., description="Author role.")
+    content: str = Field(..., description="Message text as stored.")
+    created_at: datetime = Field(..., description="When the message was stored (UTC).")
+    citations: List[Citation] = Field(
+        default_factory=list,
+        description=(
+            "Sources of an assistant message, in the same shape and order as "
+            "the live ``citations`` SSE event. Always empty for user messages; "
+            "empty for a stored row that cannot be read."
+        ),
+    )
+
+
+class SessionMessagesResponse(BaseModel):
+    """One page of ``GET /api/v1/sessions/{session_id}/messages``."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    session_id: UUID = Field(..., description="The session these messages belong to.")
+    messages: List[SessionMessage] = Field(
+        ..., description="Messages in this page, oldest first."
+    )
+    next_cursor: Optional[str] = Field(
+        default=None,
+        description=(
+            "Opaque cursor for the next page; pass it back as ``cursor``. "
+            "``null`` on the last page."
+        ),
+    )
