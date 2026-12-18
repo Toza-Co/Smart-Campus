@@ -29,10 +29,11 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `0006_chat_persistence.sql` | Versioned | `users`, `chat_sessions`, `chat_messages`, `message_feedback` |
 | `0011_degree_audit_article_and_plan_map.sql` | Versioned | `degree_requirements.article`; `student_plan_map` (program/major → degree plan) with its seed rows |
 | `0012_knowledge_source_type.sql` | Versioned | `campus_knowledge.source_type`, `campus_knowledge.source_month`, `campus_knowledge_source_type_idx` (Task 2.16) |
+| `0013_user_student_link.sql` | Versioned | `users.student_id` (user → student link for chat session ownership, Task 7.8) |
 | `R001_grade_scale.sql` | Repeatable | Seeds and maintains the `grade_scale` policy rows |
 | `R002_views.sql` | Repeatable | Views `v_transcript`, `v_term_gpa`, `v_completed_courses` |
 
-> **Note on user-to-student linking:** linking authenticated `users` (`0006_chat_persistence.sql`) to `students(student_id)` (`0005_student_records.sql`) is intentionally deferred to authentication work. `users` deliberately has no `student_id` column yet.
+> **Note on user-to-student linking:** `0006_chat_persistence.sql` deferred this link to authentication work. Task 7.8 added it in `0013_user_student_link.sql` (`users.student_id`), because chat session ownership needs it before Task 7.9. Task 7.9 may keep or replace it.
 
 ---
 
@@ -504,6 +505,7 @@ erDiagram
         text role "NOT NULL CHECK (student, faculty, admin)"
         text faculty "NULL"
         timestamptz created_at "NOT NULL DEFAULT now()"
+        bigint student_id UK "NULL UNIQUE REFERENCES students (0013)"
     }
 
     chat_sessions {
@@ -547,6 +549,7 @@ Minimal user identity table required for conversation ownership.
 | `role` | `text` | `NOT NULL` | — | `CHECK (role IN ('student', 'faculty', 'admin'))` |
 | `faculty` | `text` | `NULL` | `NULL` | Optional faculty/school affiliation (e.g. `'ITCS'`) |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Account creation timestamp |
+| `student_id` | `bigint` | `NULL` | `NULL` | `UNIQUE`, `REFERENCES students(student_id) ON DELETE SET NULL` (`0013`). The student this user is; owns that student's chat sessions. `NULL` for staff, the anonymous chat user and unlinked users. Filled by the demo seed for demo students |
 
 **Future extension:** authentication work will extend this table once the login model is finalized. A `student_id` column is intentionally omitted here; the link to `students(student_id)` will be decided then.
 
@@ -568,7 +571,7 @@ Minimal user identity table required for conversation ownership.
 | `session_id` | `uuid` | `NOT NULL` | — | `REFERENCES chat_sessions(id) ON DELETE CASCADE` |
 | `role` | `text` | `NOT NULL` | — | `CHECK (role IN ('user', 'assistant', 'system'))` |
 | `content` | `text` | `NOT NULL` | — | Raw UTF-8 message body (Arabic, English, or mixed) |
-| `citations` | `jsonb` | `NOT NULL` | `'[]'::jsonb` | RAG source citation array, e.g. `[{"document": "cs_new_bylaws_25.md", "article": "Article 15", "page": 12, "chunk_id": "cs_new_bylaws_25.md#0042"}]` |
+| `citations` | `jsonb` | `NOT NULL` | `'[]'::jsonb` | Array of citations in the shared `Citation` shape, exactly as streamed (Task 7.8; see [chat_endpoint.md](chat_endpoint.md#citation-schema-shared-task-78)), e.g. `[{"index": 1, "chunk_id": "cs_new_bylaws_25.md#0042", "source_file": "cs_new_bylaws_25.md", "section": "Article 15", "page_numbers": [12], "snippet": "...", "score": 0.87, "language": "en"}]`. Older rows in the `{document, article, page, chunk_id}` shape (demo seed) are converted on read, not migrated |
 | `prompt_version` | `text` | `NULL` | `NULL` | Identifier of the system prompt template used |
 | `token_count` | `integer` | `NULL` | `NULL` | `CHECK (token_count IS NULL OR token_count >= 0)` |
 | `latency_ms` | `integer` | `NULL` | `NULL` | `CHECK (latency_ms IS NULL OR latency_ms >= 0)` |
