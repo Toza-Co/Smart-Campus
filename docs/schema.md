@@ -28,6 +28,7 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `0005_student_records.sql` | Versioned | `students`, `terms`, `enrollments`, `test_scores`, `term_summaries`, `sync_enrollment_transfer()` and `trg_enrollment_transfer` |
 | `0006_chat_persistence.sql` | Versioned | `users`, `chat_sessions`, `chat_messages`, `message_feedback` |
 | `0011_degree_audit_article_and_plan_map.sql` | Versioned | `degree_requirements.article`; `student_plan_map` (program/major → degree plan) with its seed rows |
+| `0012_knowledge_source_type.sql` | Versioned | `campus_knowledge.source_type`, `campus_knowledge.source_month`, `campus_knowledge_source_type_idx` (Task 2.16) |
 | `R001_grade_scale.sql` | Repeatable | Seeds and maintains the `grade_scale` policy rows |
 | `R002_views.sql` | Repeatable | Views `v_transcript`, `v_term_gpa`, `v_completed_courses` |
 
@@ -52,6 +53,8 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `language` | `text` | `NULL` | `NULL` | `'ar'`, `'en'`, or `'mixed'` |
 | `token_count` | `integer` | `NOT NULL` | — | Token count of `content` |
 | `embedding` | `vector(1024)` | `NOT NULL` | — | Dense `BAAI/bge-m3` embedding |
+| `source_type` | `text` | `NOT NULL` | `'document'` | `CHECK (source_type IN ('document', 'teams_qa'))`; `teams_qa` = past internship Q&A pair (0012, see [teams_qa_ingest.md](teams_qa_ingest.md)) |
+| `source_month` | `text` | `NULL` | `NULL` | `'YYYY-MM'` of a Teams Q&A pair; `NULL` for documents (0012) |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Insert timestamp |
 | `updated_at` | `timestamptz` | `NOT NULL` | `now()` | Last upsert timestamp |
 
@@ -62,6 +65,7 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `campus_knowledge_embedding_hnsw_idx` | HNSW | `embedding vector_cosine_ops` | Approximate nearest-neighbour cosine search (`m = 16`, `ef_construction = 64`) |
 | `campus_knowledge_domain_idx` | B-tree | `(domain)` | Domain-filtered knowledge retrieval |
 | `campus_knowledge_source_file_idx` | B-tree | `(source_file)` | Per-document reload and pruning |
+| `campus_knowledge_source_type_idx` | B-tree | `(source_type)` | Separate the document and Teams Q&A sources (0012) |
 
 ---
 

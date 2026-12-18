@@ -206,6 +206,14 @@ class DefaultContextRetriever:
             threshold = None
             dense_min_score = self._settings.RETRIEVAL_DENSE_MIN_SCORE
 
+        # Past internship Q&A (Task 2.16): requested on internships turns only;
+        # every other turn calls the search exactly as before.
+        teams_qa_kwargs: dict[str, Any] = {}
+        if decision.domain == "internships":
+            teams_qa_kwargs = {
+                "teams_qa_top_k": self._settings.TEAMS_QA_TOP_K,
+                "teams_qa_min_score": self._settings.TEAMS_QA_MIN_SCORE,
+            }
         try:
             search_res = await self._service.search_with_timings(
                 bounded_query,
@@ -214,6 +222,7 @@ class DefaultContextRetriever:
                 academic_year=filters.academic_year,
                 top_k=candidate_top_k,
                 min_score=dense_min_score,
+                **teams_qa_kwargs,
             )
             rerank_res = await active_reranker.rerank(
                 bounded_query,
@@ -231,7 +240,13 @@ class DefaultContextRetriever:
             raise RetrievalError() from exc
 
         self._last_rerank_result = rerank_res
-        if rerank_res.status == "not_found" or not rerank_res.chunks:
+        # Past Q&A pairs are reference text: added after the document chunks,
+        # never re-ranked against them and never replacing them.
+        qa_sources = list(getattr(search_res, "teams_qa_chunks", None) or [])
+        doc_sources = (
+            [] if rerank_res.status == "not_found" else list(rerank_res.chunks)
+        )
+        if not doc_sources and not qa_sources:
             fallback_answer = fallback_not_found_message(bounded_query)
             outcome = ContextRetrievalOutcome(
                 status="not_found",
@@ -247,7 +262,7 @@ class DefaultContextRetriever:
             outcome = ContextRetrievalOutcome(
                 status="ok",
                 answer=None,
-                sources=list(rerank_res.chunks),
+                sources=doc_sources + qa_sources,
                 candidate_count=rerank_res.candidate_count,
                 max_score=rerank_res.max_score,
                 threshold=rerank_res.threshold_applied,

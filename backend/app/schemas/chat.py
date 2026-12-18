@@ -94,6 +94,26 @@ class Citation(BaseModel):
     @classmethod
     def from_chunk(cls, index: int, chunk: RetrievedChunk) -> Citation:
         """Build a sanitized ``Citation`` from a :class:`RetrievedChunk`."""
+        from app.services.knowledge_sources import (
+            TEAMS_QA_LABEL,
+            is_teams_qa,
+            teams_qa_answer,
+            teams_qa_section,
+        )
+
+        if is_teams_qa(chunk):
+            # Past internship Q&A (Task 2.16): labelled as such, month only,
+            # and the snippet is the answer, never the past student's question.
+            return cls(
+                index=index,
+                chunk_id=chunk.chunk_id,
+                source_file=TEAMS_QA_LABEL,
+                section=teams_qa_section(getattr(chunk, "source_month", None)),
+                page_numbers=None,
+                snippet=teams_qa_answer(chunk.content)[:_SNIPPET_MAX_CHARS],
+                score=float(chunk.score),
+                language=chunk.language,
+            )
         section: str | None = chunk.section
         if section is None:
             hierarchy = getattr(chunk, "section_hierarchy", None)
