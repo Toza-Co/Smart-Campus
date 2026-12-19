@@ -243,7 +243,8 @@ class LocalQueryEmbedder:
         embedder = self._embedder
         if embedder is None or self._status != "ready":
             raise EmbedderNotReadyError()
-        logger.debug("embedding query (local): normalized_text=%r", normalized)
+        # Length only: the query is user text (chat, Teams bot) and is never logged.
+        logger.debug("embedding query (local): chars=%d", len(normalized))
 
         t0 = time.perf_counter()
         async with self._encode_lock:
@@ -290,7 +291,8 @@ class FakeQueryEmbedder:
     async def embed_query(self, text: str) -> list[float]:
         """Normalize ``text`` and return a deterministic vector."""
         normalized = prepare_query_text(text)
-        logger.debug("embedding query (fake): normalized_text=%r", normalized)
+        # Length only: the query is user text (chat, Teams bot) and is never logged.
+        logger.debug("embedding query (fake): chars=%d", len(normalized))
 
         t0 = time.perf_counter()
         vectors = self._embedder.embed([normalized])
