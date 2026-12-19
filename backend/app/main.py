@@ -50,6 +50,8 @@ CORS_ALLOWED_HEADERS: List[str] = [
     # Demo student-ID login (Task 7.15): sent only when AUTH_MODE=dev.
     "X-Student-Id",
 ]
+# Response headers the browser may read from JavaScript (cross-origin).
+CORS_EXPOSED_HEADERS: List[str] = ["X-Session-Id", "X-Request-ID"]
 
 
 @asynccontextmanager
@@ -135,6 +137,7 @@ def create_app() -> FastAPI:
         allow_credentials=CORS_ALLOW_CREDENTIALS,
         allow_methods=CORS_ALLOWED_METHODS,
         allow_headers=CORS_ALLOWED_HEADERS,
+        expose_headers=CORS_EXPOSED_HEADERS,
     )
 
     register_exception_handlers(application)

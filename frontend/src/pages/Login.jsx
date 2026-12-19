@@ -1,14 +1,80 @@
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
+
+import { useAuth } from "../context/AuthContext";
+import { apiRequest } from "../services/api";
+
+const STUDENT_ID_PATTERN = /^[0-9]{9}$/;
 
 export default function Login() {
+  const { isAuthenticated, login } = useAuth();
+  const navigate = useNavigate();
+  const [studentId, setStudentId] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  if (isAuthenticated) {
+    return <Navigate to="/academic-companion" replace />;
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const id = studentId.trim();
+
+    if (!STUDENT_ID_PATTERN.test(id)) {
+      setError("Enter your 9-digit student ID.");
+      return;
+    }
+
+    setSubmitting(true);
+    setError("");
+
+    // Demo login (backend AUTH_MODE=dev): checks that the student ID exists.
+    try {
+      await apiRequest("/auth/demo-login", {
+        method: "POST",
+        body: JSON.stringify({ student_id: id }),
+      });
+      login(id);
+      navigate("/academic-companion", { replace: true });
+    } catch (err) {
+      setError(
+        err?.code === "feature_disabled"
+          ? "Demo login is turned off on the server (AUTH_MODE must be dev)."
+          : err?.message || "Could not sign in. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <div className="auth-placeholder">
       <h1>Student Login</h1>
 
       <p>
-        Authentication will be connected to the main project's
-        backend. This page is a placeholder.
+        Temporary sign-in with your student ID. Full university
+        authentication will replace this later.
       </p>
+
+      <form onSubmit={handleSubmit} noValidate>
+        <input
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={9}
+          placeholder="9-digit student ID"
+          aria-label="Student ID"
+          value={studentId}
+          onChange={(event) => setStudentId(event.target.value)}
+        />
+
+        {error && <p role="alert">{error}</p>}
+
+        <button type="submit" className="btn btn-primary" disabled={submitting}>
+          {submitting ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
 
       <Link to="/register" className="text-link">
         Create an account

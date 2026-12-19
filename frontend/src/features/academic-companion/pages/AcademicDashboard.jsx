@@ -15,8 +15,9 @@ import {
 import AcademicInsights from "../components/AcademicInsights";
 
 import Card from "../../../components/ui/Card";
-import { student } from "../data/mockCourses";
+import { student as sampleStudent } from "../data/mockCourses";
 import { deadlines } from "../data/mockDeadlines";
+import useDashboard from "../hooks/useDashboard";
 
 const quickActions = [
   {
@@ -48,10 +49,25 @@ const suggestedQuestions = [
 
 export default function AcademicDashboard() {
   const navigate = useNavigate();
+  const { data: dashboard, loading, error } = useDashboard();
 
-  const progress = Math.round(
-    (student.completedCredits / student.requiredCredits) * 100
+  // Live numbers from GET /students/me/dashboard when signed in; otherwise the
+  // sample student. The degree's required credits are not served by the API yet.
+  const student = dashboard
+    ? {
+        ...sampleStudent,
+        name: null,
+        currentGPA: dashboard.gpa,
+        completedCredits: dashboard.earned_credits,
+      }
+    : sampleStudent;
+
+  const progress = Math.min(
+    100,
+    Math.round((student.completedCredits / student.requiredCredits) * 100)
   );
+  const gpaText =
+    student.currentGPA == null ? "N/A" : student.currentGPA.toFixed(2);
 
   return (
     <div className="academic-page dashboard-page">
@@ -63,13 +79,25 @@ export default function AcademicDashboard() {
         <div className="page-heading">
           <div>
             <p className="eyebrow">ACADEMIC COMPANION</p>
-            <h1>Welcome back, {student.name} 👋</h1>
+            <h1>Welcome back{student.name ? `, ${student.name}` : ""} 👋</h1>
             <p>Your personalized academic planning workspace.</p>
           </div>
 
-          <span className="demo-tag">Sample student data</span>
+          <span className="demo-tag">
+            {loading
+              ? "Loading your data…"
+              : dashboard
+                ? "Live student data"
+                : "Sample student data"}
+          </span>
         </div>
       </Reveal>
+      {error && (
+        <p role="alert" className="planner-notice">
+          Couldn&apos;t load your academic data ({error.message}). Showing
+          sample data.
+        </p>
+      )}
       <AcademicInsights student={student} deadlines={deadlines} />
       {/* Animated statistics cards */}
       <Reveal delay={0.1}>
@@ -80,8 +108,10 @@ export default function AcademicDashboard() {
             </div>
 
             <span>Current GPA</span>
-            <strong>{student.currentGPA.toFixed(2)}</strong>
-            <small>Illustrative GPA · 4.0 scale</small>
+            <strong>{gpaText}</strong>
+            <small>
+              {dashboard ? "Cumulative GPA · 4.0 scale" : "Illustrative GPA · 4.0 scale"}
+            </small>
           </Card>
 
           <Card className="stat-card ac-interactive-card">
@@ -92,7 +122,11 @@ export default function AcademicDashboard() {
             <span>Completed Credits</span>
             <strong>{student.completedCredits}</strong>
             <small>
-              of {student.requiredCredits} sample credits
+              of {student.requiredCredits}{" "}
+              {dashboard ? "credits" : "sample credits"}
+              {dashboard && dashboard.in_progress_credits > 0
+                ? ` · ${dashboard.in_progress_credits} in progress`
+                : ""}
             </small>
           </Card>
 
