@@ -33,6 +33,66 @@ function radialTexture(inner, outer) {
   return texture;
 }
 
+/** A glowing spiral drawn onto a canvas, used for dizzy eyes. */
+function spiralTexture(color = COLORS.glow) {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 10;
+  ctx.lineCap = "round";
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  const cx = size / 2;
+  const cy = size / 2;
+  const turns = 2.4;
+  const steps = 90;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = t * turns * Math.PI * 2;
+    const radius = t * (size * 0.39);
+    const x = cx + Math.cos(angle) * radius;
+    const y = cy + Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/** A glowing 4-point cartoon star, orbiting the cap when dizzy. */
+function starTexture(color = "#ffe066") {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const cx = size / 2;
+  const cy = size / 2;
+  const outer = size * 0.4;
+  const inner = size * 0.16;
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = (i * Math.PI) / 5 - Math.PI / 2;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
 const damp = (current, target, lambda, dt) =>
   THREE.MathUtils.lerp(current, target, 1 - Math.exp(-lambda * dt));
 
@@ -189,10 +249,51 @@ export function createRobot({ sparks = 0 } = {}) {
     return eye;
   });
 
+  // Spiral eyes that replace the normal glowing eyes when spun dizzy.
+  const dizzyEyeMat = keep(
+    new THREE.MeshBasicMaterial({
+      map: keep(spiralTexture()),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    })
+  );
+  const dizzyEyes = [-0.32, 0.32].map((x) => {
+    const spiral = mesh(new THREE.PlaneGeometry(0.36, 0.36), dizzyEyeMat);
+    spiral.position.set(x, 0.76, 0.675);
+    spiral.visible = false;
+    headPivot.add(spiral);
+    return spiral;
+  });
+
   const mouth = mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 28, Math.PI), glow);
   mouth.rotation.z = Math.PI;
   mouth.position.set(0, 0.52, 0.66);
   headPivot.add(mouth);
+
+  // Orbiting cartoon stars above the graduation cap while dizzy.
+  const starsHalo = new THREE.Group();
+  starsHalo.position.y = 1.72;
+  starsHalo.visible = false;
+  headPivot.add(starsHalo);
+  const starMat = keep(
+    new THREE.SpriteMaterial({
+      map: keep(starTexture()),
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      toneMapped: false,
+    })
+  );
+  const dizzyStars = [0, 1, 2].map((idx) => {
+    const star = new THREE.Sprite(starMat);
+    const angle = (idx / 3) * Math.PI * 2;
+    star.position.set(Math.cos(angle) * 0.92, 0, Math.sin(angle) * 0.92);
+    star.scale.setScalar(0.34);
+    starsHalo.add(star);
+    return { star, angle };
+  });
 
   for (const side of [-1, 1]) {
     const ear = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 28), blue);
@@ -286,20 +387,24 @@ export function createRobot({ sparks = 0 } = {}) {
 
   /**
    * state: { time, dt, lookX, lookY (-1..1), vx, vy (px/s while flying),
-   *          spinVelocity, waving (0..1), happy (0..1), showShadow }
+   *          spinVelocity, waving (0..1), happy (0..1), dizzy (0..1), showShadow }
    */
   function update(state) {
     const { time, dt } = state;
+    const dizzy = state.dizzy ?? 0;
 
-    // Hover: gentle bob and sway.
-    const bob = Math.sin(time * 1.9) * 0.12;
+    // Hover: gentle bob and sway, plus a wobbly side-to-side drift when dizzy.
+    const bob = Math.sin(time * 1.9) * 0.12 + Math.sin(time * 5.6) * 0.04 * dizzy;
     root.position.y = bob;
+    root.position.x = damp(root.position.x, Math.sin(time * 3.4) * 0.18 * dizzy, 6, dt);
 
-    // Lean into the flight direction; settle when still.
+    // Lean into the flight direction; wobble when dizzy; settle when still.
     const tiltZ = THREE.MathUtils.clamp(-state.vx * 0.0009, -0.55, 0.55);
     const tiltX = THREE.MathUtils.clamp(state.vy * 0.0006, -0.4, 0.4);
-    root.rotation.z = damp(root.rotation.z, tiltZ + Math.sin(time * 1.3) * 0.04, 6, dt);
-    root.rotation.x = damp(root.rotation.x, tiltX, 6, dt);
+    const dizzySwayZ = Math.sin(time * 4.2) * 0.18 * dizzy;
+    const dizzySwayX = Math.cos(time * 3.3) * 0.12 * dizzy;
+    root.rotation.z = damp(root.rotation.z, tiltZ + Math.sin(time * 1.3) * 0.04 + dizzySwayZ, 6, dt);
+    root.rotation.x = damp(root.rotation.x, tiltX + dizzySwayX, 6, dt);
 
     // Drag spin with coasting.
     spin.rotation.y += state.spinVelocity * dt;
@@ -309,12 +414,28 @@ export function createRobot({ sparks = 0 } = {}) {
       spin.rotation.y = damp(spin.rotation.y, nearest, 2.5, dt);
     }
 
-    // Head follows the cursor.
-    headPivot.rotation.y = damp(headPivot.rotation.y, state.lookX * 0.55, 8, dt);
-    headPivot.rotation.x = damp(headPivot.rotation.x, state.lookY * 0.3, 8, dt);
-    headPivot.rotation.z = damp(headPivot.rotation.z, -state.lookX * 0.06, 8, dt);
+    // Head follows the cursor normally, or rolls woozily when dizzy.
+    const lookBlend = 1 - dizzy * 0.75;
+    headPivot.rotation.y = damp(
+      headPivot.rotation.y,
+      state.lookX * 0.55 * lookBlend + Math.sin(time * 3.1) * 0.25 * dizzy,
+      8,
+      dt
+    );
+    headPivot.rotation.x = damp(
+      headPivot.rotation.x,
+      state.lookY * 0.3 * lookBlend + Math.cos(time * 4.4) * 0.18 * dizzy,
+      8,
+      dt
+    );
+    headPivot.rotation.z = damp(
+      headPivot.rotation.z,
+      -state.lookX * 0.06 * lookBlend + Math.sin(time * 5.2) * 0.24 * dizzy,
+      8,
+      dt
+    );
 
-    // Blink every few seconds; squint when happy.
+    // Blink every few seconds; squint when happy; swap to spinning spirals when dizzy.
     nextBlink -= dt;
     if (nextBlink <= 0) {
       blink = 1;
@@ -323,19 +444,74 @@ export function createRobot({ sparks = 0 } = {}) {
     blink = Math.max(0, blink - dt * 7);
     const open = 1 - Math.sin(blink * Math.PI) * 0.9;
     const squint = 1 - state.happy * 0.55;
-    for (const eye of eyes) eye.scale.y = Math.max(0.12, open * squint);
-    mouth.scale.set(1 + state.happy * 0.5, 1 + state.happy * 0.7, 1);
+    const normalEyeScale = Math.max(0, 1 - dizzy * 1.4);
+    for (const eye of eyes) {
+      eye.visible = normalEyeScale > 0.02;
+      eye.scale.set(normalEyeScale, Math.max(0.12, open * squint) * normalEyeScale, normalEyeScale);
+    }
 
-    // Hands: idle float, right hand waves.
-    leftHand.rotation.z = -0.35 + Math.sin(time * 2.2) * 0.08;
-    leftHand.rotation.x = Math.sin(time * 1.7) * 0.12;
+    const showDizzy = dizzy > 0.02;
+    dizzyEyeMat.opacity = Math.min(1, dizzy * 1.35);
+    dizzyEyes[0].visible = showDizzy;
+    dizzyEyes[1].visible = showDizzy;
+    if (showDizzy) {
+      const s = 0.65 + dizzy * 0.45;
+      dizzyEyes[0].scale.setScalar(s);
+      dizzyEyes[1].scale.setScalar(s);
+      dizzyEyes[0].rotation.z = time * 8.5;
+      dizzyEyes[1].rotation.z = -time * 8.5;
+    }
+
+    // Orbiting cartoon stars halo around the graduation cap.
+    starsHalo.visible = showDizzy;
+    if (showDizzy) {
+      starMat.opacity = dizzy;
+      starsHalo.rotation.y = time * 4.4;
+      starsHalo.rotation.z = Math.sin(time * 2.8) * 0.2;
+      for (const item of dizzyStars) {
+        item.star.position.y = Math.sin(time * 6 + item.angle) * 0.12;
+        item.star.scale.setScalar(0.34 * dizzy);
+      }
+    }
+
+    // Mouth turns into a tiny quivering woozy expression while dizzy.
+    mouth.rotation.z = Math.PI + Math.sin(time * 16) * 0.22 * dizzy;
+    mouth.scale.set(
+      (1 + state.happy * 0.5) * (1 - dizzy * 0.42),
+      (1 + state.happy * 0.7) * (1 - dizzy * 0.3),
+      1
+    );
+
+    // Graduation cap tips slightly askew when dizzy.
+    cap.rotation.z = damp(cap.rotation.z, -0.1 + Math.sin(time * 6.2) * 0.14 * dizzy, 8, dt);
+
+    // Hands: idle float, right hand waves, both flail out for balance when dizzy.
+    const dizzyBalance = dizzy * 0.75;
+    leftHand.rotation.z = damp(
+      leftHand.rotation.z,
+      -0.35 - dizzyBalance + Math.sin(time * (2.2 + dizzy * 5)) * (0.08 + dizzy * 0.2),
+      10,
+      dt
+    );
+    leftHand.rotation.x = Math.sin(time * 1.7) * (0.12 + dizzy * 0.2);
     const wave = state.waving > 0 ? Math.sin(time * 14) * 0.45 * state.waving : 0;
-    rightHand.rotation.z = damp(rightHand.rotation.z, 0.35 + state.waving * 2.2 + wave, 10, dt);
-    rightHand.rotation.x = Math.sin(time * 1.9 + 1) * 0.12;
+    rightHand.rotation.z = damp(
+      rightHand.rotation.z,
+      0.35 + state.waving * 2.2 + wave + dizzyBalance + Math.cos(time * 7.2) * 0.2 * dizzy,
+      10,
+      dt
+    );
+    rightHand.rotation.x = Math.sin(time * 1.9 + 1) * (0.12 + dizzy * 0.2);
 
-    // Tassel swings with motion.
-    drop.rotation.z = damp(drop.rotation.z, THREE.MathUtils.clamp(state.vx * 0.0012, -0.8, 0.8) + Math.sin(time * 2.4) * 0.1, 5, dt);
-    drop.rotation.x = damp(drop.rotation.x, Math.sin(time * 1.6) * 0.12, 5, dt);
+    // Tassel swings with flight, spin centrifugal whip, and dizzy wobble.
+    const spinWhip = THREE.MathUtils.clamp(state.spinVelocity * 0.06, -0.9, 0.9);
+    drop.rotation.z = damp(
+      drop.rotation.z,
+      THREE.MathUtils.clamp(state.vx * 0.0012, -0.8, 0.8) + spinWhip + Math.sin(time * 2.4) * (0.1 + dizzy * 0.25),
+      5,
+      dt
+    );
+    drop.rotation.x = damp(drop.rotation.x, Math.sin(time * 1.6) * (0.12 + dizzy * 0.22), 5, dt);
 
     // Thruster flickers, and burns harder while flying.
     const speed = Math.min(1, Math.hypot(state.vx, state.vy) / 1600);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -21,6 +21,12 @@ const ROBOT_LINES = [
   "My policy answers cite official Nile University documents.",
   "Sign in with your student ID to open your Smart Campus hub.",
   "Drag me sideways to spin me around!",
+];
+
+const DIZZY_LINES = [
+  "Whoa... everything is spinning! 😵‍💫",
+  "Easy! My graduation cap is about to fly off!",
+  "Too fast! I think I see three Nile Universities...",
 ];
 
 const PROMPT_STARTERS = [
@@ -67,12 +73,37 @@ const rise = (step) => ({ style: { "--rise-step": step } });
 export default function LandingPage() {
   const navigate = useNavigate();
   const [line, setLine] = useState(0);
+  const [dizzyBanner, setDizzyBanner] = useState(null);
+  const dizzyIndexRef = useRef(0);
 
-  // RobotCompanion fires "robot:poke" when the robot is clicked here.
+  // RobotCompanion fires "robot:poke" on click and "robot:dizzy" on fast spins.
   useEffect(() => {
-    const next = () => setLine((current) => (current + 1) % ROBOT_LINES.length);
-    window.addEventListener("robot:poke", next);
-    return () => window.removeEventListener("robot:poke", next);
+    let dizzyTimer = null;
+
+    const onPoke = () => {
+      window.clearTimeout(dizzyTimer);
+      setDizzyBanner(null);
+      setLine((current) => (current + 1) % ROBOT_LINES.length);
+    };
+
+    const onDizzy = () => {
+      window.clearTimeout(dizzyTimer);
+      const index = dizzyIndexRef.current;
+      dizzyIndexRef.current += 1;
+      setDizzyBanner({
+        id: index,
+        text: DIZZY_LINES[index % DIZZY_LINES.length],
+      });
+      dizzyTimer = window.setTimeout(() => setDizzyBanner(null), 4000);
+    };
+
+    window.addEventListener("robot:poke", onPoke);
+    window.addEventListener("robot:dizzy", onDizzy);
+    return () => {
+      window.clearTimeout(dizzyTimer);
+      window.removeEventListener("robot:poke", onPoke);
+      window.removeEventListener("robot:dizzy", onDizzy);
+    };
   }, []);
 
   function openSuggestedPrompt(question) {
@@ -121,8 +152,11 @@ export default function LandingPage() {
 
         <div className="home-hero__robot">
           <p className="home-bubble" aria-live="polite">
-            <span className="home-bubble__text" key={line}>
-              {ROBOT_LINES[line]}
+            <span
+              className="home-bubble__text"
+              key={dizzyBanner ? `dizzy-${dizzyBanner.id}` : `line-${line}`}
+            >
+              {dizzyBanner ? dizzyBanner.text : ROBOT_LINES[line]}
             </span>
           </p>
 

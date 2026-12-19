@@ -93,6 +93,7 @@ export default function RobotStage({ tier, motionRef, onReady }) {
         spinVelocity: motion.spinVelocity,
         waving: motion.waving,
         happy: motion.happy,
+        dizzy: motion.dizzy,
         showShadow: motion.showShadow,
       });
       renderer.render(scene, camera);
