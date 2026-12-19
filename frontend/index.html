@@ -5,7 +5,7 @@
 
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
 
     <meta
@@ -18,7 +18,29 @@
       content="NU Academic Companion — AI-powered academic planning and guidance prototype."
     />
 
-    <title>NU Academic Companion</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
+    />
+
+    <title>Smart Campus</title>
+
+    <script>
+      // Apply the theme before the first paint (src/theme/theme.js keeps it in sync).
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem("smartcampus.theme"); } catch (e) {}
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = theme;
+        if (theme === "dark") {
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0a1222");
+        }
+      })();
+    </script>
   </head>
 
   <body>

@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   NavLink,
   Link,
@@ -16,11 +16,14 @@ import {
   CalendarDays,
   BriefcaseBusiness,
   FileText,
-  ClipboardList,
   ScrollText,
   UserRound,
   ChevronDown,
+  LogOut,
 } from "lucide-react";
+
+import { useAuth } from "../../context/AuthContext";
+import ThemeToggle from "../../theme/ThemeToggle";
 
 const academicLinks = [
   {
@@ -62,14 +65,35 @@ const academicLinks = [
 ];
 
 export default function Navbar() {
-  const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
+  const { isAuthenticated, studentId, logout } = useAuth();
+
+  // The mobile menu stays open only on the page where it was opened, so any
+  // navigation (links, back button, redirects) closes it.
+  const [menuOpenedAt, setMenuOpenedAt] = useState(null);
+  const mobileOpen = menuOpenedAt === location.pathname;
+  const closeMenu = () => setMenuOpenedAt(null);
+  const toggleMenu = () =>
+    setMenuOpenedAt(mobileOpen ? null : location.pathname);
+
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") setMenuOpenedAt(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
+  const signOut = () => {
+    closeMenu();
+    // Signed-out visitors on protected pages are sent to /login by RequireAuth.
+    logout();
+  };
 
   const isAcademic = location.pathname.startsWith(
     "/academic-companion"
   );
-
-  const closeMenu = () => setMobileOpen(false);
 
   return (
     <header className="top-navbar">
@@ -129,53 +153,42 @@ export default function Navbar() {
 
         {/* Account button */}
         <div className="top-navbar__actions">
-          <Link to="/login" className="top-navbar__login">
-            <UserRound size={17} />
-            Login
-          </Link>
+          <ThemeToggle />
+
+          {isAuthenticated ? (
+            <button
+              type="button"
+              className="top-navbar__login"
+              onClick={signOut}
+              title={`Signed in as student ${studentId}`}
+            >
+              <LogOut size={17} />
+              Sign out
+            </button>
+          ) : (
+            <Link to="/login" className="top-navbar__login">
+              <UserRound size={17} />
+              Login
+            </Link>
+          )}
 
           <button
             type="button"
             className="top-navbar__mobile-toggle"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
             aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen(!mobileOpen)}
+            aria-controls="mobile-navigation"
+            onClick={toggleMenu}
           >
             {mobileOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
         </div>
       </div>
 
-      {/* Academic page navigation bar */}
-      {isAcademic && (
-        <nav
-          className="academic-top-menu"
-          aria-label="Academic Companion navigation"
-        >
-          <div className="academic-top-menu__inner">
-            {academicLinks.map(({ label, path, icon: Icon, end }) => (
-              <NavLink
-                key={path}
-                to={path}
-                end={end}
-                onClick={closeMenu}
-                className={({ isActive }) =>
-                  `academic-top-menu__link ${
-                    isActive ? "is-active" : ""
-                  }`
-                }
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-          </div>
-        </nav>
-      )}
-
       {/* Mobile dropdown */}
       {mobileOpen && (
         <nav
+          id="mobile-navigation"
           className="top-navbar__mobile-menu"
           aria-label="Mobile navigation"
         >
@@ -206,9 +219,17 @@ export default function Navbar() {
             Profile
           </NavLink>
 
-          <NavLink to="/login" onClick={closeMenu}>
-            Login
-          </NavLink>
+          {isAuthenticated ? (
+            <button type="button" onClick={signOut}>
+              <LogOut size={17} />
+              Sign out
+            </button>
+          ) : (
+            <NavLink to="/login" onClick={closeMenu}>
+              <UserRound size={17} />
+              Login
+            </NavLink>
+          )}
         </nav>
       )}
     </header>

@@ -1,0 +1,200 @@
+/* =====================================
+   MOBILE
+   Phone and small-tablet refinements. Loaded after the page styles so these
+   rules win; colours still go through the dark-mode PostCSS pass.
+===================================== */
+
+$nav-height-mobile: 64px;
+
+// ---------- Tablets and phones ----------
+
+@media (max-width: 900px) {
+  // Comfortable tap targets in the navbar.
+  .top-navbar__mobile-toggle {
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    margin-right: -8px;
+  }
+
+  .top-navbar__mobile-menu {
+    padding-bottom: calc(15px + env(safe-area-inset-bottom));
+
+    a,
+    button {
+      min-height: 48px;
+      font-size: 15px;
+    }
+  }
+}
+
+@media (max-width: 760px) {
+  // ----- Schedules: each class becomes a card -----
+
+  .data-table--stack {
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: grid;
+      gap: 10px;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      column-gap: 12px;
+      padding: 12px 14px;
+      border: 1px solid #e3ecf8;
+      border-radius: 14px;
+      background: #fbfdff;
+    }
+
+    td {
+      display: contents;
+      border: 0;
+    }
+
+    td::before {
+      content: attr(data-label);
+      padding: 5px 0;
+      color: #6b829f;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    // `display: contents` drops the cell box, so the text sits in the grid's
+    // second column; give it the same rhythm as the label.
+    td {
+      line-height: 2.1;
+      color: #23436b;
+      font-size: 14px;
+    }
+  }
+}
+
+// ---------- Phones ----------
+
+@media (max-width: 600px) {
+  .top-navbar__inner {
+    min-height: $nav-height-mobile;
+    gap: 12px;
+  }
+
+  .top-nav-layout .main-content {
+    padding: 18px 14px 24px;
+  }
+
+  // Leave room for the docked robot so it never sits on the last card.
+  html[data-robot="dock"] .top-nav-layout .main-content {
+    padding-bottom: 112px;
+  }
+
+  // 16px stops iOS Safari from zooming into a field on focus.
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  // Tap targets. The theme switch keeps its look but gets a larger hit area.
+  .theme-toggle::after {
+    content: "";
+    position: absolute;
+    inset: -8px -4px;
+  }
+
+  .search-field {
+    padding-block: 0;
+
+    input {
+      min-height: 46px;
+    }
+  }
+
+  .sp-course-chip button {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .tip-card a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  .text-link {
+    min-height: 40px;
+  }
+
+  .btn {
+    min-height: 46px;
+    justify-content: center;
+  }
+
+  // Page headings and cards breathe less on a narrow screen.
+  .page-heading h1 {
+    font-size: clamp(24px, 7vw, 30px);
+    line-height: 1.15;
+  }
+
+  .dashboard-page .page-heading {
+    min-height: 0;
+    padding: 22px 20px;
+  }
+
+  .section-heading {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .stat-card {
+    padding: 16px;
+  }
+
+  // Home: equal, full-width calls to action.
+  .home-hero__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+    max-width: 360px;
+    margin-inline: auto;
+
+    .btn {
+      width: 100%;
+    }
+  }
+
+  .footer {
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+
+  // Modals use the whole width and stay scrollable.
+  .modal-content {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

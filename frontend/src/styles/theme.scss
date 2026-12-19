@@ -1,0 +1,115 @@
+@use "./variables" as *;
+
+// ---------------------------------------------------------------------------
+// Light / dark theme.
+//
+// Stylesheets are written for the light theme; tools/autoDarkColors.js gives
+// every colour a dark counterpart with light-dark(). The browser picks one from
+// `color-scheme`, which follows `data-theme` on <html> (set in index.html and
+// src/theme/theme.js). Hand-tuned dark styles go under :root[data-theme="dark"].
+// ---------------------------------------------------------------------------
+
+:root {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  // The page sits a step darker than cards, as in the light theme.
+  body {
+    background: #0a1222;
+  }
+
+  img:not([src$=".svg"]) {
+    filter: brightness(0.92);
+  }
+}
+
+// Fallback cross-fade for browsers without view transitions.
+.theme-transition,
+.theme-transition *,
+.theme-transition *::before,
+.theme-transition *::after {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease,
+    fill 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.35s;
+}
+
+// ---------- Theme toggle ----------
+.theme-toggle {
+  position: relative;
+  flex-shrink: 0;
+  width: 56px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid $border-color;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #dff0ff, #fff6dc);
+  box-shadow: inset 0 1px 3px rgba(11, 45, 98, 0.08);
+
+  &.is-dark {
+    background: linear-gradient(120deg, #18264a, #2b2160); /* theme: keep */
+  }
+}
+
+.theme-toggle__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #ffffff; /* theme: keep */
+  box-shadow: 0 2px 6px rgba(11, 45, 98, 0.25);
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  .is-dark & {
+    transform: translateX(26px);
+    background: #0f1a33; /* theme: keep */
+  }
+}
+
+.theme-toggle__icon {
+  position: absolute;
+  transition:
+    opacity 0.25s,
+    transform 0.3s;
+}
+
+.theme-toggle__icon--sun {
+  color: #f4a20c; /* theme: keep */
+
+  .is-dark & {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+}
+
+.theme-toggle__icon--moon {
+  color: #a9c4ff; /* theme: keep */
+  opacity: 0;
+  transform: rotate(90deg) scale(0.6);
+
+  .is-dark & {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theme-toggle__thumb,
+  .theme-toggle__icon {
+    transition: none;
+  }
+}

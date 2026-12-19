@@ -21,7 +21,7 @@ export default function CourseSchedules() {
         </div>
 
         <div className="table-wrapper">
-          <table className="data-table">
+          <table className="data-table data-table--stack">
             <thead>
               <tr>
                 <th>Course</th>
@@ -35,13 +35,13 @@ export default function CourseSchedules() {
             <tbody>
               {courses.map((course) => (
                 <tr key={course.id}>
-                  <td>{course.id}</td>
-                  <td>{course.name}</td>
-                  <td>{course.day}</td>
-                  <td>
+                  <td data-label="Course">{course.id}</td>
+                  <td data-label="Course Name">{course.name}</td>
+                  <td data-label="Day">{course.day}</td>
+                  <td data-label="Time">
                     {course.start} – {course.end}
                   </td>
-                  <td>{course.credits}</td>
+                  <td data-label="Credits">{course.credits}</td>
                 </tr>
               ))}
             </tbody>

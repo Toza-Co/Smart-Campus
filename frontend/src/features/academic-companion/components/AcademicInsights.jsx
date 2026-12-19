@@ -131,7 +131,7 @@ export default function AcademicInsights({
                 cy="110"
                 r={radius}
                 fill="none"
-                stroke="#e7effa"
+                className="xp-ring-track"
                 strokeWidth="15"
               />
 

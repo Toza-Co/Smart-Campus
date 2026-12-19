@@ -1,6 +1,32 @@
-export const API_BASE_URL = (
+const CONFIGURED_API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * "localhost" in the API address means the device running the browser. When
+ * the dev site is opened from a phone on the network, that would be the phone
+ * itself, so in development the requests go to the Vite dev server instead,
+ * which forwards /api to the backend (see `server.proxy` in vite.config.js).
+ */
+function resolveApiBaseUrl() {
+  if (!import.meta.env.DEV || typeof window === "undefined") {
+    return CONFIGURED_API_BASE_URL;
+  }
+
+  try {
+    const apiHost = new URL(CONFIGURED_API_BASE_URL).hostname;
+    const pageHost = window.location.hostname;
+    if (LOCAL_HOSTS.has(apiHost) && !LOCAL_HOSTS.has(pageHost)) return "";
+  } catch {
+    /* not an absolute URL: use it as given */
+  }
+
+  return CONFIGURED_API_BASE_URL;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 export const API_V1 = `${API_BASE_URL}/api/v1`;
 

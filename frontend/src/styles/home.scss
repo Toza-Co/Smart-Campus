@@ -1,0 +1,207 @@
+@use "./variables" as *;
+
+// ---------- Faded campus photo behind the home page ----------
+.home-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: url("/images/Home.webp") center 35% / cover no-repeat;
+  opacity: 0.28;
+  // Fade out toward the bottom so the cards sit on a calm background.
+  mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 92%);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, rgba(245, 248, 254, 0.55), rgba(234, 244, 255, 0.15));
+  }
+
+  :root[data-theme="dark"] & {
+    opacity: 0.2;
+  }
+}
+
+// ---------- Hero ----------
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 56px);
+  min-height: min(620px, calc(100vh - 160px));
+  margin-bottom: 30px;
+
+  h1 {
+    max-width: 640px;
+    margin: 14px 0 16px;
+    color: $navy;
+    font-size: clamp(34px, 5.2vw, 64px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+
+    span {
+      background: linear-gradient(110deg, $primary-blue, #35b6ff);
+      background-clip: text;
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+  }
+
+  p {
+    max-width: 540px;
+    color: $text-secondary;
+    font-size: clamp(16px, 1.4vw, 18px);
+  }
+}
+
+.home-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border: 1px solid rgba(8, 123, 245, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.home-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+
+  .btn {
+    padding: 13px 20px;
+    border-radius: $radius-md;
+  }
+
+  .btn-primary {
+    box-shadow: 0 12px 26px rgba(8, 123, 245, 0.28);
+  }
+}
+
+.home-hero__robot {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding-top: 64px; // room for the speech bubble above the robot
+}
+
+// The robot is drawn over this square by RobotCompanion.
+.home-hero__slot {
+  width: min(100%, 460px);
+  aspect-ratio: 1;
+}
+
+.home-hero .home-bubble {
+  position: absolute;
+  top: 0;
+  left: 4%;
+  max-width: 230px;
+  padding: 12px 16px;
+  border: 1px solid $border-color;
+  border-radius: 18px 18px 18px 4px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 30px rgba(11, 45, 98, 0.12);
+  backdrop-filter: blur(10px);
+  color: $text-primary;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  animation: bubble-in 0.35s ease-out;
+}
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+}
+
+.home-rise {
+  animation: home-rise 0.6s ease-out both;
+  animation-delay: calc(var(--rise-step, 0) * 80ms);
+}
+
+@keyframes home-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+}
+
+// ---------- Feature cards ----------
+.home-section-title {
+  margin-bottom: 20px;
+  color: $navy;
+}
+
+.home-feature {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  transition:
+    transform 0.25s,
+    box-shadow 0.25s;
+
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 36px rgba(11, 45, 98, 0.12);
+  }
+
+  .btn {
+    align-self: flex-start;
+    margin-top: auto;
+  }
+}
+
+.home-feature__icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #e6f2ff, #d5eaff);
+  color: $primary-blue;
+}
+
+@media (max-width: 860px) {
+  .home-hero {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    text-align: center;
+
+    h1,
+    p {
+      margin-inline: auto;
+    }
+  }
+
+  .home-hero__actions {
+    justify-content: center;
+  }
+
+  .home-hero__slot {
+    width: min(78vw, 340px);
+  }
+
+  .home-hero .home-bubble {
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 80vw;
+    border-radius: 18px;
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-feature,
+  .home-hero .home-bubble,
+  .home-rise {
+    transition: none;
+    animation: none;
+  }
+}

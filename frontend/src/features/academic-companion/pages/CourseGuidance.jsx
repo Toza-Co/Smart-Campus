@@ -23,9 +23,6 @@ import {
 } from "../services/academicApi";
 
 export default function CourseGuidance() {
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("All");
-
   const [selectedIds, setSelectedIds] = useState([
     "CS301",
     "CS302",
@@ -74,8 +71,6 @@ export default function CourseGuidance() {
     setSelectedIds([]);
     setExpectedGrades({});
     setActivePlan("");
-    setSearch("");
-    setCategory("All");
   }
 
   const gpaDifference = Number(
