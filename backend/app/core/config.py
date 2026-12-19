@@ -404,6 +404,73 @@ class Settings(BaseSettings):
     )
 
     # ------------------------------------------------------------------ #
+    # Teams bot (Task 7.16): see docs/teams_bot.md
+    # ------------------------------------------------------------------ #
+    TEAMS_BOT_ENABLED: bool = Field(
+        False,
+        description=(
+            "Off switch for POST /api/v1/teams/messages. False: the route "
+            "returns a fixed response and does no work."
+        ),
+    )
+    BOT_APP_ID: str = Field(
+        "", description="Azure Bot (Entra app registration) client id."
+    )
+    BOT_APP_SECRET: SecretStr = Field(
+        SecretStr(""), description="Client secret of the Azure Bot app registration."
+    )
+    BOT_TENANT_ID: str = Field(
+        "", description="Entra tenant id of the single-tenant Azure Bot."
+    )
+    BOT_AUTH_DISABLED: bool = Field(
+        False,
+        description=(
+            "Skip Azure token verification for the local Agents Playground. "
+            "Allowed only when ENVIRONMENT=development; startup fails otherwise."
+        ),
+    )
+    TEAMS_SERVICE_HOURS_TEXT: str = Field(
+        "The assistant is available during testing hours only.",
+        description="Service hours sentence included in the bot's fallback reply.",
+    )
+    TEAMS_GUIDELINES_URL: str = Field(
+        "",
+        description="Link to the official internship guidelines, used in the fallback reply.",
+    )
+    TEAMS_MAX_QUESTION_CHARS: int = Field(
+        1000,
+        ge=1,
+        description="Longer questions get a 'please shorten' reply, no LLM call.",
+    )
+    TEAMS_USER_RATE_LIMIT: int = Field(
+        5, ge=1, description="Questions allowed per Teams user per rate window."
+    )
+    TEAMS_GLOBAL_RATE_LIMIT: int = Field(
+        20, ge=1, description="Questions allowed across all users per rate window."
+    )
+    TEAMS_RATE_WINDOW_SECONDS: float = Field(
+        60.0, gt=0, description="Sliding window used by both bot rate limits."
+    )
+    TEAMS_ACK_AFTER_SECONDS: float = Field(
+        4.0,
+        ge=0,
+        description="Send a short 'working on it' note if the answer takes longer.",
+    )
+    TEAMS_ANSWER_TIMEOUT_SECONDS: float = Field(
+        90.0,
+        gt=0,
+        description="Give up on the answer and send the fallback after this.",
+    )
+    TEAMS_HEALTH_WAIT_SECONDS: float = Field(
+        2.0,
+        gt=0,
+        description=(
+            "How long the bot waits for the LLM health check; a slower check "
+            "is treated as unknown and the question goes ahead."
+        ),
+    )
+
+    # ------------------------------------------------------------------ #
     # Async transcript upload (Task 7.3 Part B)
     # ------------------------------------------------------------------ #
     TRANSCRIPT_UPLOAD_ENABLED: bool = Field(
@@ -581,6 +648,39 @@ class Settings(BaseSettings):
                 f"AUTH_MODE='dev' is forbidden when ENVIRONMENT={self.ENVIRONMENT!r}; "
                 "X-Student-Id header stand-in may only be used in development"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _enforce_teams_bot_safety(self) -> "Settings":
+        """Guard the Teams bot settings (Task 7.16).
+
+        ``BOT_AUTH_DISABLED`` (local Agents Playground only) is rejected
+        outside development, like ``AUTH_MODE='dev'``. With the bot enabled and
+        auth on, the app id, secret and tenant must be set. Messages name the
+        missing settings and never include any value.
+        """
+        if self.BOT_AUTH_DISABLED and self.ENVIRONMENT != "development":
+            raise ValueError(
+                f"BOT_AUTH_DISABLED=true is forbidden when "
+                f"ENVIRONMENT={self.ENVIRONMENT!r}; skipping Azure token "
+                "verification is only allowed in development"
+            )
+        if self.TEAMS_BOT_ENABLED and not self.BOT_AUTH_DISABLED:
+            missing = [
+                name
+                for name, value in (
+                    ("BOT_APP_ID", self.BOT_APP_ID),
+                    ("BOT_APP_SECRET", self.BOT_APP_SECRET.get_secret_value()),
+                    ("BOT_TENANT_ID", self.BOT_TENANT_ID),
+                )
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError(
+                    "TEAMS_BOT_ENABLED=true needs " + ", ".join(missing) + " "
+                    "(see docs/teams_bot.md); set TEAMS_BOT_ENABLED=false to "
+                    "run without the bot"
+                )
         return self
 
     @model_validator(mode="after")

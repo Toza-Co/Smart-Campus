@@ -29,3 +29,12 @@ sentence-transformers>=2.5.0
 transformers>=4.36.0
 # asyncpg codec for the pgvector column type
 pgvector>=0.3.0
+
+# --- Teams bot (Task 7.16): Microsoft 365 Agents SDK for Python ---
+# Pinned exactly; the older Bot Framework SDK (botbuilder-*) is no longer
+# serviced and must not be used. Teams models come from microsoft-agents-activity
+# (microsoft-agents-hosting-teams is not used).
+microsoft-agents-activity==1.11.0
+microsoft-agents-hosting-core==1.11.0
+microsoft-agents-hosting-fastapi==1.11.0
+microsoft-agents-authentication-msal==1.11.0
