@@ -10,6 +10,7 @@ import Login from "../pages/Login";
 import Register from "../pages/Register";
 import Profile from "../pages/Profile";
 import NotFound from "../pages/NotFound";
+import RequireAuth from "../components/auth/RequireAuth";
 
 import {
   AcademicDashboard,
@@ -28,13 +29,29 @@ const router = createBrowserRouter([
     path: "/",
     element: <AppLayout />,
     children: [
-      { index: true, element: <Home /> },
+      // Signed out: the app starts at the login page.
+      {
+        index: true,
+        element: (
+          <RequireAuth>
+            <Home />
+          </RequireAuth>
+        ),
+      },
       { path: "login", element: <Login /> },
       { path: "register", element: <Register /> },
-      { path: "profile", element: <Profile /> },
+      {
+        path: "profile",
+        element: (
+          <RequireAuth>
+            <Profile />
+          </RequireAuth>
+        ),
+      },
 
       {
         path: "academic-companion",
+        element: <RequireAuth />,
         children: [
           {
             index: true,

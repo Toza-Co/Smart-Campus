@@ -57,9 +57,14 @@ export default function useAssistant() {
         sources: response.sources,
         pending: false,
       });
-    } catch {
+    } catch (error) {
       updateAssistant({
-        content: "Something went wrong. Please try again.",
+        content:
+          error?.code === "network_error"
+            ? error.message
+            : error?.message
+              ? `Sorry, I couldn't answer: ${error.message}`
+              : "Something went wrong. Please try again.",
         pending: false,
       });
     } finally {

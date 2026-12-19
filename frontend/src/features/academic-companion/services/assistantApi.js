@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../../../services/api";
+import { API_BASE_URL, ApiError, toApiError } from "../../../services/api";
 
 const CHAT_ENDPOINT = `${API_BASE_URL}/api/v1/chat`;
 
@@ -47,18 +47,26 @@ export async function getAssistantResponse(message, opts = {}) {
   if (department) payload.department = department;
   if (academicYear) payload.academic_year = academicYear;
 
-  const response = await fetch(CHAT_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "text/event-stream, application/json",
-    },
-    body: JSON.stringify(payload),
-    signal,
-  });
+  let response;
+  try {
+    response = await fetch(CHAT_ENDPOINT, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream, application/json",
+      },
+      body: JSON.stringify(payload),
+      signal,
+    });
+  } catch (cause) {
+    if (cause?.name === "AbortError") throw cause;
+    throw new ApiError("Cannot reach the server. Is the backend running?", {
+      code: "network_error",
+    });
+  }
 
   if (!response.ok) {
-    throw new Error(`Chat request failed: ${response.status}`);
+    throw await toApiError(response);
   }
 
   const contentType = response.headers.get("content-type") || "";

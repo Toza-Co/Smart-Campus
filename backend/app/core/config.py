@@ -442,7 +442,12 @@ class Settings(BaseSettings):
     # NoDecode: read the raw string so we can accept comma-separated values
     # instead of pydantic-settings' default JSON decoding for list fields.
     ALLOWED_ORIGINS: Annotated[List[str], NoDecode] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"],
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
         description="CORS allow-list. Comma-separated string or JSON array in the env.",
     )
 
