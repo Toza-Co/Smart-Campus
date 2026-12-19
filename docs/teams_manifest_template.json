@@ -1,0 +1,49 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "0.1.0",
+  "id": "<TEAMS_APP_ID: a new GUID for the Teams app package>",
+  "developer": {
+    "name": "<Developer or team name>",
+    "websiteUrl": "<https://... project page>",
+    "privacyUrl": "<https://... privacy statement>",
+    "termsOfUseUrl": "<https://... terms of use>"
+  },
+  "name": {
+    "short": "Internship Assistant",
+    "full": "Smart Campus Internship Assistant (test)"
+  },
+  "description": {
+    "short": "Answers internship and regulation questions from the official documents.",
+    "full": "Test assistant for internship and internship-regulation questions. Answers come from the official internship documents with sources. It stores no messages. Test data only."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#FFFFFF",
+  "bots": [
+    {
+      "botId": "<BOT_APP_ID>",
+      "scopes": ["personal", "team"],
+      "supportsFiles": false,
+      "isNotificationOnly": false
+    }
+  ],
+  "permissions": ["identity", "messageTeamMembers"],
+  "validDomains": [],
+  "webApplicationInfo": {
+    "id": "<BOT_APP_ID>",
+    "resource": "https://RscBasedStoreApp"
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "ChannelMessage.Read.Group",
+          "type": "Application"
+        }
+      ]
+    }
+  }
+}

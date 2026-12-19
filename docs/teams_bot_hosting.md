@@ -24,10 +24,10 @@ Teams (private channel)
 Azure Bot  (registration only: holds the messaging endpoint and app credentials)
    |
    v  HTTPS
-Tunnel 1: laptop tunnel  https://<laptop-tunnel-host>/<teams-route>
+Tunnel 1: laptop tunnel  https://<laptop-tunnel-host>/api/v1/teams/messages
    |       exposes ONLY the Teams route
    v
-FastAPI Teams route (task 7.16) on the laptop
+Bot-only FastAPI app (task 7.16, app.teams_main) on the laptop, port 3978
    |
    v
 Existing chat service (router -> retrieval -> prompt -> LLM client)
@@ -52,7 +52,10 @@ dashboard, chat, auth, uploads, `/docs` and every other route hold or reveal
 student data and must not be reachable through it. Do not tunnel the whole
 port without a path rule.
 
-`<teams-route>` is the path task 7.16 defines. It is a placeholder here.
+The Teams route is `/api/v1/teams/messages` (task 7.16). It is served by a
+separate bot-only process (`app.teams_main`, port 3978) that has no other
+route at all, so the tunnel points at that process, never at the main API on
+port 8000. Setup, secrets and tests: [docs/teams_bot.md](teams_bot.md).
 
 ## Protecting the LLM endpoint
 
@@ -102,7 +105,7 @@ outside the repository, for example as `~/teams-only.yml`:
 ```yaml
 on_http_request:
   - expressions:
-      - "req.url.path != '/<teams-route>'"
+      - "req.url.path != '/api/v1/teams/messages'"
     actions:
       - type: deny
         config:
@@ -110,10 +113,13 @@ on_http_request:
 ```
 
 ```bash
-ngrok http 8000 --traffic-policy-file ~/teams-only.yml
+ngrok http 3978 --traffic-policy-file ~/teams-only.yml
 ```
 
-Set the Azure Bot messaging endpoint to `https://<laptop-tunnel-host>/<teams-route>`.
+Start the bot-only process first ([docs/teams_bot.md](teams_bot.md#run-the-bot-process)).
+The path rule is a second lock: the bot process itself has no other route.
+
+Set the Azure Bot messaging endpoint to `https://<laptop-tunnel-host>/api/v1/teams/messages`.
 If the tunnel URL changes between sessions, update the endpoint each time
 (a fixed tunnel domain avoids this).
 
@@ -173,22 +179,24 @@ volume.
 
 ## Fallback behavior
 
-The bot (task 7.16) should not leave students waiting when the LLM is off.
-Expected behavior:
+Implemented in task 7.16 ([docs/teams_bot.md](teams_bot.md#fallback)):
 
-- Before answering (or when an answer fails), it reads `/api/v1/health/llm`.
-- If the status is not `ok`, it replies with the same short message as the web
-  chat: *"The assistant is temporarily unavailable, please try again later."*
-  It never shows the status word, URL, key or error text to the user.
-- `unauthorized` is a setup mistake: same message to the user, and the team
-  fixes the key.
-- `fake` only appears on a test setup; the bot may answer with the fake
-  model's text there.
+- Before each question the bot checks the LLM status (the same check as
+  `/api/v1/health/llm`, sharing its 10 s cache). `down` or `unauthorized`:
+  it sends the fallback at once, with no LLM call. A check slower than
+  `TEAMS_HEALTH_WAIT_SECONDS` counts as unknown and the question goes ahead.
+- If the answer fails, times out (`TEAMS_ANSWER_TIMEOUT_SECONDS`) or the LLM
+  errors mid-answer, it sends the same fallback.
+- The fallback is short and fixed: an apology, `TEAMS_SERVICE_HOURS_TEXT` and
+  a link to `TEAMS_GUIDELINES_URL`. It never shows the status word, a server
+  URL, the key or error text.
+- `fake` only appears on a test setup; the bot answers with the fake model's
+  text there.
 - Because of the 10 s cache, the bot may report an outage or recovery up to
   10 s late.
 
 Inside the chat service the same happens on its own: if the LLM fails during
-an answer, the stream ends with that message (task 1.8).
+an answer, the web chat stream ends with its own short message (task 1.8).
 
 ## Owners
 

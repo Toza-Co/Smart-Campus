@@ -249,3 +249,15 @@ models/
 postgres_data/
 *.sqlite3
 *.db
+
+# Microsoft 365 Agents Playground / Toolkit generated files (Task 7.16)
+.m365agentsplayground.yml
+m365agents.playground.yml
+.env.playground
+.env.playground.user
+.localConfigs
+.localConfigs.playground
+devTools/
+# Teams app packages built from docs/teams_manifest_template.json
+*.teamsapp.zip
+teams_app_package/
