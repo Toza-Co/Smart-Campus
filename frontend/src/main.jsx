@@ -7,6 +7,7 @@ import "./features/academic-companion/styles/experience.scss";
 import "./styles/global.scss";
 import "./styles/layout.scss";
 import "./features/academic-companion/styles/academic.scss";
+import "./features/academic-companion/styles/chat.scss";
 import "./styles/mobile.scss";
 import "./styles/theme.scss";
 

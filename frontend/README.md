@@ -51,6 +51,12 @@ Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/login` checks the 9-di
 JSON object. `hooks/useAssistant.js` keeps the conversation: starting a new conversation, opening an
 earlier one or leaving the page stops a reply that is still arriving, so it never lands in another chat.
 
+Replies are written in light Markdown (bold, italics, `code`, lists, headings) with citation markers
+like `[1]`. `components/MessageText.jsx` turns that into React elements (never raw HTML), links each
+marker to its source chip, and marks every paragraph `dir="auto"` so Arabic reads right-to-left.
+Styles live in `features/academic-companion/styles/chat.scss`: a conversation list beside a centred
+reading column on desktop, and a full-screen chat with the list in a drawer on phones (≤760px).
+
 ## Light and dark theme
 
 The first visit follows the device's setting; the switch in the navbar overrides it and is remembered

@@ -112,6 +112,7 @@ export default function useAssistant() {
         if (error?.name === "AbortError" || !isCurrent()) return;
 
         updateAssistant({
+          error: true,
           content:
             error?.code === "network_error"
               ? error.message
@@ -147,6 +148,35 @@ export default function useAssistant() {
     ]);
   }
 
+  /** Stops the reply being received, keeping whatever text already arrived. */
+  const stop = useCallback(() => {
+    if (!activeRequest.current) return;
+    stopActiveRequest();
+    setMessages((previous) => settlePending(previous));
+  }, [stopActiveRequest]);
+
+  /** Asks again the question that a failed reply belongs to. */
+  const retry = useCallback(
+    (assistantMessageId) => {
+      if (activeRequest.current) return;
+
+      const index = messages.findIndex(
+        (message) => message.id === assistantMessageId
+      );
+      const question = messages[index - 1];
+      if (index < 1 || question?.role !== "user") return;
+
+      setMessages((previous) =>
+        previous.filter(
+          (message) =>
+            message.id !== assistantMessageId && message.id !== question.id
+        )
+      );
+      sendMessage(question.content);
+    },
+    [messages, sendMessage]
+  );
+
   function newChat() {
     stopActiveRequest();
     archiveCurrent();
@@ -171,6 +201,8 @@ export default function useAssistant() {
     loading,
     history,
     sendMessage,
+    stop,
+    retry,
     newChat,
     openConversation,
   };
