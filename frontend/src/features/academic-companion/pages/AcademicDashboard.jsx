@@ -52,20 +52,45 @@ export default function AcademicDashboard() {
   const { data: dashboard, loading, error } = useDashboard();
 
   // Live numbers from GET /students/me/dashboard when signed in; otherwise the
-  // sample student. The degree's required credits are not served by the API yet.
+  // sample student. Response shape: summary.{cumulative_gpa, credits_earned,
+  // credits_in_progress} and degree_progress.{available, total_earned_credits,
+  // total_required_credits} (degree_progress.available is false when no plan
+  // is loaded for the student's program).
+  const summary = dashboard?.summary ?? {};
+  const degree = dashboard?.degree_progress;
+  const hasDegreePlan = Boolean(
+    degree?.available && Number(degree.total_required_credits) > 0
+  );
+  const inProgressCredits = Number(summary.credits_in_progress) || 0;
+
   const student = dashboard
     ? {
         ...sampleStudent,
         name: null,
-        currentGPA: dashboard.gpa,
-        completedCredits: dashboard.earned_credits,
+        currentGPA: summary.cumulative_gpa ?? null,
+        completedCredits: Number(summary.credits_earned) || 0,
+        requiredCredits: hasDegreePlan
+          ? Number(degree.total_required_credits)
+          : null,
       }
     : sampleStudent;
 
-  const progress = Math.min(
-    100,
-    Math.round((student.completedCredits / student.requiredCredits) * 100)
-  );
+  // With a degree plan, progress counts only credits that meet a requirement.
+  const progress = dashboard
+    ? hasDegreePlan
+      ? Math.min(
+          100,
+          Math.round(
+            (Number(degree.total_earned_credits) /
+              Number(degree.total_required_credits)) *
+              100
+          )
+        )
+      : null
+    : Math.min(
+        100,
+        Math.round((student.completedCredits / student.requiredCredits) * 100)
+      );
   const gpaText =
     student.currentGPA == null ? "N/A" : student.currentGPA.toFixed(2);
 
@@ -122,10 +147,11 @@ export default function AcademicDashboard() {
             <span>Completed Credits</span>
             <strong>{student.completedCredits}</strong>
             <small>
-              of {student.requiredCredits}{" "}
-              {dashboard ? "credits" : "sample credits"}
-              {dashboard && dashboard.in_progress_credits > 0
-                ? ` · ${dashboard.in_progress_credits} in progress`
+              {student.requiredCredits != null
+                ? `of ${student.requiredCredits} ${dashboard ? "credits" : "sample credits"}`
+                : "credits earned"}
+              {dashboard && inProgressCredits > 0
+                ? ` · ${inProgressCredits} in progress`
                 : ""}
             </small>
           </Card>
@@ -136,11 +162,14 @@ export default function AcademicDashboard() {
             </div>
 
             <span>Degree Progress</span>
-            <strong>{progress}%</strong>
+            <strong>{progress == null ? "N/A" : `${progress}%`}</strong>
 
             <div className="progress-track">
-              <div style={{ width: `${progress}%` }} />
+              <div style={{ width: `${progress ?? 0}%` }} />
             </div>
+            {progress == null && (
+              <small>No degree plan is loaded for your program yet.</small>
+            )}
           </Card>
         </div>
       </Reveal>

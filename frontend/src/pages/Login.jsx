@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
@@ -9,12 +9,17 @@ const STUDENT_ID_PATTERN = /^[0-9]{9}$/;
 export default function Login() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Page that sent the user here (RequireAuth), else the dashboard.
+  const requested = location.state?.from?.pathname;
+  const afterLogin =
+    requested && requested !== "/login" ? requested : "/academic-companion";
   const [studentId, setStudentId] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/academic-companion" replace />;
+    return <Navigate to={afterLogin} replace />;
   }
 
   async function handleSubmit(event) {
@@ -36,7 +41,7 @@ export default function Login() {
         body: JSON.stringify({ student_id: id }),
       });
       login(id);
-      navigate("/academic-companion", { replace: true });
+      navigate(afterLogin, { replace: true });
     } catch (err) {
       setError(
         err?.code === "feature_disabled"
