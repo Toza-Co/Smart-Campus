@@ -20,13 +20,11 @@ Covers all 15 required test cases:
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator, Sequence
-import math
-from typing import Any, List, Optional
-from uuid import uuid4
+from typing import Any
 
 import pytest
-from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.core.config import Settings, settings
@@ -40,9 +38,7 @@ from app.prompts.chat_placeholder import (
 )
 from app.schemas.chat import (
     CitationsEventPayload,
-    DoneEventPayload,
     ErrorEventPayload,
-    TokenEventPayload,
 )
 from app.services.chat.defaults import (
     DefaultContextRetriever,
@@ -62,12 +58,15 @@ from app.services.chat.sse import parse_sse_frames
 from app.services.reranker import (
     BGEReranker,
     NoOpReranker,
+    OnnxCrossEncoder,
+    PyTorchCrossEncoder,
     Reranker,
-    RerankerError,
     RerankerInferenceError,
     RerankerModelLoadError,
     RerankerNotReadyError,
     RerankerScoreError,
+    _batch_indices_by_length,
+    _tokenize_query_doc_batch,
     build_reranker,
     get_reranker,
     validate_relevance_scores,
@@ -242,8 +241,12 @@ async def test_reranking_enabled_top20_to_top5_descending_order() -> None:
     )
 
     fake_retrieval = _FakeRetrievalService(candidates)
+    cfg_top20 = settings.model_copy(
+        update={"RERANKER_CANDIDATE_TOP_K": 20, "RERANKER_THRESHOLD": -2.0}
+    )
     context_retriever = DefaultContextRetriever(
         service=fake_retrieval,  # type: ignore[arg-type]
+        app_settings=cfg_top20,
         reranker=reranker,
     )
 
@@ -406,8 +409,12 @@ async def test_out_of_scope_questions_return_not_found_and_skip_llm_bilingual() 
     )
     await reranker.warmup()
     fake_retrieval = _FakeRetrievalService(candidates)
+    cfg_oos = settings.model_copy(
+        update={"RERANKER_CANDIDATE_TOP_K": 20, "RERANKER_THRESHOLD": -2.5}
+    )
     context_retriever = DefaultContextRetriever(
         service=fake_retrieval,  # type: ignore[arg-type]
+        app_settings=cfg_oos,
         reranker=reranker,
     )
 
@@ -640,8 +647,12 @@ async def test_filters_and_generation_pipeline_end_to_end_with_reranker() -> Non
         model_factory=lambda: _MockCrossEncoder(scores=[0.5, 1.2, -0.5, 2.0, 5.5, -3.0]),
     )
     await reranker.warmup()
+    cfg_filters = settings.model_copy(
+        update={"RERANKER_CANDIDATE_TOP_K": 20, "RERANKER_THRESHOLD": -1.0}
+    )
     retriever = DefaultContextRetriever(
         service=fake_retrieval,  # type: ignore[arg-type]
+        app_settings=cfg_filters,
         reranker=reranker,
     )
     repo = InMemoryChatRepository()
@@ -684,3 +695,337 @@ async def test_filters_and_generation_pipeline_end_to_end_with_reranker() -> Non
     assert citations_payload.citations[0].chunk_id == "bylaws_2025_cs.md#0004"
     assert citations_payload.citations[0].score == pytest.approx(5.5)
     assert len(llm.calls) == 1
+
+
+# --------------------------------------------------------------------------- #
+# 16: Task 3.8 CPU Optimization, Candidate Counts, Multi-Doc, INT8, ONNX,
+#     Single-Load Caching, Concurrency & Calibrated Threshold Tests
+# --------------------------------------------------------------------------- #
+class _TinyTokenizer:
+    """Minimal fast tokenizer returning padded token IDs for unit testing PyTorch/ONNX."""
+
+    def __init__(self, *, reject_only_second_if_long_query: bool = False) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self._reject_only_second = reject_only_second_if_long_query
+
+    def __call__(
+        self,
+        queries: list[str],
+        docs: list[str],
+        *,
+        padding: bool = True,
+        truncation: str = "only_second",
+        max_length: int = 32,
+        return_tensors: str = "pt",
+    ) -> dict[str, Any]:
+        import numpy as np
+        import torch
+
+        self.calls.append(
+            {
+                "n": len(queries),
+                "truncation": truncation,
+                "max_length": max_length,
+                "return_tensors": return_tensors,
+            }
+        )
+        if (
+            self._reject_only_second
+            and truncation == "only_second"
+            and any(len(q.split()) >= max_length for q in queries)
+        ):
+            raise ValueError("Cannot truncate only second when query exceeds max_length")
+
+        seqs: list[list[int]] = []
+        for q, d in zip(queries, docs):
+            q_toks = [1 + (sum(ord(ch) for ch in w) % 30) for w in q.split()]
+            d_toks = [1 + (sum(ord(ch) for ch in w) % 30) for w in d.split()]
+            if truncation == "only_second":
+                budget = max(1, max_length - len(q_toks))
+                combined = (q_toks + d_toks[:budget])[:max_length]
+            else:
+                combined = (q_toks + d_toks)[:max_length]
+            seqs.append(combined or [1])
+
+        pad_len = max(len(s) for s in seqs) if padding else max_length
+        ids = [s + [0] * (pad_len - len(s)) for s in seqs]
+        mask = [[1] * len(s) + [0] * (pad_len - len(s)) for s in seqs]
+
+        if return_tensors == "np":
+            return {
+                "input_ids": np.asarray(ids, dtype=np.int64),
+                "attention_mask": np.asarray(mask, dtype=np.int64),
+            }
+        return {
+            "input_ids": torch.tensor(ids, dtype=torch.long),
+            "attention_mask": torch.tensor(mask, dtype=torch.long),
+        }
+
+
+class _TinySeqClassifier:
+    """Tiny real PyTorch nn.Module mimicking AutoModelForSequenceClassification."""
+
+    @staticmethod
+    def build() -> Any:
+        from types import SimpleNamespace
+        import torch
+        import torch.nn as nn
+
+        class _Model(nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                torch.manual_seed(42)
+                self.emb = nn.Embedding(64, 16)
+                self.proj = nn.Linear(16, 16)
+                self.head = nn.Linear(16, 1)
+
+            def forward(self, input_ids: Any, attention_mask: Any) -> Any:
+                h = self.emb(input_ids)
+                mask = attention_mask.unsqueeze(-1).float()
+                pooled = (h * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1.0)
+                logits = self.head(torch.relu(self.proj(pooled)))
+                return SimpleNamespace(logits=logits)
+
+        return _Model()
+
+
+def test_default_optimization_settings_values() -> None:
+    """Verify initial candidate count (5), INT8 default, batch size (5), and calibrated threshold (-4.75)."""
+    assert Settings.model_fields["RERANKER_ENABLED"].default is False
+    assert Settings.model_fields["RERANKER_CANDIDATE_TOP_K"].default == 5
+    assert Settings.model_fields["RERANKER_TOP_K"].default == 5
+    assert Settings.model_fields["RERANKER_QUANTIZATION"].default == "int8"
+    assert Settings.model_fields["RERANKER_BACKEND"].default == "pytorch"
+    assert Settings.model_fields["RERANKER_BATCH_SIZE"].default == 5
+    assert Settings.model_fields["RERANKER_THRESHOLD"].default == -4.75
+
+
+def test_pytorch_int8_quantization_and_length_bucketed_batching() -> None:
+    """Verify PyTorchCrossEncoder INT8 quantization quantizes Linear layers and batches accurately."""
+    tokenizer = _TinyTokenizer()
+    fp32_model = _TinySeqClassifier.build()
+    int8_model = _TinySeqClassifier.build()
+
+    fp32_enc = PyTorchCrossEncoder(
+        "tiny-test",
+        max_length=32,
+        quantization="none",
+        cpu_threads=2,
+        model=fp32_model,
+        tokenizer=tokenizer,
+    )
+    int8_enc = PyTorchCrossEncoder(
+        "tiny-test",
+        max_length=32,
+        quantization="int8",
+        cpu_threads=2,
+        model=int8_model,
+        tokenizer=tokenizer,
+    )
+
+    assert "quantized" in type(int8_enc._model.proj).__module__
+    assert "quantized" in type(int8_enc._model.head).__module__
+
+    pairs = [
+        ("graduation credits", "short chunk 138"),
+        ("graduation credits", " ".join(["very long passage about university bylaws"] * 12)),
+        ("شروط التخرج", "الحد الأدنى للتخرج 138 ساعة معتمدة"),
+        ("graduation credits", "medium length academic advising chunk with 132 hours"),
+        ("شروط التخرج", "مادة 11 شروط منح درجة البكالوريوس والمعدل التراكمي 2.00"),
+    ]
+
+    fp32_single = fp32_enc.predict(pairs, batch_size=len(pairs))
+    fp32_batched = fp32_enc.predict(pairs, batch_size=2)
+    int8_single = int8_enc.predict(pairs, batch_size=len(pairs))
+    int8_batched = int8_enc.predict(pairs, batch_size=2)
+
+    assert len(fp32_batched) == len(pairs)
+    assert len(int8_batched) == len(pairs)
+    assert fp32_batched == pytest.approx(fp32_single, abs=1e-5)
+    assert int8_batched == pytest.approx(int8_single, abs=1e-2)
+    assert sorted(range(len(pairs)), key=lambda i: int8_batched[i], reverse=True) == sorted(
+        range(len(pairs)), key=lambda i: int8_single[i], reverse=True
+    )
+    assert int8_single == pytest.approx(fp32_single, abs=0.15)
+
+
+def test_onnx_cross_encoder_inference_and_batching() -> None:
+    """Verify OnnxCrossEncoder filters model inputs, runs length-sorted micro-batching, and extracts logits."""
+    import numpy as np
+
+    tokenizer = _TinyTokenizer()
+
+    class _FakeInput:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+    class _FakeOrtSession:
+        def __init__(self) -> None:
+            self.calls: list[dict[str, Any]] = []
+
+        def get_inputs(self) -> list[_FakeInput]:
+            return [_FakeInput("input_ids"), _FakeInput("attention_mask")]
+
+        def run(self, output_names: Any, feed: dict[str, Any]) -> list[Any]:
+            _ = output_names
+            assert set(feed.keys()) == {"input_ids", "attention_mask"}
+            assert feed["input_ids"].dtype == np.int64
+            assert feed["attention_mask"].dtype == np.int64
+            self.calls.append({k: v.shape for k, v in feed.items()})
+            ids = feed["input_ids"]
+            mask = feed["attention_mask"]
+            denom = np.maximum(mask.sum(axis=1), 1)
+            scores = ((ids * mask).sum(axis=1) / denom) - 10.0
+            return [scores[:, None].astype(np.float32)]
+
+    fake_session = _FakeOrtSession()
+    onnx_enc = OnnxCrossEncoder(
+        "tiny-onnx-test",
+        max_length=32,
+        quantization="int8",
+        cpu_threads=4,
+        session=fake_session,
+        tokenizer=tokenizer,
+    )
+    assert onnx_enc.cpu_threads == 4
+    assert onnx_enc.quantization == "int8"
+
+    pairs = [
+        ("credit hours", "138 credit hours required for graduation in ITCS"),
+        ("شروط الحضور", "يجب حضور 75% من المحاضرات"),
+        ("internship hours", "COMM401 requires 120 hours of external courses in summer"),
+        ("weather", "rain"),
+        ("prerequisites", "AIS 201 requires CSC 204 and MATH 202"),
+    ]
+    scores_full = onnx_enc.predict(pairs, batch_size=len(pairs))
+    scores_batched = onnx_enc.predict(pairs, batch_size=2)
+    assert len(scores_batched) == len(pairs)
+    assert scores_batched == pytest.approx(scores_full, abs=1e-5)
+    assert len(fake_session.calls) == 4
+
+
+def test_query_preserving_truncation_and_length_batching_helpers() -> None:
+    """Verify truncation prefers only_second and falls back to longest_first for huge queries."""
+    tok = _TinyTokenizer(reject_only_second_if_long_query=True)
+
+    _tokenize_query_doc_batch(
+        tok, ["short query"], ["long document text here"], max_length=16, return_tensors="pt"
+    )
+    assert tok.calls[-1]["truncation"] == "only_second"
+
+    huge_query = " ".join(["word"] * 25)
+    _tokenize_query_doc_batch(
+        tok, [huge_query], ["short doc"], max_length=16, return_tensors="pt"
+    )
+    assert tok.calls[-1]["truncation"] == "longest_first"
+
+    pairs = [("q", "a" * 50), ("q", "b" * 5), ("q", "c" * 30), ("q", "d" * 10)]
+    batches = _batch_indices_by_length(pairs, batch_size=2)
+    assert batches == [[1, 3], [2, 0]]
+
+
+@pytest.mark.asyncio
+async def test_single_model_load_and_concurrent_rerank_safety() -> None:
+    """Concurrent warmup() loads once and concurrent rerank() calls produce isolated valid results."""
+    load_calls = 0
+
+    def _score_by_query_match(pairs: list[tuple[str, str]]) -> list[float]:
+        return [5.0 if q in d else -6.0 for q, d in pairs]
+
+    def _factory() -> _MockCrossEncoder:
+        nonlocal load_calls
+        load_calls += 1
+        return _MockCrossEncoder(score_fn=_score_by_query_match)
+
+    reranker = BGEReranker(top_k=3, threshold=-4.75, batch_size=4, model_factory=_factory)
+    await asyncio.gather(*(reranker.warmup() for _ in range(6)))
+    assert load_calls == 1
+    assert reranker.is_loaded
+    assert reranker.status == "ready"
+
+    chunks = [
+        _make_chunk(0, content="topic_alpha graduation rule"),
+        _make_chunk(1, content="topic_beta internship rule"),
+        _make_chunk(2, content="topic_gamma attendance rule"),
+        _make_chunk(3, content="unrelated distractor"),
+    ]
+    queries = ["topic_alpha", "topic_beta", "topic_gamma", "topic_missing"] * 2
+    results = await asyncio.gather(*(reranker.rerank(q, chunks) for q in queries))
+
+    assert load_calls == 1
+    for q, res in zip(queries, results):
+        if q == "topic_missing":
+            assert res.status == "not_found"
+            assert res.chunks == []
+        else:
+            assert res.status == "ok"
+            assert len(res.chunks) == 1
+            assert q in res.chunks[0].content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cand_k", [3, 5, 10])
+async def test_configurable_candidate_counts_top3_top5_top10(cand_k: int) -> None:
+    """Verify RERANKER_CANDIDATE_TOP_K (3, 5, 10) controls candidates retrieved and scored."""
+    candidates = [_make_chunk(i, score=round(0.95 - i * 0.02, 4)) for i in range(15)]
+
+    cfg = settings.model_copy(
+        update={
+            "RERANKER_ENABLED": True,
+            "RERANKER_CANDIDATE_TOP_K": cand_k,
+            "RERANKER_TOP_K": 5,
+            "RERANKER_THRESHOLD": -4.75,
+            "RERANKER_BACKEND": "pytorch",
+            "RERANKER_QUANTIZATION": "int8",
+            "RERANKER_CPU_THREADS": 6,
+            "RERANKER_MAX_LENGTH": 512,
+        }
+    )
+    mock_enc = _MockCrossEncoder(scores=[float(i) for i in range(cand_k)])
+    reranker = build_reranker(app_settings=cfg, model_factory=lambda: mock_enc)
+    assert isinstance(reranker, BGEReranker)
+    assert reranker.backend == "pytorch"
+    assert reranker.quantization == "int8"
+    assert reranker.cpu_threads == 6
+    await reranker.warmup()
+
+    fake_retrieval = _FakeRetrievalService(candidates)
+    retriever = DefaultContextRetriever(
+        service=fake_retrieval,  # type: ignore[arg-type]
+        app_settings=cfg,
+        reranker=reranker,
+    )
+    decision = RoutingDecision(domain="advising", intent="advising", confidence=0.9)
+    selected = await retriever.retrieve("graduation credits", decision, RetrievalFilters())
+
+    assert fake_retrieval.calls[0]["top_k"] == cand_k
+    assert len(mock_enc.calls[0][0]) == cand_k
+    assert len(selected) == min(5, cand_k)
+    assert [c.chunk_index for c in selected] == list(range(cand_k - 1, cand_k - 1 - min(5, cand_k), -1))
+
+
+@pytest.mark.asyncio
+async def test_multi_document_retrieval_preserved_with_reranking() -> None:
+    """Questions requiring evidence across multiple source files return all relevant documents."""
+    multi_doc_chunks = [
+        _make_chunk(0, source_file="bylaws_2025_shared_front.md", content="General graduation: 138 credits total."),
+        _make_chunk(1, source_file="bylaws_2025_cs.md", content="CS Senior Project I requires 87 credits."),
+        _make_chunk(2, source_file="internships_guidelines_v10.md", content="6 training credit hours via internships."),
+        _make_chunk(3, source_file="bylaws_2025_ai.md", content="Unrelated AI elective table."),
+        _make_chunk(4, source_file="bylaws_2025_bmd.md", content="Unrelated BMD anatomy course."),
+    ]
+    mock_enc = _MockCrossEncoder(scores=[4.2, 2.8, 3.5, -6.4, -7.1])
+    reranker = BGEReranker(top_k=5, threshold=-4.75, model_factory=lambda: mock_enc)
+    await reranker.warmup()
+
+    result = await reranker.rerank(
+        "What are the graduation credits, Senior Project I prerequisite, and training credit rules?",
+        multi_doc_chunks,
+    )
+    assert result.status == "ok"
+    assert len(result.chunks) == 3
+    assert [c.source_file for c in result.chunks] == [
+        "bylaws_2025_shared_front.md",
+        "internships_guidelines_v10.md",
+        "bylaws_2025_cs.md",
+    ]

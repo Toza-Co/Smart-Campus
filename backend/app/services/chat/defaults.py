@@ -188,7 +188,7 @@ class DefaultContextRetriever:
 
         if reranking_active:
             candidate_top_k = min(
-                self._settings.RETRIEVAL_TOP_K,
+                self._settings.RERANKER_CANDIDATE_TOP_K,
                 self._settings.RETRIEVAL_MAX_TOP_K,
             )
             final_top_k = min(
@@ -270,6 +270,19 @@ class DefaultContextRetriever:
                 rerank_ms=rerank_res.rerank_ms,
             )
 
+        logger.info(
+            "context retrieval stage timings: status=%s reranking=%s candidates=%d "
+            "kept=%d embed_ms=%.2f db_ms=%.2f retrieve_ms=%.2f rerank_ms=%.2f total_ms=%.2f",
+            outcome.status,
+            reranking_active,
+            outcome.candidate_count,
+            len(outcome.sources),
+            search_res.embed_ms,
+            search_res.db_ms,
+            search_res.total_ms,
+            rerank_res.rerank_ms,
+            search_res.total_ms + rerank_res.rerank_ms,
+        )
         self._last_outcome = outcome
         return outcome
 

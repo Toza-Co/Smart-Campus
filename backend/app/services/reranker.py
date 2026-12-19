@@ -24,12 +24,22 @@ import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 import functools
+import gc
 import logging
 import math
+import os
+from pathlib import Path
+import platform
 import time
 from typing import Any, Literal, Protocol, runtime_checkable
+import warnings
 
-from app.core.config import Settings, settings
+from app.core.config import (
+    RerankerBackend,
+    RerankerQuantization,
+    Settings,
+    settings,
+)
 from app.core.errors import AppError
 from app.services.embedding_client import _run_in_daemon_thread
 from app.services.retrieval import RetrievedChunk
@@ -213,31 +223,618 @@ def _replace_chunk_score(chunk: RetrievedChunk, new_score: float) -> RetrievedCh
     return chunk.model_copy(update={"score": float(new_score)})
 
 
+def _validate_cpu_threads(cpu_threads: int | None) -> int | None:
+    if cpu_threads is None:
+        return None
+    if isinstance(cpu_threads, bool) or not isinstance(cpu_threads, int) or cpu_threads < 1:
+        raise ValueError(
+            f"reranker cpu_threads must be a positive integer or None, got {cpu_threads!r}"
+        )
+    return cpu_threads
+
+
+def _default_onnx_intra_threads() -> int:
+    """Choose a safe default intra-op thread count avoiding SMT oversubscription."""
+    logical = os.cpu_count() or 4
+    return max(1, min(logical // 2 if logical >= 4 else logical, 8))
+
+
+def _batch_indices_by_length(
+    pairs: Sequence[tuple[str, str]],
+    batch_size: int,
+) -> list[list[int]]:
+    """Group pair indices into length-sorted micro-batches to minimize padding overhead.
+
+    When all pairs fit into a single batch, preserves original order with zero overhead.
+    When split across multiple batches, sorts by character length so short chunks are not
+    padded to match long chunks, cutting quadratic self-attention FLOPs on CPU.
+    """
+    n = len(pairs)
+    if n == 0:
+        return []
+    resolved_bs = max(1, batch_size)
+    if n <= resolved_bs:
+        return [list(range(n))]
+    order = sorted(range(n), key=lambda idx: len(pairs[idx][0]) + len(pairs[idx][1]))
+    return [order[start : start + resolved_bs] for start in range(0, n, resolved_bs)]
+
+
+def _tokenize_query_doc_batch(
+    tokenizer: Any,
+    queries: list[str],
+    docs: list[str],
+    *,
+    max_length: int,
+    return_tensors: str,
+) -> dict[str, Any]:
+    """Tokenize ``(query, document)`` pairs while preserving the full query whenever possible.
+
+    Prefers ``truncation="only_second"`` so long passages are truncated instead of the user
+    query. Falls back to ``"longest_first"`` if a query alone exceeds ``max_length``.
+    """
+    try:
+        encoded = tokenizer(
+            queries,
+            docs,
+            padding=True,
+            truncation="only_second",
+            max_length=max_length,
+            return_tensors=return_tensors,
+        )
+    except Exception:
+        encoded = tokenizer(
+            queries,
+            docs,
+            padding=True,
+            truncation="longest_first",
+            max_length=max_length,
+            return_tensors=return_tensors,
+        )
+    return dict(encoded)
+
+
+def _extract_raw_logits(logits: Any) -> list[float]:
+    """Convert 1D or 2D sequence-classification logits into a flat list of floats."""
+    if hasattr(logits, "detach"):
+        logits = logits.detach().cpu()
+    if hasattr(logits, "ndim"):
+        if logits.ndim == 2:
+            if logits.shape[1] == 1:
+                logits = logits[:, 0]
+            elif logits.shape[1] == 2:
+                logits = logits[:, 1]
+            else:
+                logits = logits[:, 0]
+        elif logits.ndim == 0:
+            return [float(logits.item())]
+        return [float(x) for x in logits.tolist()]
+    return [float(x) for x in logits]
+
+
+def _configure_torch_cpu_threads(cpu_threads: int | None) -> None:
+    """Apply intra-op CPU thread limit to PyTorch when explicitly configured."""
+    if cpu_threads is None:
+        return
+    import torch
+
+    try:
+        if torch.get_num_threads() != cpu_threads:
+            torch.set_num_threads(cpu_threads)
+    except Exception as exc:
+        logger.warning("Unable to set torch CPU threads to %d: %s", cpu_threads, exc)
+
+
+def _apply_torch_dynamic_int8(model: Any) -> Any:
+    """Apply CPU dynamic INT8 quantization to ``torch.nn.Linear`` layers with low peak RAM.
+
+    Quantizes child modules incrementally in-place with ``gc.collect()`` so FP32
+    weights are released as INT8 weights are packed, avoiding the 2x memory spike
+    that occurs when ``quantize_dynamic`` deep-copies a 2.3 GB cross-encoder.
+    """
+    import torch
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DeprecationWarning)
+        warnings.simplefilter("ignore", UserWarning)
+        with torch.no_grad():
+            # Quantize individual transformer blocks first when present so peak RAM stays flat
+            for attr in ("roberta", "bert", "deberta", "electra", "xlm_roberta"):
+                backbone = getattr(model, attr, None)
+                encoder = getattr(backbone, "encoder", None) if backbone is not None else None
+                layers = getattr(encoder, "layer", None) if encoder is not None else None
+                if layers is not None:
+                    for idx in range(len(layers)):
+                        layers[idx] = torch.ao.quantization.quantize_dynamic(
+                            layers[idx],
+                            {torch.nn.Linear},
+                            dtype=torch.qint8,
+                            inplace=True,
+                        )
+                        if idx % 4 == 3:
+                            gc.collect()
+                    gc.collect()
+                    break
+
+            quantized = torch.ao.quantization.quantize_dynamic(
+                model,
+                {torch.nn.Linear},
+                dtype=torch.qint8,
+                inplace=True,
+            )
+            gc.collect()
+            return quantized
+
+
+class PyTorchCrossEncoder:
+    """CPU-optimized PyTorch/Transformers cross-encoder supporting FP32 and INT8.
+
+    Implements :class:`CrossEncoderModel` with:
+    * Reused tokenizer and model loaded once in memory
+    * Query-preserving truncation (``truncation="only_second"``)
+    * Length-bucketed micro-batching to minimize padding waste
+    * Optional dynamic INT8 quantization (``torch.qint8`` on ``nn.Linear``)
+    * Configurable intra-op CPU threads and ``torch.inference_mode()``
+    * Raw relevance logits (not probabilities) for calibrated thresholding
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        *,
+        max_length: int = 512,
+        quantization: RerankerQuantization = "none",
+        cpu_threads: int | None = None,
+        local_files_only: bool = False,
+        model: Any = None,
+        tokenizer: Any = None,
+    ) -> None:
+        self._model_name = model_name
+        self._max_length = max(32, max_length)
+        self._quantization: RerankerQuantization = quantization
+        self._cpu_threads = _validate_cpu_threads(cpu_threads)
+
+        _configure_torch_cpu_threads(self._cpu_threads)
+
+        if model is not None and tokenizer is not None:
+            self._tokenizer = tokenizer
+            loaded_model = model
+        else:
+            from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+            self._tokenizer = AutoTokenizer.from_pretrained(
+                model_name,
+                local_files_only=local_files_only,
+            )
+            try:
+                loaded_model = AutoModelForSequenceClassification.from_pretrained(
+                    model_name,
+                    local_files_only=local_files_only,
+                    low_cpu_mem_usage=True,
+                )
+            except TypeError:
+                loaded_model = AutoModelForSequenceClassification.from_pretrained(
+                    model_name,
+                    local_files_only=local_files_only,
+                )
+
+        loaded_model.eval()
+        if self._quantization == "int8":
+            loaded_model = _apply_torch_dynamic_int8(loaded_model)
+            loaded_model.eval()
+
+        self._model = loaded_model
+
+    @property
+    def quantization(self) -> RerankerQuantization:
+        return self._quantization
+
+    @property
+    def max_length(self) -> int:
+        return self._max_length
+
+    @property
+    def cpu_threads(self) -> int | None:
+        return self._cpu_threads
+
+    def predict(
+        self,
+        sentences: list[tuple[str, str]] | list[list[str]],
+        batch_size: int = 32,
+        show_progress_bar: bool = False,
+    ) -> list[float]:
+        """Score ``(query, passage)`` pairs and return raw relevance logits."""
+        _ = show_progress_bar
+        if not sentences:
+            return []
+
+        import torch
+
+        _configure_torch_cpu_threads(self._cpu_threads)
+        pairs: list[tuple[str, str]] = [(str(q), str(d)) for q, d in sentences]
+        batches = _batch_indices_by_length(pairs, batch_size)
+        scores: list[float] = [0.0] * len(pairs)
+
+        with torch.inference_mode():
+            for batch_indices in batches:
+                queries = [pairs[i][0] for i in batch_indices]
+                docs = [pairs[i][1] for i in batch_indices]
+                encoded = _tokenize_query_doc_batch(
+                    self._tokenizer,
+                    queries,
+                    docs,
+                    max_length=self._max_length,
+                    return_tensors="pt",
+                )
+                outputs = self._model(**encoded)
+                batch_logits = _extract_raw_logits(outputs.logits)
+                for idx, val in zip(batch_indices, batch_logits):
+                    scores[idx] = val
+        return scores
+
+
+def _onnx_cache_dir(model_name: str) -> Path:
+    """Return local cache directory for exported ONNX cross-encoder graphs."""
+    hf_home = os.environ.get("HF_HOME")
+    base = Path(hf_home) if hf_home else (Path.home() / ".cache" / "huggingface")
+    slug = model_name.replace("/", "--").replace("\\", "--").replace(":", "_")
+    return base / "smartcampus_onnx" / slug
+
+
+def _candidate_prebuilt_onnx_files(quantization: RerankerQuantization) -> tuple[str, ...]:
+    """Ordered list of standard Hugging Face pre-exported ONNX filenames."""
+    machine = platform.machine().lower()
+    if quantization == "int8":
+        if "arm" in machine or "aarch64" in machine:
+            return (
+                "onnx/model_qint8_arm64.onnx",
+                "onnx/model_quint8_avx2.onnx",
+                "onnx/model_int8.onnx",
+            )
+        return (
+            "onnx/model_quint8_avx2.onnx",
+            "onnx/model_qint8_avx512_vnni.onnx",
+            "onnx/model_qint8_avx512.onnx",
+            "onnx/model_int8.onnx",
+        )
+    return (
+        "onnx/model_O3.onnx",
+        "onnx/model_O2.onnx",
+        "onnx/model_O1.onnx",
+        "onnx/model.onnx",
+        "model.onnx",
+    )
+
+
+def _try_resolve_prebuilt_onnx(
+    model_name: str,
+    *,
+    quantization: RerankerQuantization,
+    onnx_file: str | None,
+    local_files_only: bool,
+) -> Path | None:
+    """Resolve an explicit or pre-exported ONNX model from local path or Hugging Face."""
+    if onnx_file:
+        explicit_path = Path(onnx_file)
+        if explicit_path.is_file():
+            return explicit_path
+        from huggingface_hub import hf_hub_download
+
+        downloaded = hf_hub_download(
+            model_name,
+            onnx_file,
+            local_files_only=local_files_only,
+        )
+        return Path(downloaded)
+
+    from huggingface_hub import hf_hub_download, try_to_load_from_cache
+
+    candidates = _candidate_prebuilt_onnx_files(quantization)
+    for filename in candidates:
+        try:
+            cached = try_to_load_from_cache(model_name, filename)
+            if isinstance(cached, str) and Path(cached).is_file():
+                return Path(cached)
+        except Exception:
+            continue
+
+    if local_files_only:
+        return None
+
+    for filename in candidates:
+        try:
+            downloaded = hf_hub_download(model_name, filename)
+            if Path(downloaded).is_file():
+                return Path(downloaded)
+        except Exception:
+            continue
+    return None
+
+
+def _export_or_load_local_onnx(
+    model_name: str,
+    *,
+    max_length: int,
+    quantization: RerankerQuantization,
+    local_files_only: bool,
+) -> Path:
+    """Export a PyTorch sequence-classification model to ONNX (and optionally INT8) with disk caching."""
+    cache_dir = _onnx_cache_dir(model_name)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    fp32_path = cache_dir / "model.onnx"
+    int8_path = cache_dir / "model_int8.onnx"
+
+    if quantization == "int8" and int8_path.is_file():
+        return int8_path
+    if quantization == "none" and fp32_path.is_file():
+        return fp32_path
+
+    if not fp32_path.is_file():
+        try:
+            import onnx  # noqa: F401
+        except ImportError as exc:
+            raise RerankerModelLoadError(
+                f"No pre-exported ONNX file was found for {model_name!r}, and local ONNX export "
+                "requires the optional 'onnx' package. Use a model with pre-exported ONNX files "
+                "or switch RERANKER_BACKEND='pytorch'."
+            ) from exc
+
+        import torch
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+        tokenizer = AutoTokenizer.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
+        pt_model = AutoModelForSequenceClassification.from_pretrained(
+            model_name, local_files_only=local_files_only
+        )
+        pt_model.eval()
+
+        sample = tokenizer(
+            ["sample query"],
+            ["sample passage"],
+            padding=True,
+            truncation="only_second",
+            max_length=min(max_length, 64),
+            return_tensors="pt",
+        )
+        input_names = ["input_ids", "attention_mask"]
+        dynamic_axes: dict[str, dict[int, str]] = {
+            "input_ids": {0: "batch", 1: "seq"},
+            "attention_mask": {0: "batch", 1: "seq"},
+            "logits": {0: "batch"},
+        }
+        dummy_inputs: tuple[Any, ...] = (sample["input_ids"], sample["attention_mask"])
+        if "token_type_ids" in sample:
+            input_names.append("token_type_ids")
+            dynamic_axes["token_type_ids"] = {0: "batch", 1: "seq"}
+            dummy_inputs = (*dummy_inputs, sample["token_type_ids"])
+
+        class _LogitsWrapper(torch.nn.Module):
+            def __init__(self, inner: Any) -> None:
+                super().__init__()
+                self.inner = inner
+
+            def forward(
+                self,
+                input_ids: Any,
+                attention_mask: Any,
+                token_type_ids: Any = None,
+            ) -> Any:
+                kwargs: dict[str, Any] = {
+                    "input_ids": input_ids,
+                    "attention_mask": attention_mask,
+                }
+                if token_type_ids is not None:
+                    kwargs["token_type_ids"] = token_type_ids
+                return self.inner(**kwargs).logits
+
+        wrapper = _LogitsWrapper(pt_model)
+        wrapper.eval()
+
+        tmp_path = cache_dir / "model.onnx.tmp"
+        export_kwargs: dict[str, Any] = {
+            "input_names": input_names,
+            "output_names": ["logits"],
+            "dynamic_axes": dynamic_axes,
+            "opset_version": 14,
+            "do_constant_folding": True,
+        }
+        try:
+            torch.onnx.export(
+                wrapper,
+                dummy_inputs,
+                str(tmp_path),
+                dynamo=False,
+                **export_kwargs,
+            )
+        except TypeError:
+            torch.onnx.export(
+                wrapper,
+                dummy_inputs,
+                str(tmp_path),
+                **export_kwargs,
+            )
+        tmp_path.replace(fp32_path)
+
+    if quantization == "int8":
+        from onnxruntime.quantization import QuantType, quantize_dynamic
+
+        tmp_int8 = cache_dir / "model_int8.onnx.tmp"
+        quantize_dynamic(
+            model_input=str(fp32_path),
+            model_output=str(tmp_int8),
+            weight_type=QuantType.QUInt8,
+        )
+        tmp_int8.replace(int8_path)
+        return int8_path
+
+    return fp32_path
+
+
+class OnnxCrossEncoder:
+    """CPU-optimized ONNX Runtime cross-encoder with graph optimizations and optional INT8.
+
+    Implements :class:`CrossEncoderModel` with:
+    * ``ORT_ENABLE_ALL`` graph optimization and ``ORT_SEQUENTIAL`` execution
+    * Configurable intra-op CPU threads (``inter_op_num_threads=1`` to avoid oversubscription)
+    * Support for pre-exported HF ONNX models (e.g. ``onnx/model_quint8_avx2.onnx``)
+      or cached local ONNX export + dynamic INT8 quantization
+    * Query-preserving document truncation and length-bucketed micro-batching
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        *,
+        max_length: int = 512,
+        quantization: RerankerQuantization = "none",
+        cpu_threads: int | None = None,
+        onnx_file: str | None = None,
+        local_files_only: bool = False,
+        session: Any = None,
+        tokenizer: Any = None,
+    ) -> None:
+        self._model_name = model_name
+        self._max_length = max(32, max_length)
+        self._quantization: RerankerQuantization = quantization
+        self._cpu_threads = (
+            _validate_cpu_threads(cpu_threads) or _default_onnx_intra_threads()
+        )
+        self._onnx_path: Path | None = None
+
+        if session is not None and tokenizer is not None:
+            self._tokenizer = tokenizer
+            self._session = session
+        else:
+            try:
+                import onnxruntime as ort
+            except ImportError as exc:
+                raise RerankerModelLoadError(
+                    "RERANKER_BACKEND='onnx' requires the 'onnxruntime' package to be installed."
+                ) from exc
+            from transformers import AutoTokenizer
+
+            self._tokenizer = AutoTokenizer.from_pretrained(
+                model_name,
+                local_files_only=local_files_only,
+            )
+            resolved_path = _try_resolve_prebuilt_onnx(
+                model_name,
+                quantization=self._quantization,
+                onnx_file=onnx_file,
+                local_files_only=local_files_only,
+            )
+            if resolved_path is None:
+                resolved_path = _export_or_load_local_onnx(
+                    model_name,
+                    max_length=self._max_length,
+                    quantization=self._quantization,
+                    local_files_only=local_files_only,
+                )
+            self._onnx_path = resolved_path
+
+            sess_options = ort.SessionOptions()
+            sess_options.graph_optimization_level = (
+                ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            )
+            sess_options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            sess_options.intra_op_num_threads = self._cpu_threads
+            sess_options.inter_op_num_threads = 1
+
+            self._session = ort.InferenceSession(
+                str(resolved_path),
+                sess_options=sess_options,
+                providers=["CPUExecutionProvider"],
+            )
+
+        self._input_names = {inp.name for inp in self._session.get_inputs()}
+
+    @property
+    def onnx_path(self) -> Path | None:
+        return self._onnx_path
+
+    @property
+    def quantization(self) -> RerankerQuantization:
+        return self._quantization
+
+    @property
+    def max_length(self) -> int:
+        return self._max_length
+
+    @property
+    def cpu_threads(self) -> int:
+        return self._cpu_threads
+
+    def predict(
+        self,
+        sentences: list[tuple[str, str]] | list[list[str]],
+        batch_size: int = 32,
+        show_progress_bar: bool = False,
+    ) -> list[float]:
+        """Score ``(query, passage)`` pairs via ONNX Runtime and return raw logits."""
+        _ = show_progress_bar
+        if not sentences:
+            return []
+
+        import numpy as np
+
+        pairs: list[tuple[str, str]] = [(str(q), str(d)) for q, d in sentences]
+        batches = _batch_indices_by_length(pairs, batch_size)
+        scores: list[float] = [0.0] * len(pairs)
+
+        for batch_indices in batches:
+            queries = [pairs[i][0] for i in batch_indices]
+            docs = [pairs[i][1] for i in batch_indices]
+            encoded = _tokenize_query_doc_batch(
+                self._tokenizer,
+                queries,
+                docs,
+                max_length=self._max_length,
+                return_tensors="np",
+            )
+            ort_inputs = {
+                name: np.asarray(val, dtype=np.int64)
+                for name, val in encoded.items()
+                if name in self._input_names
+            }
+            outputs = self._session.run(None, ort_inputs)
+            batch_logits = _extract_raw_logits(outputs[0])
+            for idx, val in zip(batch_indices, batch_logits):
+                scores[idx] = val
+        return scores
+
+
 def _load_default_cross_encoder(
     model_name: str,
     max_length: int,
+    *,
+    backend: RerankerBackend = "pytorch",
+    quantization: RerankerQuantization = "none",
+    cpu_threads: int | None = None,
+    onnx_file: str | None = None,
+    local_files_only: bool = False,
 ) -> CrossEncoderModel:
-    """Lazily import ``sentence_transformers`` and construct a CPU ``CrossEncoder``."""
-    from sentence_transformers import CrossEncoder
-
-    # Disable sigmoid activation so raw relevance logits are returned consistently
-    # across sentence-transformers versions and calibrated thresholds remain stable.
-    try:
-        import torch.nn as nn
-
-        return CrossEncoder(
+    """Lazily construct the configured CPU cross-encoder backend."""
+    if backend == "onnx":
+        return OnnxCrossEncoder(
             model_name,
-            device="cpu",
             max_length=max_length,
-            default_activation_function=nn.Identity(),
+            quantization=quantization,
+            cpu_threads=cpu_threads,
+            onnx_file=onnx_file,
+            local_files_only=local_files_only,
         )
-    except TypeError:
-        # Fallback for sentence-transformers versions with activation_fn signature
-        return CrossEncoder(
+    if backend == "pytorch":
+        return PyTorchCrossEncoder(
             model_name,
-            device="cpu",
             max_length=max_length,
+            quantization=quantization,
+            cpu_threads=cpu_threads,
+            local_files_only=local_files_only,
         )
+    raise ValueError(
+        f"Unsupported reranker backend {backend!r}: must be 'pytorch' or 'onnx'"
+    )
 
 
 class BGEReranker:
@@ -262,6 +859,10 @@ class BGEReranker:
         threshold: float | None = None,
         batch_size: int | None = None,
         max_length: int | None = None,
+        backend: RerankerBackend | None = None,
+        quantization: RerankerQuantization | None = None,
+        cpu_threads: int | None = None,
+        onnx_file: str | None = None,
         model_factory: Callable[[], CrossEncoderModel] | None = None,
         app_settings: Settings = settings,
     ) -> None:
@@ -283,11 +884,32 @@ class BGEReranker:
             32,
             max_length if max_length is not None else app_settings.RERANKER_MAX_LENGTH,
         )
+        self._backend: RerankerBackend = (
+            backend if backend is not None else app_settings.RERANKER_BACKEND
+        )
+        self._quantization: RerankerQuantization = (
+            quantization
+            if quantization is not None
+            else app_settings.RERANKER_QUANTIZATION
+        )
+        self._cpu_threads = _validate_cpu_threads(
+            cpu_threads
+            if cpu_threads is not None
+            else app_settings.RERANKER_CPU_THREADS
+        )
+        self._onnx_file = (
+            onnx_file if onnx_file is not None else app_settings.RERANKER_ONNX_FILE
+        )
         self._model_factory: Callable[[], CrossEncoderModel] = (
             model_factory
             if model_factory is not None
             else lambda: _load_default_cross_encoder(
-                self._model_name, self._max_length
+                self._model_name,
+                self._max_length,
+                backend=self._backend,
+                quantization=self._quantization,
+                cpu_threads=self._cpu_threads,
+                onnx_file=self._onnx_file,
             )
         )
         self._model: CrossEncoderModel | None = None
@@ -299,6 +921,31 @@ class BGEReranker:
     def model_name(self) -> str:
         """Configured Hugging Face model identifier."""
         return self._model_name
+
+    @property
+    def backend(self) -> RerankerBackend:
+        """Configured inference backend ('pytorch' or 'onnx')."""
+        return self._backend
+
+    @property
+    def quantization(self) -> RerankerQuantization:
+        """Configured weight quantization mode ('none' or 'int8')."""
+        return self._quantization
+
+    @property
+    def cpu_threads(self) -> int | None:
+        """Configured CPU intra-op thread count, or None for runtime default."""
+        return self._cpu_threads
+
+    @property
+    def max_length(self) -> int:
+        """Configured maximum token sequence length."""
+        return self._max_length
+
+    @property
+    def batch_size(self) -> int:
+        """Configured scoring batch size."""
+        return self._batch_size
 
     @property
     def is_loaded(self) -> bool:
@@ -361,8 +1008,12 @@ class BGEReranker:
         self._model = model
         self._last_load_ms = load_ms
         logger.info(
-            "BGE reranker initialized: model=%s max_length=%d batch_size=%d load_ms=%.2f",
+            "BGE reranker initialized: model=%s backend=%s quantization=%s "
+            "cpu_threads=%s max_length=%d batch_size=%d load_ms=%.2f",
             self._model_name,
+            self._backend,
+            self._quantization,
+            self._cpu_threads,
             self._max_length,
             self._batch_size,
             load_ms,

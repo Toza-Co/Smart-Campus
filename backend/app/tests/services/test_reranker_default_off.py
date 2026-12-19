@@ -173,6 +173,7 @@ def _wait_for(
 def test_default_configuration_disables_reranker() -> None:
     assert Settings.model_fields["RERANKER_ENABLED"].default is False
     assert Settings.model_fields["RETRIEVAL_DENSE_MIN_SCORE"].default is None
+    assert Settings.model_fields["RERANKER_CANDIDATE_TOP_K"].default == 5
 
 
 def test_default_startup_never_constructs_model_and_readiness_skips_it(
@@ -290,7 +291,11 @@ async def test_disabled_out_of_scope_returns_explicit_not_found_without_llm(
 @pytest.mark.asyncio
 async def test_enabled_builds_bge_and_reranks_after_warmup() -> None:
     cfg = settings.model_copy(
-        update={"RERANKER_ENABLED": True, "RERANKER_THRESHOLD": -1.5}
+        update={
+            "RERANKER_ENABLED": True,
+            "RERANKER_CANDIDATE_TOP_K": 20,
+            "RERANKER_THRESHOLD": -1.5,
+        }
     )
     scores = [-4.0] * 20
     scores[17], scores[3] = 5.0, 2.0

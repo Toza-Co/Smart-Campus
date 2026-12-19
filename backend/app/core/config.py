@@ -42,6 +42,8 @@ EmbeddingBackend = Literal["local", "fake"]
 AuthMode = Literal["dev", "none"]
 RouterMode = Literal["llm", "passthrough"]
 TeamsQaRetrievalMode = Literal["auto", "on", "off"]
+RerankerBackend = Literal["pytorch", "onnx"]
+RerankerQuantization = Literal["none", "int8"]
 
 # Substrings that identify template / placeholder secrets from .env.example
 _PLACEHOLDER_MARKERS = ("placeholder", "your_", "changeme", "change_me")
@@ -308,14 +310,15 @@ class Settings(BaseSettings):
         description="Maximum number of top-ranked chunks passed to answer generation.",
     )
     RERANKER_THRESHOLD: float = Field(
-        -1.5,
+        -4.75,
         description=(
-            "Minimum raw BGE cross-encoder relevance logit score required for a "
-            "re-ranked chunk to be considered relevant evidence."
+            "Minimum raw BGE cross-encoder relevance logit score (not a probability) "
+            "required for a re-ranked chunk to be considered relevant evidence. "
+            "Calibrated from real BAAI/bge-reranker-v2-m3 evaluation data."
         ),
     )
     RERANKER_BATCH_SIZE: int = Field(
-        20,
+        5,
         ge=1,
         description="Batch size used when scoring query-document pairs on CPU.",
     )
@@ -324,6 +327,44 @@ class Settings(BaseSettings):
         ge=32,
         le=8192,
         description="Maximum token sequence length for cross-encoder pair scoring.",
+    )
+    RERANKER_CANDIDATE_TOP_K: int = Field(
+        5,
+        ge=1,
+        description=(
+            "Number of candidate chunks retrieved from vector search for "
+            "cross-encoder re-ranking (initial default: 5; benchmarked across 3, 5, 10)."
+        ),
+    )
+    RERANKER_BACKEND: RerankerBackend = Field(
+        "pytorch",
+        description=(
+            "Inference backend for cross-encoder re-ranking: "
+            "'pytorch' (CPU Transformers/PyTorch) or 'onnx' (ONNX Runtime CPU)."
+        ),
+    )
+    RERANKER_QUANTIZATION: RerankerQuantization = Field(
+        "int8",
+        description=(
+            "Weight quantization mode for CPU cross-encoder inference: "
+            "'none' (FP32) or 'int8' (dynamic INT8 quantization)."
+        ),
+    )
+    RERANKER_CPU_THREADS: Optional[int] = Field(
+        None,
+        ge=1,
+        le=256,
+        description=(
+            "Maximum intra-op CPU threads for cross-encoder inference. "
+            "None uses the runtime default (or a safe physical-core cap for ONNX)."
+        ),
+    )
+    RERANKER_ONNX_FILE: Optional[str] = Field(
+        None,
+        description=(
+            "Optional explicit ONNX model filename inside the Hugging Face repo "
+            "(e.g. 'onnx/model_quint8_avx2.onnx') or local filesystem path."
+        ),
     )
 
     # ------------------------------------------------------------------ #
@@ -493,6 +534,16 @@ class Settings(BaseSettings):
     @field_validator("ROUTER_MODE", mode="before")
     @classmethod
     def _normalize_router_mode(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("RERANKER_BACKEND", mode="before")
+    @classmethod
+    def _normalize_reranker_backend(cls, value: Any) -> Any:
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("RERANKER_QUANTIZATION", mode="before")
+    @classmethod
+    def _normalize_reranker_quantization(cls, value: Any) -> Any:
         return value.strip().lower() if isinstance(value, str) else value
 
     @field_validator("RETRIEVAL_DENSE_MIN_SCORE")
