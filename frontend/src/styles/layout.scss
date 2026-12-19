@@ -180,30 +180,6 @@
   color: $text-secondary;
 }
 
-.main-hero {
-  padding: 55px 40px;
-  background:
-  linear-gradient(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.55)),
-  url("/images/Home.jpg") center / cover no-repeat;
-  border-radius: $radius-lg;
-  margin-bottom: 30px;
-
-  h1 {
-    max-width: 650px;
-    font-size: clamp(26px, 4vw, 40px);
-    margin: 10px 0;
-  }
-
-  p {
-    max-width: 600px;
-    color: $text-secondary;
-  }
-}
-
-.shared-home > h2 {
-  margin-bottom: 20px;
-}
-
 .auth-placeholder,
 .not-found {
   max-width: 550px;
@@ -218,6 +194,59 @@
   p {
     margin: 20px 0;
     color: $text-secondary;
+  }
+}
+
+// Login / register card
+.auth-placeholder {
+  padding: 40px clamp(20px, 5vw, 44px);
+  border: 1px solid $border-color;
+  border-radius: $radius-lg;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 18px 50px rgba(11, 45, 98, 0.1);
+  backdrop-filter: blur(12px);
+
+  form {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  input {
+    width: 100%;
+    padding: 13px 16px;
+    border: 1px solid $border-color;
+    border-radius: $radius-md;
+    background: $background;
+    color: $text-primary;
+    font-size: 16px;
+    letter-spacing: 0.08em;
+    text-align: center;
+    transition:
+      border-color 0.2s,
+      box-shadow 0.2s;
+
+    &::placeholder {
+      color: #8a9ab0;
+      letter-spacing: normal;
+    }
+
+    &:focus {
+      outline: none;
+      border-color: $primary-blue;
+      box-shadow: 0 0 0 4px rgba(8, 123, 245, 0.14);
+    }
+  }
+
+  form p[role="alert"] {
+    margin: 0;
+    color: $error;
+    font-size: 14px;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 13px 18px;
   }
 }
 

@@ -3,6 +3,7 @@ import { Outlet, useMatches, useNavigation } from "react-router-dom";
 
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import RobotCompanion from "../../robot/RobotCompanion";
 
 const SITE_NAME = "Smart Campus";
 
@@ -41,6 +42,8 @@ export default function AppLayout() {
       </main>
 
       <Footer />
+
+      <RobotCompanion />
     </div>
   );
 }

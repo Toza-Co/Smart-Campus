@@ -26,6 +26,21 @@
     />
 
     <title>Smart Campus</title>
+
+    <script>
+      // Apply the theme before the first paint (src/theme/theme.js keeps it in sync).
+      (function () {
+        var theme = null;
+        try { theme = localStorage.getItem("smartcampus.theme"); } catch (e) {}
+        if (theme !== "light" && theme !== "dark") {
+          theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.dataset.theme = theme;
+        if (theme === "dark") {
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0a1222");
+        }
+      })();
+    </script>
   </head>
 
   <body>

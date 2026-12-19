@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
+import ThemeToggle from "../../theme/ThemeToggle";
 
 const academicLinks = [
   {
@@ -152,6 +153,8 @@ export default function Navbar() {
 
         {/* Account button */}
         <div className="top-navbar__actions">
+          <ThemeToggle />
+
           {isAuthenticated ? (
             <button
               type="button"

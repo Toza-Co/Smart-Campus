@@ -31,13 +31,55 @@ Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/login` checks the 9-di
 | `src/services/api.js` | `apiRequest`, `ApiError`, identity headers. |
 | `src/features/academic-companion/` | Dashboard, assistant chat, course planning, internships, deadlines, regulations, documents. |
 | `src/features/feature-2/` | Placeholder for the next team feature. |
-| `src/styles/` | Global styles, layout and the SCSS variables (colours, radii). |
+| `src/styles/` | Global styles, layout, home page, theme, and the SCSS variables (colours, radii). |
+| `src/theme/` | Light / dark theme (`theme.js`) and the navbar switch (`ThemeToggle.jsx`). |
+| `src/robot/` | The 3D NU Assistant robot (see below). |
+| `tools/autoDarkColors.js` | Build step that gives every stylesheet colour a dark-mode counterpart. |
 
 ## Assistant chat
 
 `services/assistantApi.js` posts to `/api/v1/chat` and reads either a Server-Sent Events stream or one
 JSON object. `hooks/useAssistant.js` keeps the conversation: starting a new conversation, opening an
 earlier one or leaving the page stops a reply that is still arriving, so it never lands in another chat.
+
+## Light and dark theme
+
+The first visit follows the device's setting; the switch in the navbar overrides it and is remembered
+(`localStorage`, key `smartcampus.theme`). A small script in `index.html` applies the theme before the page
+draws, so it never flashes the wrong one.
+
+Write styles for the light theme as usual. At build time `tools/autoDarkColors.js` turns every colour into
+`light-dark(<light>, <dark>)`: light backgrounds and borders become dark navy surfaces, dark text becomes
+light, and brand colours and the dark hero gradients stay. To fine-tune:
+
+- keep a colour exactly as written in both themes: put `/* theme: keep */` right after the declaration's `;`
+- set a specific dark value: write an override under `:root[data-theme="dark"]` (see `src/styles/theme.scss`)
+
+Colours given as JSX props (SVG `stroke`, chart colours) are not converted; prefer a CSS class.
+
+## The robot
+
+`src/robot/RobotCompanion.jsx` (mounted once in `AppLayout`) keeps one robot for the whole visit. It hovers in
+the home page hero (the `data-robot-slot` box in `pages/Home.jsx`; drag sideways to spin it, click to wave),
+flies to a corner dock on the Academic Companion pages (click it to open the AI Assistant), and flies away on
+other pages and on the assistant page.
+
+| File | Role |
+|---|---|
+| `quality.js` | Picks a tier from the device. No Three.js import. |
+| `RobotStage.jsx` | Renderer and frame loop; lazy-loaded with Three.js (about 140 kB gzipped) only when a page shows the robot. |
+| `robotModel.js` | The robot, built from simple shapes (no model files), and its animation. |
+| `public/images/robot.webp` | Still picture used while the 3D loads and on the `static` tier. |
+
+| Tier | When | Pixel ratio cap | Frame cap |
+|---|---|---|---|
+| high | desktop, 1200px and up | 1.75 | 60 |
+| medium | tablets, small laptops | 1.35 | 60 |
+| low | phones | 1.25 | 30, no sparks |
+| static | reduced motion, data saver, no fast WebGL2, 2 cores or 2 GB or less | – | still picture, Three.js never downloaded |
+
+Force a tier while testing: add `?robot=high` (or `medium`, `low`, `static`) to the URL. If you change the
+model, re-render `robot.webp` from it (transparent background, 480×480).
 
 ## Sample data
 

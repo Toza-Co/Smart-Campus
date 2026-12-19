@@ -7,6 +7,7 @@ import "./features/academic-companion/styles/experience.scss";
 import "./styles/global.scss";
 import "./styles/layout.scss";
 import "./features/academic-companion/styles/academic.scss";
+import "./styles/theme.scss";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

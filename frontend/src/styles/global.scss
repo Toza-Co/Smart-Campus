@@ -306,3 +306,38 @@ main:focus {
     animation: none;
   }
 }
+
+// ---------- Charts (Recharts) ----------
+// Colours live here rather than in JSX props so they follow the theme.
+.xp-ring-track {
+  stroke: #e7effa;
+}
+
+.recharts-cartesian-grid line {
+  stroke: #e3ebf6;
+}
+
+.recharts-cartesian-axis-line,
+.recharts-cartesian-axis-tick-line {
+  stroke: #c9d6e8;
+}
+
+.recharts-cartesian-axis-tick-value {
+  fill: #64748b;
+  font-size: 12px;
+}
+
+.recharts-default-tooltip {
+  background: #ffffff !important;
+  border: 1px solid $border-color !important;
+  border-radius: $radius-sm;
+  box-shadow: $card-shadow;
+}
+
+.recharts-tooltip-label {
+  color: $text-primary;
+}
+
+.recharts-tooltip-cursor {
+  fill: rgba(8, 123, 245, 0.08);
+}
