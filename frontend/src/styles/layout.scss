@@ -492,58 +492,6 @@
   cursor: pointer;
 }
 
-/* Academic Companion horizontal navigation */
-
-.academic-top-menu {
-  background: #f8fbff;
-  border-top: 1px solid #edf2fa;
-  border-bottom: 1px solid #e5ecf7;
-}
-
-.academic-top-menu__inner {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 1600px;
-  margin: 0 auto;
-  padding: 9px clamp(16px, 3vw, 48px);
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.academic-top-menu__link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  flex-shrink: 0;
-  padding: 12px 15px;
-  border-radius: 10px;
-  color: #68809f;
-  font-size: 12px;
-  font-weight: 700;
-  text-decoration: none;
-  white-space: nowrap;
-
-  transition:
-    background 0.2s ease,
-    color 0.2s ease,
-    transform 0.2s ease;
-
-  &:hover {
-    background: #e8f2ff;
-    color: #126ce5;
-    transform: translateY(-2px);
-  }
-
-  &.is-active {
-    background: linear-gradient(120deg, #0969e9, #2898fc);
-    color: white;
-    box-shadow: 0 5px 14px rgba(8, 105, 232, 0.2);
-  }
-}
-
 .top-navbar__mobile-menu {
   display: none;
 }
@@ -602,17 +550,12 @@
     display: none;
   }
 
-  .academic-top-menu {
-    display: none;
-  }
-
   .top-nav-layout .main-content {
     padding: 20px 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .academic-top-menu__link,
   .top-navbar__links a {
     transition: none;
 

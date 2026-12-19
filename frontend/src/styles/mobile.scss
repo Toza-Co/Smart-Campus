@@ -41,40 +41,14 @@ $nav-height-mobile: 64px;
 @media (max-width: 760px) {
   // ----- AI assistant: full-height chat, history in a drawer -----
 
-  // The page is exactly one screen tall; the chat takes what the header
-  // leaves and scrolls inside.
-  .top-nav-layout:has(.assistant-page) {
-    height: 100dvh;
-    min-height: 0;
-
-    .main-content {
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      padding: 0;
-    }
-
-    .footer {
-      display: none;
-    }
-  }
-
-  .assistant-page {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
+  .top-nav-layout:has(.assistant-page) .main-content {
+    padding: 0;
   }
 
   .assistant-page .assistant-workspace,
   .assistant-workspace {
     position: relative;
-    flex: 1;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    height: auto;
-    min-height: 0;
     border: 0;
     border-radius: 0;
     box-shadow: none;
@@ -243,33 +217,6 @@ $nav-height-mobile: 64px;
   .top-navbar__inner {
     min-height: $nav-height-mobile;
     gap: 12px;
-  }
-
-  // The academic sections stay reachable as a swipeable strip.
-  .academic-top-menu {
-    display: block;
-  }
-
-  .academic-top-menu__inner {
-    gap: 6px;
-    padding: 8px 14px;
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-
-    &::-webkit-scrollbar {
-      display: none;
-    }
-  }
-
-  .academic-top-menu__link {
-    min-height: 40px;
-    padding: 9px 13px;
-    scroll-snap-align: start;
-
-    &:hover {
-      transform: none;
-    }
   }
 
   .top-nav-layout .main-content {

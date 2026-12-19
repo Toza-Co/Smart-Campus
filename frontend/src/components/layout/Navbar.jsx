@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   NavLink,
   Link,
@@ -66,19 +66,6 @@ const academicLinks = [
 
 export default function Navbar() {
   const location = useLocation();
-  const academicMenuRef = useRef(null);
-
-  // On narrow screens the academic menu scrolls sideways; keep the current
-  // section's chip in view.
-  useEffect(() => {
-    const strip = academicMenuRef.current;
-    const active = strip?.querySelector(".is-active");
-    if (!strip || !active || strip.scrollWidth <= strip.clientWidth) return;
-
-    const offset =
-      active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-    strip.scrollLeft = Math.max(0, offset);
-  }, [location.pathname]);
   const { isAuthenticated, studentId, logout } = useAuth();
 
   // The mobile menu stays open only on the page where it was opened, so any
@@ -197,33 +184,6 @@ export default function Navbar() {
           </button>
         </div>
       </div>
-
-      {/* Academic page navigation bar */}
-      {isAcademic && (
-        <nav
-          className="academic-top-menu"
-          aria-label="Academic Companion navigation"
-        >
-          <div className="academic-top-menu__inner" ref={academicMenuRef}>
-            {academicLinks.map(({ label, path, icon: Icon, end }) => (
-              <NavLink
-                key={path}
-                to={path}
-                end={end}
-                onClick={closeMenu}
-                className={({ isActive }) =>
-                  `academic-top-menu__link ${
-                    isActive ? "is-active" : ""
-                  }`
-                }
-              >
-                <Icon size={17} />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-          </div>
-        </nav>
-      )}
 
       {/* Mobile dropdown */}
       {mobileOpen && (

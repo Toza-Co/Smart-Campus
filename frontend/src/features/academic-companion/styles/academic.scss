@@ -369,19 +369,28 @@
 // AI assistant
 // ----------------------------------
 
-.main-area:has(> .page-content > .assistant-page) > .page-content {
-  display: flex;
-  flex-direction: column;
-  max-width: none;
-  padding: 0;
-}
+// The assistant page is exactly one screen tall: the chat takes the space the
+// navbar leaves and scrolls inside, so the message box is always in view.
+.top-nav-layout:has(.assistant-page) {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
 
-.main-area:has(> .page-content > .assistant-page) > .footer {
-  display: none;
+  .main-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .footer {
+    display: none;
+  }
 }
 
 .assistant-page {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   min-height: 0;
   gap: 0;
 
@@ -395,9 +404,9 @@
 
   .assistant-workspace {
     flex: 1;
+    grid-template-rows: minmax(0, 1fr);
     height: auto;
     min-height: 0;
-    border-radius: 0;
   }
 }
 
