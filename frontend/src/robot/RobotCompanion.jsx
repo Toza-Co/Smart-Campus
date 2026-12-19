@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../context/AuthContext";
 import { pickTier } from "./quality";
 import "./robot.scss";
 
@@ -11,8 +12,8 @@ const ASSISTANT_PATH = "/academic-companion/assistant";
 const STILL_IMAGE = "/images/robot.webp";
 
 /** Where the robot belongs on a page. */
-function modeFor(pathname) {
-  if (pathname === "/") return "hero";
+function modeFor(pathname, isAuthenticated) {
+  if (pathname === "/") return isAuthenticated ? "dock" : "hero";
   if (pathname.startsWith("/academic-companion") && !pathname.startsWith(ASSISTANT_PATH)) return "dock";
   return "hidden";
 }
@@ -31,8 +32,9 @@ const heroSlot = () => document.querySelector("[data-robot-slot]");
  */
 export default function RobotCompanion() {
   const { pathname } = useLocation();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const mode = modeFor(pathname);
+  const mode = modeFor(pathname, isAuthenticated);
 
   const [tier] = useState(pickTier);
   const isStatic = tier === "static";
@@ -79,7 +81,7 @@ export default function RobotCompanion() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [pathname]);
+  }, [pathname, isAuthenticated]);
 
   // Position loop: spring the box toward where the robot belongs.
   useEffect(() => {
@@ -210,7 +212,7 @@ export default function RobotCompanion() {
 
   const onClick = () => {
     if (drag.current?.moved) return;
-    if (modeRef.current === "dock") {
+    if (modeRef.current === "dock" && isAuthenticated) {
       navigate(ASSISTANT_PATH);
       return;
     }

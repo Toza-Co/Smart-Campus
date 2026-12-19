@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   NavLink,
   Link,
@@ -68,25 +68,53 @@ export default function Navbar() {
   const location = useLocation();
   const { isAuthenticated, studentId, logout } = useAuth();
 
-  // The mobile menu stays open only on the page where it was opened, so any
-  // navigation (links, back button, redirects) closes it.
+  // Both mobile menus stay open only on the page where they were opened, so any
+  // navigation (links, back button, redirects) closes them automatically.
   const [menuOpenedAt, setMenuOpenedAt] = useState(null);
+  const [subnavOpenedAt, setSubnavOpenedAt] = useState(null);
+  const subnavRef = useRef(null);
+
   const mobileOpen = menuOpenedAt === location.pathname;
-  const closeMenu = () => setMenuOpenedAt(null);
-  const toggleMenu = () =>
+  const subnavOpen = subnavOpenedAt === location.pathname;
+
+  const closeAllMenus = () => {
+    setMenuOpenedAt(null);
+    setSubnavOpenedAt(null);
+  };
+  const toggleMenu = () => {
+    setSubnavOpenedAt(null);
     setMenuOpenedAt(mobileOpen ? null : location.pathname);
+  };
+  const toggleSubnav = () => {
+    setMenuOpenedAt(null);
+    setSubnavOpenedAt(subnavOpen ? null : location.pathname);
+  };
 
   useEffect(() => {
-    if (!mobileOpen) return undefined;
+    if (!mobileOpen && !subnavOpen) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === "Escape") setMenuOpenedAt(null);
+      if (event.key === "Escape") {
+        setMenuOpenedAt(null);
+        setSubnavOpenedAt(null);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileOpen]);
+  }, [mobileOpen, subnavOpen]);
+
+  useEffect(() => {
+    if (!subnavOpen) return undefined;
+    const onPointerDown = (event) => {
+      if (subnavRef.current && !subnavRef.current.contains(event.target)) {
+        setSubnavOpenedAt(null);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [subnavOpen]);
 
   const signOut = () => {
-    closeMenu();
+    closeAllMenus();
     // Signed-out visitors on protected pages are sent to /login by RequireAuth.
     logout();
   };
@@ -95,6 +123,15 @@ export default function Navbar() {
     "/academic-companion"
   );
 
+  const activeAcademic =
+    academicLinks.find(({ path, end }) =>
+      end
+        ? location.pathname === path
+        : location.pathname === path ||
+          location.pathname.startsWith(`${path}/`)
+    ) || { label: "Academic Companion", icon: Home };
+  const ActiveAcademicIcon = activeAcademic.icon;
+
   return (
     <header className="top-navbar">
       <div className="top-navbar__inner">
@@ -102,7 +139,7 @@ export default function Navbar() {
         <Link
           to="/"
           className="top-navbar__brand"
-          onClick={closeMenu}
+          onClick={closeAllMenus}
         >
           <span className="top-navbar__logo">
             <GraduationCap size={25} />
@@ -120,35 +157,11 @@ export default function Navbar() {
             Home
           </NavLink>
 
-          <div className="top-navbar__dropdown">
-            <NavLink
-              to="/academic-companion"
-              className={
-                isAcademic ? "top-navbar__active" : ""
-              }
-            >
-              Academic Companion
-              <ChevronDown size={15} />
+          {isAuthenticated && (
+            <NavLink to="/profile">
+              Profile
             </NavLink>
-
-            <div className="top-navbar__dropdown-menu">
-              {academicLinks.map(({ label, path, icon: Icon, end }) => (
-                <NavLink
-                  key={path}
-                  to={path}
-                  end={end}
-                  onClick={closeMenu}
-                >
-                  <Icon size={17} />
-                  {label}
-                </NavLink>
-              ))}
-            </div>
-          </div>
-
-          <NavLink to="/profile">
-            Profile
-          </NavLink>
+          )}
         </nav>
 
         {/* Account button */}
@@ -185,6 +198,71 @@ export default function Navbar() {
         </div>
       </div>
 
+      {/* Academic Companion sub-navbar: horizontal bar on desktop, dropdown on mobile */}
+      {isAuthenticated && isAcademic && (
+        <nav
+          className="top-navbar__subnav"
+          aria-label="Academic Companion navigation"
+        >
+          <div className="top-navbar__subnav-inner">
+            {academicLinks.map(({ label, path, icon: Icon, end }) => (
+              <NavLink
+                key={path}
+                to={path}
+                end={end}
+                onClick={closeAllMenus}
+              >
+                <Icon size={16} aria-hidden="true" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
+
+          <div className="top-navbar__subnav-mobile" ref={subnavRef}>
+            <button
+              type="button"
+              className="top-navbar__subnav-trigger"
+              aria-expanded={subnavOpen}
+              aria-controls="academic-mobile-nav"
+              onClick={toggleSubnav}
+            >
+              <span className="top-navbar__subnav-current">
+                <ActiveAcademicIcon size={17} aria-hidden="true" />
+                {activeAcademic.label}
+              </span>
+
+              <span className="top-navbar__subnav-meta">
+                <span>Sections</span>
+                <ChevronDown
+                  size={17}
+                  className={subnavOpen ? "is-open" : ""}
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+
+            {subnavOpen && (
+              <div
+                id="academic-mobile-nav"
+                className="top-navbar__subnav-dropdown"
+              >
+                {academicLinks.map(({ label, path, icon: Icon, end }) => (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    end={end}
+                    onClick={closeAllMenus}
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                    {label}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        </nav>
+      )}
+
       {/* Mobile dropdown */}
       {mobileOpen && (
         <nav
@@ -192,32 +270,15 @@ export default function Navbar() {
           className="top-navbar__mobile-menu"
           aria-label="Mobile navigation"
         >
-          <NavLink to="/" onClick={closeMenu}>
+          <NavLink to="/" end onClick={closeAllMenus}>
             Home
           </NavLink>
 
-          <NavLink
-            to="/academic-companion"
-            onClick={closeMenu}
-          >
-            Academic Companion
-          </NavLink>
-
-          {academicLinks.map(({ label, path, icon: Icon, end }) => (
-            <NavLink
-              key={path}
-              to={path}
-              end={end}
-              onClick={closeMenu}
-            >
-              <Icon size={17} />
-              {label}
+          {isAuthenticated && (
+            <NavLink to="/profile" onClick={closeAllMenus}>
+              Profile
             </NavLink>
-          ))}
-
-          <NavLink to="/profile" onClick={closeMenu}>
-            Profile
-          </NavLink>
+          )}
 
           {isAuthenticated ? (
             <button type="button" onClick={signOut}>
@@ -225,7 +286,7 @@ export default function Navbar() {
               Sign out
             </button>
           ) : (
-            <NavLink to="/login" onClick={closeMenu}>
+            <NavLink to="/login" onClick={closeAllMenus}>
               <UserRound size={17} />
               Login
             </NavLink>

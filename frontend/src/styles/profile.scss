@@ -1,0 +1,561 @@
+@use "./variables" as *;
+
+.profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-bottom: 20px;
+}
+
+// ---------- Profile Hero Banner ----------
+.profile-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: clamp(24px, 3.6vw, 38px);
+  border: 1px solid rgba(255, 255, 255, 0.14); /* theme: keep */
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse at 85% 20%, rgba(68, 182, 255, 0.28), transparent 50%),
+    linear-gradient(125deg, #061842, #0858be);
+  box-shadow: 0 20px 48px rgba(6, 24, 66, 0.2);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px); /* theme: keep */
+    background-size: 36px 36px;
+    mask-image: radial-gradient(circle at 80% 30%, #000 0%, transparent 78%);
+  }
+}
+
+.profile-hero__identity,
+.profile-hero__actions {
+  position: relative;
+  z-index: 1;
+}
+
+.profile-hero__identity {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.profile-hero__avatar {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border: 1px solid rgba(255, 255, 255, 0.24); /* theme: keep */
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.12); /* theme: keep */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); /* theme: keep */
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.profile-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+
+  h1 {
+    color: #ffffff;
+    font-size: clamp(24px, 3vw, 34px);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    color: #d6e9ff;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+}
+
+.profile-hero__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-hero__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border: 1px solid rgba(159, 224, 255, 0.3); /* theme: keep */
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1); /* theme: keep */
+  color: #e2efff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.profile-hero__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: $success;
+}
+
+.profile-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+
+  .btn {
+    padding: 11px 16px;
+    border-radius: $radius-md;
+  }
+
+  .btn-primary {
+    background: #ffffff; /* theme: keep */
+    color: #0b2d62; /* theme: keep */
+    box-shadow: 0 10px 24px rgba(3, 12, 34, 0.22);
+
+    &:hover {
+      background: #eaf4ff; /* theme: keep */
+    }
+  }
+
+  .btn-outline {
+    border: 1px solid rgba(255, 255, 255, 0.28); /* theme: keep */
+    background: rgba(255, 255, 255, 0.1); /* theme: keep */
+    color: #ffffff;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.18); /* theme: keep */
+      border-color: rgba(255, 255, 255, 0.45); /* theme: keep */
+    }
+
+    &:focus-visible {
+      outline: 3px solid rgba(255, 255, 255, 0.75); /* theme: keep */
+      outline-offset: 3px;
+    }
+  }
+}
+
+// ---------- Academic Snapshot KPI Strip ----------
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ui-card.profile-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+}
+
+.profile-stat__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: $text-secondary;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.profile-stat__icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: $ice-blue;
+  color: $primary-blue;
+  flex-shrink: 0;
+}
+
+.profile-stat__value {
+  color: $navy;
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.profile-stat__sub {
+  color: $text-secondary;
+  font-size: 12.5px;
+}
+
+.profile-skeleton {
+  display: inline-block;
+  width: 84px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.22);
+  animation: profile-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes profile-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+// ---------- Main Detail Grid ----------
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.95fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.profile-side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.ui-card.profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.profile-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  h2 {
+    color: $navy;
+    font-size: 18px;
+    letter-spacing: -0.015em;
+  }
+
+  p {
+    margin-top: 2px;
+    color: $text-secondary;
+    font-size: 13.5px;
+  }
+}
+
+.profile-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.profile-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 14px;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  background: $background;
+
+  dt {
+    color: $text-secondary;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  dd {
+    margin: 0;
+    color: $navy;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.4;
+    word-break: break-word;
+  }
+}
+
+.profile-detail__id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.profile-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid $border-color;
+  border-radius: 8px;
+  background: $white;
+  color: $text-secondary;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    color 0.2s,
+    border-color 0.2s;
+
+  &:hover {
+    border-color: rgba(8, 123, 245, 0.4);
+    color: $primary-blue;
+  }
+}
+
+// ---------- Degree Completion Bar ----------
+.profile-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.profile-progress__labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13px;
+
+  strong {
+    color: $navy;
+  }
+
+  span {
+    color: $text-secondary;
+    font-weight: 600;
+  }
+}
+
+.profile-progress__track {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: $ice-blue;
+}
+
+.profile-progress__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, $primary-blue, #35b6ff);
+  transition: width 0.4s ease;
+}
+
+// ---------- Theme Preference Switcher ----------
+.profile-pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 14px;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  background: $background;
+}
+
+.profile-pref-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  strong {
+    color: $navy;
+    font-size: 14px;
+  }
+
+  span {
+    color: $text-secondary;
+    font-size: 12.5px;
+  }
+}
+
+.profile-theme-group {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid $border-color;
+  border-radius: 10px;
+  background: $white;
+  flex-shrink: 0;
+}
+
+.profile-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: $text-secondary;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+
+  &.is-active {
+    background: $ice-blue;
+    color: $primary-blue;
+    font-weight: 700;
+  }
+}
+
+.profile-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+
+  .btn {
+    flex: 1;
+    min-width: 140px;
+    padding: 11px 14px;
+    border-radius: $radius-md;
+  }
+}
+
+// ---------- Current Enrollment List ----------
+.profile-courses {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.profile-course {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid $border-color;
+  border-radius: $radius-sm;
+  background: $background;
+}
+
+.profile-course__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    color: $navy;
+    font-size: 13.5px;
+  }
+
+  span {
+    color: $text-secondary;
+    font-size: 12.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.profile-course__cr {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: $ice-blue;
+  color: $primary-blue;
+  font-size: 11.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.profile-notice {
+  padding: 12px 14px;
+  border: 1px solid $border-color;
+  border-radius: $radius-sm;
+  background: $background;
+  color: $text-secondary;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.text-link.profile-card__link {
+  font-size: 13.5px;
+
+  svg {
+    transition: transform 0.2s;
+  }
+
+  &:hover svg {
+    transform: translateX(3px);
+  }
+}
+
+// ---------- Responsive Breakpoints ----------
+@media (max-width: 980px) {
+  .profile-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .profile-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 760px) {
+  .profile-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .profile-hero__actions {
+    width: 100%;
+
+    .btn {
+      flex: 1;
+    }
+  }
+}
+
+@media (max-width: 560px) {
+  .profile-hero__identity {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .profile-hero__actions {
+    flex-direction: column;
+
+    .btn {
+      width: 100%;
+    }
+  }
+
+  .profile-stats,
+  .profile-details {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-pref-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-skeleton,
+  .profile-progress__fill,
+  .profile-copy-btn,
+  .profile-theme-btn,
+  .text-link.profile-card__link svg {
+    transition: none;
+    animation: none;
+  }
+}
