@@ -27,11 +27,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.db.session import DB_UNAVAILABLE_ERRORS, DatabaseUnavailableError, get_db
-from app.llm.health import (
-    LLM_HEALTH_TIMEOUT_SECONDS,
-    LLMHealthCache,
-    LLMHealthStatus,
-)
+from app.llm.health import LLMHealthStatus, current_llm_status
 from app.services.embedding_client import EmbedderStatus
 
 logger = logging.getLogger("smartcampus.health")
@@ -155,24 +151,10 @@ async def llm_health(request: Request) -> JSONResponse:
     when it is off only chat and the Teams bot are affected, and pods must stay
     ready (Task 1.8). The Teams bot calls this to fall back cleanly.
     """
-    client = getattr(request.app.state, "llm_client", None)
-    status: LLMHealthStatus
-    if client is not None and getattr(client, "provider", None) == "fake":
-        status = "fake"
-    else:
-        check = getattr(client, "check_health", None)
-        cache: LLMHealthCache | None = getattr(
-            request.app.state, "llm_health_cache", None
-        )
-        if check is None or cache is None:
-            status = "down"
-        else:
-
-            async def _probe() -> LLMHealthStatus:
-                result: LLMHealthStatus = await check(LLM_HEALTH_TIMEOUT_SECONDS)
-                return result
-
-            status = await cache.get(_probe)
+    status: LLMHealthStatus = await current_llm_status(
+        getattr(request.app.state, "llm_client", None),
+        getattr(request.app.state, "llm_health_cache", None),
+    )
     return JSONResponse(
         status_code=200 if status in ("ok", "fake") else 503,
         content={"status": status},

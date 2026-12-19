@@ -53,3 +53,24 @@ class LLMHealthCache:
             self._status = status
             self._checked_at = self._clock()
             return status
+
+
+async def current_llm_status(
+    client: object, cache: LLMHealthCache | None
+) -> LLMHealthStatus:
+    """Status of the app's LLM client, through ``cache``.
+
+    Shared by ``GET /api/v1/health/llm`` and the Teams bot (Task 7.16). The
+    fake provider is always ``"fake"``; a missing client or cache is ``"down"``.
+    """
+    if client is not None and getattr(client, "provider", None) == "fake":
+        return "fake"
+    check = getattr(client, "check_health", None)
+    if check is None or cache is None:
+        return "down"
+
+    async def _probe() -> LLMHealthStatus:
+        result: LLMHealthStatus = await check(LLM_HEALTH_TIMEOUT_SECONDS)
+        return result
+
+    return await cache.get(_probe)

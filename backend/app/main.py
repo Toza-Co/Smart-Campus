@@ -89,6 +89,11 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        # Teams bot turns still running (Task 7.16); built only when used.
+        teams_runtime = getattr(application.state, "teams_bot_runtime", None)
+        if teams_runtime is not None:
+            await teams_runtime.aclose()
+            application.state.teams_bot_runtime = None
         for task in (warmup_task, reranker_task):
             if task is None:
                 continue
