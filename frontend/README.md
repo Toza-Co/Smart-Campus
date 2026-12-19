@@ -31,7 +31,7 @@ Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/login` checks the 9-di
 | `src/services/api.js` | `apiRequest`, `ApiError`, identity headers. |
 | `src/features/academic-companion/` | Dashboard, assistant chat, course planning, internships, deadlines, regulations, documents. |
 | `src/features/feature-2/` | Placeholder for the next team feature. |
-| `src/styles/` | Global styles, layout, home page, theme, and the SCSS variables (colours, radii). |
+| `src/styles/` | Global styles, layout, home page, theme, phone layout (`mobile.scss`), and the SCSS variables (colours, radii). |
 | `src/theme/` | Light / dark theme (`theme.js`) and the navbar switch (`ThemeToggle.jsx`). |
 | `src/robot/` | The 3D NU Assistant robot (see below). |
 | `tools/autoDarkColors.js` | Build step that gives every stylesheet colour a dark-mode counterpart. |

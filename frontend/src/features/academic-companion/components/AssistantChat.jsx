@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
   Bot,
@@ -6,6 +6,9 @@ import {
   MessageCircle,
   Sparkles,
   ShieldCheck,
+  History,
+  SquarePen,
+  X,
 } from "lucide-react";
 
 import AssistantExperience from "./AssistantExperience";
@@ -27,6 +30,34 @@ export default function AssistantChat({ initialQuestion }) {
   const bottomRef = useRef(null);
   const initialQuestionSent = useRef(false);
   const reduceMotion = useReducedMotion();
+
+  // On phones the conversation list is a drawer over the chat.
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyToggleRef = useRef(null);
+
+  useEffect(() => {
+    if (!historyOpen) return undefined;
+
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setHistoryOpen(false);
+        historyToggleRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [historyOpen]);
+
+  const startNewChat = () => {
+    setHistoryOpen(false);
+    newChat();
+  };
+
+  const showConversation = (conversation) => {
+    setHistoryOpen(false);
+    openConversation(conversation);
+  };
 
   // Handle a suggested question coming from the dashboard.
   useEffect(() => {
@@ -66,9 +97,37 @@ export default function AssistantChat({ initialQuestion }) {
       : "";
 
   return (
-    <div className="assistant-workspace xp-chat-workspace">
+    <div
+      className={`assistant-workspace xp-chat-workspace${
+        historyOpen ? " is-history-open" : ""
+      }`}
+    >
+      <button
+        type="button"
+        className="chat-history-scrim"
+        aria-label="Close conversation history"
+        tabIndex={-1}
+        onClick={() => setHistoryOpen(false)}
+      />
+
       {/* Conversation history */}
-      <aside className="conversation-sidebar xp-chat-sidebar">
+      <aside
+        id="conversation-history"
+        className="conversation-sidebar xp-chat-sidebar"
+        aria-label="Conversations"
+      >
+        <button
+          type="button"
+          className="chat-history-close"
+          aria-label="Close conversation history"
+          onClick={() => {
+            setHistoryOpen(false);
+            historyToggleRef.current?.focus();
+          }}
+        >
+          <X size={20} />
+        </button>
+
         <div className="xp-chat-sidebar__heading">
           <div className="xp-chat-sidebar__brand">
             <span className="xp-chat-sidebar__brand-icon">
@@ -86,7 +145,7 @@ export default function AssistantChat({ initialQuestion }) {
         <button
           type="button"
           className="new-chat-button xp-new-chat"
-          onClick={newChat}
+          onClick={startNewChat}
         >
           <Plus size={18} />
           New Conversation
@@ -115,7 +174,7 @@ export default function AssistantChat({ initialQuestion }) {
               type="button"
               key={conversation.id}
               className="history-item xp-history-item"
-              onClick={() => openConversation(conversation)}
+              onClick={() => showConversation(conversation)}
             >
               <MessageCircle size={16} />
 
@@ -137,6 +196,31 @@ export default function AssistantChat({ initialQuestion }) {
 
       {/* Main chat content */}
       <section className="chat-panel xp-chat-panel">
+        <div className="chat-mobile-bar">
+          <button
+            type="button"
+            ref={historyToggleRef}
+            className="chat-mobile-bar__button"
+            aria-controls="conversation-history"
+            aria-expanded={historyOpen}
+            onClick={() => setHistoryOpen((open) => !open)}
+          >
+            <History size={18} />
+            History
+          </button>
+
+          <strong className="chat-mobile-bar__title">NU Assistant</strong>
+
+          <button
+            type="button"
+            className="chat-mobile-bar__button"
+            onClick={startNewChat}
+          >
+            <SquarePen size={17} />
+            New
+          </button>
+        </div>
+
         <header className="chat-header xp-chat-header">
           <div className="xp-chat-header__identity">
             <div className="assistant-avatar xp-assistant-avatar">
@@ -153,6 +237,7 @@ export default function AssistantChat({ initialQuestion }) {
             <span className="xp-chat-demo-dot" />
             Demo Mode
           </span>
+
         </header>
 
         {/* Show the visual welcome section only

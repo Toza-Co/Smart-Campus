@@ -17,8 +17,8 @@ function modeFor(pathname) {
   return "hidden";
 }
 
-const dockSize = () => (window.innerWidth < 600 ? 96 : 132);
-const dockMargin = () => (window.innerWidth < 600 ? 14 : 24);
+const dockSize = () => (window.innerWidth < 600 ? 84 : 132);
+const dockMargin = () => (window.innerWidth < 600 ? 12 : 24);
 
 /** The home page marks the robot's place with this element (see pages/Home.jsx). */
 const heroSlot = () => document.querySelector("[data-robot-slot]");
@@ -64,6 +64,8 @@ export default function RobotCompanion() {
 
   useEffect(() => {
     modeRef.current = mode;
+    // Lets page styles leave room for the docked robot (see styles/mobile.scss).
+    document.documentElement.dataset.robot = mode;
   }, [mode]);
 
   const onReady = useCallback(() => setStageReady(true), []);
