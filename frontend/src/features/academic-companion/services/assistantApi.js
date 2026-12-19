@@ -1,4 +1,9 @@
-import { API_BASE_URL, ApiError, toApiError } from "../../../services/api";
+import {
+  API_BASE_URL,
+  ApiError,
+  authHeaders,
+  toApiError,
+} from "../../../services/api";
 
 const CHAT_ENDPOINT = `${API_BASE_URL}/api/v1/chat`;
 
@@ -54,6 +59,8 @@ export async function getAssistantResponse(message, opts = {}) {
       headers: {
         "Content-Type": "application/json",
         Accept: "text/event-stream, application/json",
+        // Identify the signed-in student so answers can use their record.
+        ...authHeaders(),
       },
       body: JSON.stringify(payload),
       signal,
@@ -124,7 +131,6 @@ async function readSseStream(response, onToken, initialSessionId = null) {
     onToken?.(delta, content);
   };
 
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;

@@ -588,11 +588,17 @@
 
 .message-sources {
   display: flex;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   margin-top: 10px;
 
   a {
     color: $primary-blue;
+    font-size: 11px;
+  }
+
+  span {
+    color: $text-secondary;
     font-size: 11px;
   }
 }

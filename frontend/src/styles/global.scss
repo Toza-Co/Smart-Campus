@@ -1,6 +1,6 @@
 @use "./variables" as *;
 
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap");
+// Fonts (Inter, Poppins) are linked in index.html so they download in parallel.
 
 * {
   margin: 0;
@@ -229,6 +229,7 @@ select {
 .loading-spinner {
   width: 30px;
   height: 30px;
+  margin: 60px auto;
   border: 3px solid $ice-blue;
   border-top-color: $primary-blue;
   border-radius: 50%;
@@ -248,4 +249,60 @@ select {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+// Keyboard users can jump past the navigation straight to the page.
+.skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 1000;
+  padding: 10px 16px;
+  border-radius: $radius-sm;
+  background: $navy;
+  color: $white;
+  font-weight: 600;
+  transform: translateY(-200%);
+
+  &:focus {
+    transform: none;
+  }
+}
+
+main:focus {
+  outline: none;
+}
+
+// Thin bar shown while the next page is being downloaded.
+.route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, $primary-blue, $sky-blue);
+  transform-origin: left;
+  animation: route-progress 1.2s ease-out infinite;
+}
+
+@keyframes route-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.route-error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-progress {
+    animation: none;
+  }
 }

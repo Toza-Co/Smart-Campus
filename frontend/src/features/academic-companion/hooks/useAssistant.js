@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getAssistantResponse } from "../services/assistantApi";
 
 const welcomeMessage = {
@@ -8,90 +8,149 @@ const welcomeMessage = {
     "Hello! I'm your NU Academic Companion. Ask me about course planning, GPA scenarios, internships, or academic deadlines.",
 };
 
+const STOPPED_TEXT = "Reply stopped.";
+
+/** Marks an unfinished reply as stopped, keeping any text that already arrived. */
+function settlePending(messages) {
+  return messages.map((message) =>
+    message.pending
+      ? { ...message, content: message.content || STOPPED_TEXT, pending: false }
+      : message
+  );
+}
+
 export default function useAssistant() {
   const [messages, setMessages] = useState([welcomeMessage]);
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState([]);
   const [sessionId, setSessionId] = useState(null);
 
-  async function sendMessage(text) {
-    const content = text.trim();
+  // The reply being received. Replacing or clearing it stops that reply from
+  // writing into whatever conversation is open now.
+  const activeRequest = useRef(null);
+  const unmountTimer = useRef(null);
 
-    if (!content || loading) return;
+  const stopActiveRequest = useCallback(() => {
+    activeRequest.current?.abort();
+    activeRequest.current = null;
+    setLoading(false);
+  }, []);
 
-    const userMessage = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content,
+  // Stop the reply when the chat is closed. The abort is deferred one tick so
+  // React's development double-mount (StrictMode) does not cancel it.
+  useEffect(() => {
+    clearTimeout(unmountTimer.current);
+    return () => {
+      unmountTimer.current = setTimeout(() => {
+        activeRequest.current?.abort();
+        activeRequest.current = null;
+      });
     };
+  }, []);
 
-    const assistantId = crypto.randomUUID();
+  const sendMessage = useCallback(
+    async (text) => {
+      const content = text.trim();
 
-    setMessages((previous) => [
-      ...previous,
-      userMessage,
-      { id: assistantId, role: "assistant", content: "", pending: true },
-    ]);
-    setLoading(true);
+      if (!content || activeRequest.current) return;
 
-    const updateAssistant = (patch) =>
-      setMessages((previous) =>
-        previous.map((message) =>
-          message.id === assistantId ? { ...message, ...patch } : message
-        )
-      );
+      const controller = new AbortController();
+      activeRequest.current = controller;
+      const isCurrent = () => activeRequest.current === controller;
 
-    try {
-      const response = await getAssistantResponse(content, {
-        sessionId,
-        // Live token streaming: grow the assistant bubble as chunks arrive.
-        onToken: (_delta, fullText) => updateAssistant({ content: fullText }),
-      });
+      const userMessage = {
+        id: crypto.randomUUID(),
+        role: "user",
+        content,
+      };
 
-      if (response.sessionId) {
-        setSessionId(response.sessionId);
+      const assistantId = crypto.randomUUID();
+
+      setMessages((previous) => [
+        ...previous,
+        userMessage,
+        { id: assistantId, role: "assistant", content: "", pending: true },
+      ]);
+      setLoading(true);
+
+      const updateAssistant = (patch) => {
+        if (!isCurrent()) return;
+        setMessages((previous) =>
+          previous.map((message) =>
+            message.id === assistantId ? { ...message, ...patch } : message
+          )
+        );
+      };
+
+      try {
+        const response = await getAssistantResponse(content, {
+          sessionId,
+          signal: controller.signal,
+          // Live token streaming: grow the assistant bubble as chunks arrive.
+          onToken: (_delta, fullText) => updateAssistant({ content: fullText }),
+        });
+
+        if (!isCurrent()) return;
+
+        if (response.sessionId) {
+          setSessionId(response.sessionId);
+        }
+
+        updateAssistant({
+          content: response.content,
+          sources: response.sources,
+          pending: false,
+        });
+      } catch (error) {
+        if (error?.name === "AbortError" || !isCurrent()) return;
+
+        updateAssistant({
+          content:
+            error?.code === "network_error"
+              ? error.message
+              : error?.message
+                ? `Sorry, I couldn't answer: ${error.message}`
+                : "Something went wrong. Please try again.",
+          pending: false,
+        });
+      } finally {
+        if (isCurrent()) {
+          activeRequest.current = null;
+          setLoading(false);
+        }
       }
+    },
+    [sessionId]
+  );
 
-      updateAssistant({
-        content: response.content,
-        sources: response.sources,
-        pending: false,
-      });
-    } catch (error) {
-      updateAssistant({
-        content:
-          error?.code === "network_error"
-            ? error.message
-            : error?.message
-              ? `Sorry, I couldn't answer: ${error.message}`
-              : "Something went wrong. Please try again.",
-        pending: false,
-      });
-    } finally {
-      setLoading(false);
-    }
+  // Moves the open conversation into "Recent Conversations" (if it has any turns).
+  function archiveCurrent() {
+    if (messages.length <= 1) return;
+
+    setHistory((previous) => [
+      {
+        id: crypto.randomUUID(),
+        sessionId,
+        title:
+          messages.find((message) => message.role === "user")
+            ?.content.slice(0, 35) || "Conversation",
+        messages: settlePending(messages),
+      },
+      ...previous,
+    ]);
   }
 
   function newChat() {
-    if (messages.length > 1) {
-      setHistory((previous) => [
-        {
-          id: crypto.randomUUID(),
-          sessionId,
-          title:
-            messages.find((message) => message.role === "user")
-              ?.content.slice(0, 35) || "Conversation",
-          messages,
-        },
-        ...previous,
-      ]);
-    }
-
+    stopActiveRequest();
+    archiveCurrent();
     setSessionId(null);
     setMessages([welcomeMessage]);
   }
 
   function openConversation(conversation) {
+    stopActiveRequest();
+    archiveCurrent();
+
     setMessages(conversation.messages);
     setSessionId(conversation.sessionId || null);
 

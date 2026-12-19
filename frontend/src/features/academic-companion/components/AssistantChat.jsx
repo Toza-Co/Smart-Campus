@@ -48,6 +48,23 @@ export default function AssistantChat({ initialQuestion }) {
 
   const showWelcome = messages.length <= 1;
 
+  // While a reply has no text yet, the typing indicator stands in for its bubble.
+  const waitingForText = messages.some(
+    (message) => message.pending && !message.content
+  );
+  const visibleMessages = messages.filter(
+    (message) => !(message.pending && !message.content)
+  );
+
+  // Screen readers hear each finished reply once, not every streamed chunk.
+  const lastMessage = messages[messages.length - 1];
+  const announcement =
+    messages.length > 1 &&
+    lastMessage?.role === "assistant" &&
+    !lastMessage.pending
+      ? `NU Assistant: ${lastMessage.content}`
+      : "";
+
   return (
     <div className="assistant-workspace xp-chat-workspace">
       {/* Conversation history */}
@@ -169,7 +186,7 @@ export default function AssistantChat({ initialQuestion }) {
           {/* Existing message rendering, now animated */}
           <div className="xp-message-list">
             <AnimatePresence initial={false}>
-              {messages.map((message) => (
+              {visibleMessages.map((message) => (
                 <motion.div
                   key={message.id}
                   layout={!reduceMotion}
@@ -197,7 +214,7 @@ export default function AssistantChat({ initialQuestion }) {
 
             {/* Animated thinking indicator */}
             <AnimatePresence>
-              {loading && (
+              {loading && waitingForText && (
                 <motion.div
                   key="assistant-typing"
                   initial={
@@ -219,6 +236,10 @@ export default function AssistantChat({ initialQuestion }) {
           <div ref={bottomRef} />
         </div>
 
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+
         {/* Message input remains functional */}
         <div className="chat-bottom xp-chat-bottom">
           <div className="xp-chat-input-shell">
@@ -230,7 +251,7 @@ export default function AssistantChat({ initialQuestion }) {
 
           <p className="chat-disclaimer xp-chat-disclaimer">
             <ShieldCheck size={14} />
-            Prototype responses are simulated. Verify
+            Answers are AI-generated and can be wrong. Verify
             academic decisions using official university sources.
           </p>
         </div>

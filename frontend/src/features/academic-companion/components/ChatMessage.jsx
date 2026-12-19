@@ -1,5 +1,8 @@
 import { Bot, UserRound } from "lucide-react";
 
+/** A source is a real link only when it points to another page. */
+const isExternalLink = (url) => /^https?:\/\//i.test(url || "");
+
 export default function ChatMessage({ message }) {
   const isAssistant = message.role === "assistant";
 
@@ -9,7 +12,7 @@ export default function ChatMessage({ message }) {
         isAssistant ? "assistant-message" : "user-message"
       }`}
     >
-      <div className="message-avatar">
+      <div className="message-avatar" aria-hidden="true">
         {isAssistant ? <Bot size={20} /> : <UserRound size={20} />}
       </div>
 
@@ -24,17 +27,22 @@ export default function ChatMessage({ message }) {
         </div>
 
         {message.sources?.length > 0 && (
-          <div className="message-sources">
-            {message.sources.map((source) => (
-              <a
-                key={source.url}
-                href={source.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {source.title}
-              </a>
-            ))}
+          <div className="message-sources" aria-label="Sources">
+            {message.sources.map((source, index) =>
+              isExternalLink(source.url) ? (
+                <a
+                  key={`${source.url}-${index}`}
+                  href={source.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {source.title}
+                </a>
+              ) : (
+                // Citations from the university documents have no web page.
+                <span key={`${source.url}-${index}`}>{source.title}</span>
+              )
+            )}
           </div>
         )}
       </div>
