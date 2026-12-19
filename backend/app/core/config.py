@@ -41,6 +41,7 @@ LLMProviderName = Literal["fake", "openai_compatible"]
 EmbeddingBackend = Literal["local", "fake"]
 AuthMode = Literal["dev", "none"]
 RouterMode = Literal["llm", "passthrough"]
+TeamsQaRetrievalMode = Literal["auto", "on", "off"]
 RerankerBackend = Literal["pytorch", "onnx"]
 RerankerQuantization = Literal["none", "int8"]
 
