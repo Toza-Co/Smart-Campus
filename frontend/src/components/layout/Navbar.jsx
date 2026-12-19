@@ -151,18 +151,18 @@ export default function Navbar() {
           </span>
         </Link>
 
-        {/* Desktop navigation */}
-        <nav className="top-navbar__links" aria-label="Main navigation">
-          <NavLink to="/" end>
-            Home
-          </NavLink>
+        {/* Desktop navigation (shown only when signed in; brand logo already links to /) */}
+        {isAuthenticated && (
+          <nav className="top-navbar__links" aria-label="Main navigation">
+            <NavLink to="/" end>
+              Home
+            </NavLink>
 
-          {isAuthenticated && (
             <NavLink to="/profile">
               Profile
             </NavLink>
-          )}
-        </nav>
+          </nav>
+        )}
 
         {/* Account button */}
         <div className="top-navbar__actions">
