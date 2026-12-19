@@ -13,6 +13,7 @@ from typing import (
     Optional,
     Protocol,
     Sequence,
+    Tuple,
     Union,
     runtime_checkable,
 )
@@ -211,6 +212,20 @@ class ChatRepository(Protocol):
 
     async def touch_session(self, session_id: UUID) -> None:
         """Update ``chat_sessions.last_message_at`` for ``session_id``."""
+        ...
+
+    async def find_user_for_student(self, student_id: str) -> Optional[UUID]:
+        """``users.id`` linked to the 9-digit ``student_id``, or ``None``."""
+        ...
+
+    async def list_messages(
+        self,
+        session_id: UUID,
+        *,
+        limit: int,
+        after: Optional[Tuple[datetime, UUID]] = None,
+    ) -> List[MessageRecord]:
+        """``user``/``assistant`` messages oldest first, strictly after ``after``."""
         ...
 
 

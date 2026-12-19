@@ -71,6 +71,23 @@ async def get_current_student_id(
     return normalize_student_id(x_student_id)
 
 
+async def get_optional_student_id(
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_student_id: Annotated[
+        Optional[str], Header(alias="X-Student-Id", include_in_schema=False)
+    ] = None,
+) -> Optional[str]:
+    """Like :func:`get_current_student_id`, but ``None`` when nobody is identified.
+
+    For ``POST /api/v1/chat``, which stays usable without a login until Task
+    7.9. Outside ``AUTH_MODE == "dev"`` the header is ignored. A header that is
+    present but malformed is still rejected with 401.
+    """
+    if settings.AUTH_MODE != "dev" or x_student_id is None:
+        return None
+    return normalize_student_id(x_student_id)
+
+
 async def require_admin(
     request: Request,
     settings: Annotated[Settings, Depends(get_settings)],

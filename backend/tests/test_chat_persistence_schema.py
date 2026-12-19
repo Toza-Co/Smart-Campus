@@ -90,7 +90,10 @@ async def test_chat_tables_and_columns_exist(pool: asyncpg.Pool) -> None:
         "role",
         "faculty",
         "created_at",
+        # added by 0013_user_student_link.sql (Task 7.8, session ownership)
+        "student_id",
     }
+    assert cols_by_table["users"]["student_id"] == ("bigint", "YES")
     assert set(cols_by_table["chat_sessions"]) == {
         "id",
         "user_id",
