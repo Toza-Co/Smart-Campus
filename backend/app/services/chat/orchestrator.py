@@ -10,6 +10,7 @@ from typing import AsyncIterator, List, Optional, Sequence
 from app.core.errors import AppError
 from app.ingestion.normalize import detect_language
 from app.llm.base import LLMClient
+from app.llm.errors import LLMError
 from app.prompts.chat_placeholder import (
     PLACEHOLDER_PROMPT_VERSION,
     fallback_not_found_message,
@@ -35,6 +36,11 @@ from app.services.router.messages import ROUTER_FIXED_PROMPT_VERSION, get_fixed_
 from app.services.router.types import RouteAction
 
 logger = logging.getLogger("smartcampus.chat")
+
+# Shown to the user when the LLM endpoint fails; deliberately free of detail.
+LLM_UNAVAILABLE_MESSAGE = (
+    "The assistant is temporarily unavailable, please try again later."
+)
 
 
 class DefaultChatOrchestrator:
@@ -112,6 +118,11 @@ class DefaultChatOrchestrator:
         turn_start = time.perf_counter()
         accumulated_parts: List[str] = []
         citations: List[Citation] = []
+        # Task 7.8: the stored list must equal what the client was sent. Set
+        # only after the ``citations`` event is handed to the consumer, so a
+        # turn that fails or is cancelled mid-stream stores [] (the client
+        # never saw that list).
+        streamed_citations: List[Citation] = []
         prompt_version: Optional[str] = getattr(
             self._prompt_builder, "prompt_version", PLACEHOLDER_PROMPT_VERSION
         )
@@ -287,6 +298,7 @@ class DefaultChatOrchestrator:
 
             full_text = "".join(accumulated_parts)
             yield CitationsEvent(citations=citations)
+            streamed_citations = citations
 
             latency_ms = max(0, int((time.perf_counter() - turn_start) * 1000.0))
             record = None
@@ -294,7 +306,7 @@ class DefaultChatOrchestrator:
                 record = await self._persist_turn_output(
                     turn=turn,
                     content=full_text,
-                    citations=citations,
+                    citations=streamed_citations,
                     prompt_version=prompt_version,
                     token_count=token_count,
                     latency_ms=latency_ms,
@@ -327,6 +339,20 @@ class DefaultChatOrchestrator:
                     message_id=record.id,
                     latency_ms=latency_ms,
                 )
+
+        except LLMError as exc:
+            # The model endpoint (e.g. the Colab tunnel) is down, slow or
+            # rejecting the key. Only chat is affected; tell the user plainly and
+            # keep the URL, key and exception text out of the event and the log.
+            logger.warning(
+                "chat turn failed, LLM unavailable: session_id=%s "
+                "user_message_id=%s code=%s tokens_emitted=%d",
+                turn.session_id,
+                turn.user_message_id,
+                exc.code,
+                token_count,
+            )
+            yield ErrorEvent(code=exc.code, message=LLM_UNAVAILABLE_MESSAGE)
 
         except AppError as exc:
             logger.warning(
@@ -363,7 +389,7 @@ class DefaultChatOrchestrator:
                     await self._persist_turn_output(
                         turn=turn,
                         content=partial_text,
-                        citations=citations,
+                        citations=streamed_citations,
                         prompt_version=prompt_version,
                         token_count=token_count,
                         latency_ms=elapsed_ms,

@@ -170,16 +170,18 @@ WHERE (students.full_name, students.previous_school, students.program,
 """
 
 _UPSERT_USERS_SQL = """
-INSERT INTO users (id, email, role, faculty, created_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO users (id, email, role, faculty, created_at, student_id)
+VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (id) DO UPDATE SET
     email = EXCLUDED.email,
     role = EXCLUDED.role,
     faculty = EXCLUDED.faculty,
-    created_at = EXCLUDED.created_at
-WHERE (users.email, users.role, users.faculty, users.created_at)
+    created_at = EXCLUDED.created_at,
+    student_id = EXCLUDED.student_id
+WHERE (users.email, users.role, users.faculty, users.created_at, users.student_id)
     IS DISTINCT FROM
-      (EXCLUDED.email, EXCLUDED.role, EXCLUDED.faculty, EXCLUDED.created_at)
+      (EXCLUDED.email, EXCLUDED.role, EXCLUDED.faculty, EXCLUDED.created_at,
+       EXCLUDED.student_id)
 """
 
 _UPSERT_SESSIONS_SQL = """
@@ -463,7 +465,7 @@ async def _upsert_students(conn: Any, students: Sequence[StudentRecord]) -> None
 async def _upsert_users(conn: Any, users: Sequence[UserRecord]) -> None:
     await conn.executemany(
         _UPSERT_USERS_SQL,
-        [(u.id, u.email, u.role, u.faculty, u.created_at) for u in users],
+        [(u.id, u.email, u.role, u.faculty, u.created_at, u.student_id) for u in users],
     )
 
 

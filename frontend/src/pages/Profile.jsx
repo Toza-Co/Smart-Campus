@@ -1,8 +1,11 @@
 import { CircleUserRound } from "lucide-react";
 
 import Card from "../components/ui/Card";
+import { useAuth } from "../context/AuthContext";
 
 export default function Profile() {
+  const { studentId, isAuthenticated, logout } = useAuth();
+
   return (
     <div>
       <div className="page-heading">
@@ -14,8 +17,17 @@ export default function Profile() {
 
       <Card>
         <CircleUserRound size={48} color="#087BF5" />
-        <h2>Demo Student</h2>
-        <p>Profile information will be loaded after login.</p>
+        <h2>{isAuthenticated ? `Student ${studentId}` : "Demo Student"}</h2>
+        <p>
+          {isAuthenticated
+            ? "Signed in with your student ID."
+            : "Profile information will be loaded after login."}
+        </p>
+        {isAuthenticated && (
+          <button type="button" className="btn btn-outline" onClick={logout}>
+            Sign out
+          </button>
+        )}
       </Card>
     </div>
   );

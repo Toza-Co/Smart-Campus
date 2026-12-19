@@ -25,6 +25,12 @@ from app.llm.base import ChatMessage
 from app.prompts.advising import FewShotExample, few_shot_examples_for
 from app.prompts.chat_placeholder import DEFAULT_REPLY_LANGUAGE, build_reply_language_rule
 from app.services.chat.protocols import PromptBundle, RoutingDecision
+from app.services.knowledge_sources import (
+    TEAMS_QA_LABEL,
+    is_teams_qa,
+    teams_qa_answer,
+    teams_qa_section,
+)
 from app.services.language import ReplyLanguage, resolve_reply_language
 from app.services.retrieval import RetrievedChunk
 
@@ -194,6 +200,14 @@ STRICT GROUNDING & CITATION RULES (MANDATORY):
    - Preserve track-specific signature and stamp requirements accurately (e.g., industrial supervisor evaluation must be signed and stamped; research supervisor evaluation must be signed; Phase 1 supervisor signature applies to industrial and research internships).
 4. INSUFFICIENT CONTEXT ABSTENTION: If the provided context blocks do not contain enough information to answer the question (or part of it), state clearly that the available internship guidelines do not cover it. Never guess or fill in missing details."""
 
+# Rendered only when the context holds a past Q&A block (Task 2.16).
+INTERNSHIPS_PAST_QA_RULE = (
+    "PAST Q&A BLOCKS: Context blocks marked `type=past_qa` are past answers from "
+    "the internship Teams channel, not official rules. Prefer the official "
+    "guideline blocks; if you use a past answer, say it comes from a past "
+    "internship Q&A and cite its `[n]`."
+)
+
 # Rule 5 is rendered per turn by build_reply_language_rule() (Task 3.9).
 INTERNSHIPS_KEEP_FORMS = (
     "official course codes (`COMM401`, `CSCI490`, `AIS390`, `AIS490`, `BMD490`), "
@@ -282,6 +296,17 @@ def format_internships_context_blocks(chunks: Sequence[RetrievedChunk]) -> str:
 
     blocks: list[str] = []
     for idx, chunk in enumerate(chunks, start=1):
+        if is_teams_qa(chunk):
+            # Past Q&A (Task 2.16): only the answer goes to the LLM; the past
+            # student's question is used for matching and never sent.
+            header = (
+                f"[{idx}] chunk_id={chunk.chunk_id} | "
+                f"source={TEAMS_QA_LABEL} | "
+                f"section={teams_qa_section(getattr(chunk, 'source_month', None))} | "
+                "type=past_qa"
+            )
+            blocks.append(f"{header}\n{teams_qa_answer(chunk.content)}")
+            continue
         section = infer_internships_chunk_section(chunk)
         section_label = section if section else "N/A"
         pages_label = _format_chunk_pages(chunk)
@@ -320,8 +345,16 @@ def build_internships_system_prompt(
     reply-language few-shot examples, and context blocks."""
     language = reply_language or DEFAULT_REPLY_LANGUAGE
     examples = few_shot_examples_for(INTERNSHIPS_FEW_SHOT_EXAMPLES, language.language)
+    # Added only when a past Q&A block is in the context, so every other prompt
+    # is byte-for-byte unchanged (Task 2.16).
+    past_qa_rule = (
+        f"{INTERNSHIPS_PAST_QA_RULE}\n"
+        if any(is_teams_qa(chunk) for chunk in chunks)
+        else ""
+    )
     return (
         f"{INTERNSHIPS_SYSTEM_INSTRUCTIONS}\n"
+        f"{past_qa_rule}"
         f"{build_internships_language_rule(language)}\n\n"
         f"{format_internships_few_shot_examples(examples)}\n\n"
         f"{format_internships_context_blocks(chunks)}"

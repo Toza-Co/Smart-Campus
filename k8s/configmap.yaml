@@ -17,10 +17,23 @@ data:
   BACKEND_PORT: "8000"
   FRONTEND_PORT: "3000"
   ALLOWED_ORIGINS: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:30080"
-  DEFAULT_LLM_MODEL: "gpt-4o-mini"
   DEFAULT_EMBEDDING_MODEL: "text-embedding-3-small"
+  # LLM (Colab notebook behind a tunnel, OpenAI-compatible API).
+  # Committed values are safe defaults: 'fake' needs no endpoint or key. To use
+  # Colab, patch LLM_PROVIDER and the per-session LLM_BASE_URL in the cluster
+  # (docs/llm_kubernetes.md); never commit a real tunnel URL. LLM_API_KEY lives
+  # in smartcampus-secrets. The LLM is not part of readiness or liveness.
   LLM_PROVIDER: "fake"
-  LLM_BASE_URL: "https://api.openai.com/v1"
+  LLM_BASE_URL: "https://colab-tunnel.invalid/v1"
+  DEFAULT_LLM_MODEL: "qwen2.5:7b-instruct"
+  # 60 s covers a full 1024-token answer on a T4 (~35-40 s); 1 retry for a
+  # brief tunnel 502 without stacking requests on the single GPU.
+  LLM_TIMEOUT_SECONDS: "60"
+  LLM_MAX_RETRIES: "1"
+  LLM_RETRY_BACKOFF_SECONDS: "1.0"
+  LLM_RETRY_MAX_BACKOFF_SECONDS: "5"
+  LLM_TEMPERATURE: "0.2"
+  LLM_MAX_TOKENS: "1024"
   EMBEDDING_MODEL: "BAAI/bge-m3"
   EMBEDDING_DIM: "1024"
   EMBED_BATCH_SIZE: "16"

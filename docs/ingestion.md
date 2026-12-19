@@ -69,3 +69,8 @@ text, unmodified; normalization is applied only to the text that gets embedded.
 - Embedding runs on **CPU** (the embedder is constructed with `device="cpu"`).
 - Re-running the CLI on the same folder is idempotent: unchanged chunks are not
   re-embedded and the second run reports zero embeddings.
+
+## Teams Q&A (separate source)
+
+Past internship Q&A pairs from Teams are loaded with their own script, not with
+`app.ingestion.run`: see [teams_qa_ingest.md](teams_qa_ingest.md).

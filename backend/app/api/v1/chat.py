@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import logging
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
+from app.api.deps.identity import get_optional_student_id
 from app.core.config import settings
+from app.db.chat_repository import ANONYMOUS_USER_ID
 from app.schemas.chat import ChatDomain, ChatRequest
 from app.services.chat.defaults import (
     SessionNotFoundError,
@@ -49,8 +52,12 @@ SSE_HEADERS = {
                 }
             },
         },
+        401: {"description": "`X-Student-Id` is present but malformed (dev mode)."},
         404: {
-            "description": "Supplied `session_id` does not exist (`session_not_found`)."
+            "description": (
+                "Supplied `session_id` does not exist or belongs to someone "
+                "else (`session_not_found`, identical in both cases)."
+            )
         },
         422: {"description": "Request validation failed (`validation_error`)."},
     },
@@ -59,19 +66,33 @@ async def chat_stream(
     payload: ChatRequest,
     repository: ChatRepository = Depends(get_chat_repository),
     orchestrator: ChatOrchestrator = Depends(get_chat_orchestrator),
+    student_id: Optional[str] = Depends(get_optional_student_id),
 ) -> StreamingResponse:
     """Persist the user message, run RAG orchestration, and stream SSE events.
 
-    NOTE / TODO(Task 7.9): This endpoint is currently unauthenticated and trusts
-    a caller-supplied ``session_id``. Task 7.9 will enforce user authentication
-    and verify session ownership.
+    Session ownership (Task 7.8): in ``AUTH_MODE=dev`` an ``X-Student-Id``
+    linked to a user (``users.student_id``) owns the sessions it creates, and
+    can continue only those, so they can be reloaded with
+    ``GET /api/v1/sessions/{id}/messages``. Without an identified, linked
+    student the turn runs as the anonymous user, which can continue only
+    anonymous sessions. Another owner's session gets the same 404 as a
+    missing one.
+
+    TODO(Task 7.9): replace the dev header with real authentication.
     """
-    # 1. Resolve or create session (404 before streaming if unknown session_id)
+    owner_id: Optional[UUID] = None
+    if student_id is not None:
+        owner_id = await repository.find_user_for_student(student_id)
+
+    # 1. Resolve or create session (404 before streaming if unknown or foreign)
     if payload.session_id is None:
-        session = await repository.create_session(domain=payload.domain)
+        session = await repository.create_session(
+            domain=payload.domain, user_id=owner_id
+        )
     else:
         existing = await repository.get_session(payload.session_id)
-        if existing is None:
+        expected_owner = owner_id if owner_id is not None else ANONYMOUS_USER_ID
+        if existing is None or existing.user_id != expected_owner:
             raise SessionNotFoundError(
                 f"Chat session '{payload.session_id}' was not found."
             )

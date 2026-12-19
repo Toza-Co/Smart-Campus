@@ -226,9 +226,15 @@ class Settings(BaseSettings):
         50, ge=1, description="Maximum allowed top_k per retrieval search request."
     )
     RETRIEVAL_EF_SEARCH: int = Field(
-        100,
+        10,
         ge=1,
-        description="pgvector hnsw.ef_search candidate pool size for retrieval.",
+        description=(
+            "pgvector hnsw.ef_search candidate pool size for retrieval. "
+            "See docs/retrieval_tuning.md: 10 is the smallest measured ef "
+            "reaching forced-HNSW recall@10 >= 0.95; on the 279-chunk dev "
+            "corpus the unforced planner prefers a sequential scan, so this "
+            "setting is inert until the corpus grows."
+        ),
     )
     RETRIEVAL_DENSE_MIN_SCORE: Optional[float] = Field(
         None,
@@ -242,6 +248,42 @@ class Settings(BaseSettings):
         2000,
         ge=1,
         description="Maximum allowed character length for a retrieval query.",
+    )
+
+    # ------------------------------------------------------------------ #
+    # Past internship Q&A from Teams as a retrieval source (Task 2.16)
+    # ------------------------------------------------------------------ #
+    TEAMS_QA_RETRIEVAL: TeamsQaRetrievalMode = Field(
+        "auto",
+        description=(
+            "Past internship Q&A source (campus_knowledge.source_type='teams_qa'): "
+            "'auto' searches it only when such rows exist (checked at most every "
+            "TEAMS_QA_AVAILABILITY_TTL_SECONDS), 'on' always, 'off' never. "
+            "Changing it needs a restart, not a rebuild."
+        ),
+    )
+    TEAMS_QA_TOP_K: int = Field(
+        2,
+        ge=1,
+        le=10,
+        description=(
+            "Maximum past Q&A pairs added after the document chunks for an "
+            "internships question. They never replace document chunks."
+        ),
+    )
+    TEAMS_QA_MIN_SCORE: float = Field(
+        0.6,
+        ge=-1.0,
+        le=1.0,
+        description=(
+            "Minimum cosine similarity between the question and a stored past "
+            "question for the pair to be used (see docs/teams_qa_ingest.md)."
+        ),
+    )
+    TEAMS_QA_AVAILABILITY_TTL_SECONDS: float = Field(
+        300.0,
+        ge=0.0,
+        description="How long 'auto' caches whether any Teams Q&A rows exist.",
     )
 
     # ------------------------------------------------------------------ #
@@ -440,7 +482,12 @@ class Settings(BaseSettings):
     # NoDecode: read the raw string so we can accept comma-separated values
     # instead of pydantic-settings' default JSON decoding for list fields.
     ALLOWED_ORIGINS: Annotated[List[str], NoDecode] = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"],
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ],
         description="CORS allow-list. Comma-separated string or JSON array in the env.",
     )
 
@@ -588,6 +635,27 @@ class Settings(BaseSettings):
             raise ValueError(
                 f"AUTH_MODE='dev' is forbidden when ENVIRONMENT={self.ENVIRONMENT!r}; "
                 "X-Student-Id header stand-in may only be used in development"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _require_llm_api_key(self) -> "Settings":
+        """A key-protected LLM endpoint needs LLM_API_KEY outside development.
+
+        The Colab server rejects requests without the shared key, so starting
+        without one would only break chat later. The ``fake`` provider needs no
+        key. Placeholder values are rejected in production by
+        :meth:`_enforce_production_safety`. The message never includes the value.
+        """
+        if (
+            self.LLM_PROVIDER == "openai_compatible"
+            and self.ENVIRONMENT in ("staging", "production")
+            and not self.LLM_API_KEY.get_secret_value()
+        ):
+            raise ValueError(
+                f"LLM_API_KEY is required when LLM_PROVIDER='openai_compatible' "
+                f"and ENVIRONMENT={self.ENVIRONMENT!r}; create it in the "
+                "Kubernetes Secret (see docs/llm_kubernetes.md)"
             )
         return self
 

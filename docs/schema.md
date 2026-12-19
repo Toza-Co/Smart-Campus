@@ -27,10 +27,13 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `0004_degree_plans.sql` | Versioned | `programs`, `degree_plans`, `degree_requirements`, `degree_requirement_courses`, `degree_requirement_patterns` |
 | `0005_student_records.sql` | Versioned | `students`, `terms`, `enrollments`, `test_scores`, `term_summaries`, `sync_enrollment_transfer()` and `trg_enrollment_transfer` |
 | `0006_chat_persistence.sql` | Versioned | `users`, `chat_sessions`, `chat_messages`, `message_feedback` |
+| `0011_degree_audit_article_and_plan_map.sql` | Versioned | `degree_requirements.article`; `student_plan_map` (program/major → degree plan) with its seed rows |
+| `0012_knowledge_source_type.sql` | Versioned | `campus_knowledge.source_type`, `campus_knowledge.source_month`, `campus_knowledge_source_type_idx` (Task 2.16) |
+| `0013_user_student_link.sql` | Versioned | `users.student_id` (user → student link for chat session ownership, Task 7.8) |
 | `R001_grade_scale.sql` | Repeatable | Seeds and maintains the `grade_scale` policy rows |
 | `R002_views.sql` | Repeatable | Views `v_transcript`, `v_term_gpa`, `v_completed_courses` |
 
-> **Note on user-to-student linking:** linking authenticated `users` (`0006_chat_persistence.sql`) to `students(student_id)` (`0005_student_records.sql`) is intentionally deferred to authentication work. `users` deliberately has no `student_id` column yet.
+> **Note on user-to-student linking:** `0006_chat_persistence.sql` deferred this link to authentication work. Task 7.8 added it in `0013_user_student_link.sql` (`users.student_id`), because chat session ownership needs it before Task 7.9. Task 7.9 may keep or replace it.
 
 ---
 
@@ -51,6 +54,8 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `language` | `text` | `NULL` | `NULL` | `'ar'`, `'en'`, or `'mixed'` |
 | `token_count` | `integer` | `NOT NULL` | — | Token count of `content` |
 | `embedding` | `vector(1024)` | `NOT NULL` | — | Dense `BAAI/bge-m3` embedding |
+| `source_type` | `text` | `NOT NULL` | `'document'` | `CHECK (source_type IN ('document', 'teams_qa'))`; `teams_qa` = past internship Q&A pair (0012, see [teams_qa_ingest.md](teams_qa_ingest.md)) |
+| `source_month` | `text` | `NULL` | `NULL` | `'YYYY-MM'` of a Teams Q&A pair; `NULL` for documents (0012) |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Insert timestamp |
 | `updated_at` | `timestamptz` | `NOT NULL` | `now()` | Last upsert timestamp |
 
@@ -61,6 +66,7 @@ This document describes the PostgreSQL 16 (`pgvector/pgvector:pg16`) schema mana
 | `campus_knowledge_embedding_hnsw_idx` | HNSW | `embedding vector_cosine_ops` | Approximate nearest-neighbour cosine search (`m = 16`, `ef_construction = 64`) |
 | `campus_knowledge_domain_idx` | B-tree | `(domain)` | Domain-filtered knowledge retrieval |
 | `campus_knowledge_source_file_idx` | B-tree | `(source_file)` | Per-document reload and pruning |
+| `campus_knowledge_source_type_idx` | B-tree | `(source_type)` | Separate the document and Teams Q&A sources (0012) |
 
 ---
 
@@ -188,6 +194,7 @@ Prerequisite rules use **conjunctive normal form**: every group of a course must
   - `min_credits NUMERIC(5,2) NOT NULL CHECK (min_credits >= 0)`
   - `max_credits NUMERIC(5,2)`, `choose_n INTEGER`
   - `note TEXT`, `source_file TEXT`, `source_page INTEGER`
+  - `article TEXT` (`0011`): bylaws article number from the source heading above the requirement table (`مادة (36)` → `'36'`), written by the plan loader; `NULL` when the source has none. Never guessed.
   - `parent_requirement_id INTEGER REFERENCES degree_requirements(requirement_id) ON DELETE CASCADE`
   - `CHECK (max_credits IS NULL OR max_credits >= min_credits)`
   - `CHECK (rule_type <> 'choose_n' OR (choose_n IS NOT NULL AND choose_n >= 1))`
@@ -206,6 +213,12 @@ Prerequisite rules use **conjunctive normal form**: every group of a course must
   - `subject_prefix TEXT`, `min_level INTEGER`, `max_level INTEGER`
   - `CHECK (min_level IS NULL OR max_level IS NULL OR max_level >= min_level)`
   - Index: `idx_degree_req_patterns (requirement_id)`.
+- **`student_plan_map`** (`0011`): maps `students.program` / `students.major` to a plan for `GET /api/v1/students/me/degree-audit` ([degree_audit.md](degree_audit.md)).
+  - `program_text TEXT NOT NULL`, `major_text TEXT NOT NULL DEFAULT ''`, both normalised (lower case, trimmed, single spaces; enforced by `CHECK`); `major_text = ''` matches any major.
+  - `program_code TEXT NOT NULL`, `track TEXT NOT NULL DEFAULT 'general'`, `catalog_year TEXT` (`NULL` = newest), `note TEXT`. Plain text, no foreign key, so the map can exist before plans are loaded.
+  - `PRIMARY KEY (program_text, major_text)`.
+  - Lookup: exact `(program, major)` first, then `(program, '')`. No match, or a mapped plan that is not loaded, gives `plan_not_available`.
+  - Seed rows: Artificial Intelligence → `AI/general`, Biomedical Informatics → `BMD/general`, Cybersecurity → `CSEC/general`, Computer Science + major Data Engineering / Media Informatics / Software Engineering / Quantum Computing → the matching CS track. Computer Science with no major (or a major that names no track) → `CS/general`, the shared core the loader writes with `--core-plan general`.
 
 ---
 
@@ -492,6 +505,7 @@ erDiagram
         text role "NOT NULL CHECK (student, faculty, admin)"
         text faculty "NULL"
         timestamptz created_at "NOT NULL DEFAULT now()"
+        bigint student_id UK "NULL UNIQUE REFERENCES students (0013)"
     }
 
     chat_sessions {
@@ -535,6 +549,7 @@ Minimal user identity table required for conversation ownership.
 | `role` | `text` | `NOT NULL` | — | `CHECK (role IN ('student', 'faculty', 'admin'))` |
 | `faculty` | `text` | `NULL` | `NULL` | Optional faculty/school affiliation (e.g. `'ITCS'`) |
 | `created_at` | `timestamptz` | `NOT NULL` | `now()` | Account creation timestamp |
+| `student_id` | `bigint` | `NULL` | `NULL` | `UNIQUE`, `REFERENCES students(student_id) ON DELETE SET NULL` (`0013`). The student this user is; owns that student's chat sessions. `NULL` for staff, the anonymous chat user and unlinked users. Filled by the demo seed for demo students |
 
 **Future extension:** authentication work will extend this table once the login model is finalized. A `student_id` column is intentionally omitted here; the link to `students(student_id)` will be decided then.
 
@@ -556,7 +571,7 @@ Minimal user identity table required for conversation ownership.
 | `session_id` | `uuid` | `NOT NULL` | — | `REFERENCES chat_sessions(id) ON DELETE CASCADE` |
 | `role` | `text` | `NOT NULL` | — | `CHECK (role IN ('user', 'assistant', 'system'))` |
 | `content` | `text` | `NOT NULL` | — | Raw UTF-8 message body (Arabic, English, or mixed) |
-| `citations` | `jsonb` | `NOT NULL` | `'[]'::jsonb` | RAG source citation array, e.g. `[{"document": "cs_new_bylaws_25.md", "article": "Article 15", "page": 12, "chunk_id": "cs_new_bylaws_25.md#0042"}]` |
+| `citations` | `jsonb` | `NOT NULL` | `'[]'::jsonb` | Array of citations in the shared `Citation` shape, exactly as streamed (Task 7.8; see [chat_endpoint.md](chat_endpoint.md#citation-schema-shared-task-78)), e.g. `[{"index": 1, "chunk_id": "cs_new_bylaws_25.md#0042", "source_file": "cs_new_bylaws_25.md", "section": "Article 15", "page_numbers": [12], "snippet": "...", "score": 0.87, "language": "en"}]`. Older rows in the `{document, article, page, chunk_id}` shape (demo seed) are converted on read, not migrated |
 | `prompt_version` | `text` | `NULL` | `NULL` | Identifier of the system prompt template used |
 | `token_count` | `integer` | `NULL` | `NULL` | `CHECK (token_count IS NULL OR token_count >= 0)` |
 | `latency_ms` | `integer` | `NULL` | `NULL` | `CHECK (latency_ms IS NULL OR latency_ms >= 0)` |

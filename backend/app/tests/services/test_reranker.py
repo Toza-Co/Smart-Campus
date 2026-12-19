@@ -164,6 +164,8 @@ class _FakeRetrievalService:
         academic_year: str | None = None,
         top_k: int | None = None,
         min_score: float | None = None,
+        teams_qa_top_k: int = 0,
+        teams_qa_min_score: float | None = None,
     ) -> SearchResultWithTimings:
         self.calls.append(
             {

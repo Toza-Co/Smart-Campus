@@ -17,6 +17,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.deps.identity import require_admin
 from app.api.v1 import advising
 from app.db.session import get_db
 from app.main import create_app
@@ -41,8 +42,13 @@ class FakeConnection:
         return 1 if self.student_exists else None
 
 
-def _client(conn: FakeConnection) -> TestClient:
+def _client(conn: FakeConnection, *, as_admin: bool = False) -> TestClient:
     application: FastAPI = create_app()
+    if as_admin:
+        # The degree-audit route is admin-only (Task 7.11); these tests cover
+        # its behaviour for an admin. Rejection is tested below and in
+        # test_degree_audit_me.py with the real dependency.
+        application.dependency_overrides[require_admin] = lambda: None
 
     async def _get_db() -> AsyncIterator[FakeConnection]:
         yield conn
@@ -200,7 +206,7 @@ def test_degree_audit_returns_the_evaluation(monkeypatch: pytest.MonkeyPatch) ->
         return _audit()
 
     monkeypatch.setattr(advising, "load_audit", fake_load)
-    response = _client(conn).get(
+    response = _client(conn, as_admin=True).get(
         "/api/v1/advising/students/1/degree-audit",
         params={"program": "CS", "track": "general", "catalog_year": "2025-2026"},
     )
@@ -228,7 +234,7 @@ def test_degree_audit_unknown_program_is_404(monkeypatch: pytest.MonkeyPatch) ->
         return None
 
     monkeypatch.setattr(advising, "load_audit", fake_load)
-    response = _client(conn).get(
+    response = _client(conn, as_admin=True).get(
         "/api/v1/advising/students/1/degree-audit", params={"program": "NOPE"}
     )
 
@@ -251,10 +257,38 @@ def test_degree_audit_unknown_student_is_404(monkeypatch: pytest.MonkeyPatch) ->
         return _audit()
 
     monkeypatch.setattr(advising, "load_audit", fake_load)
-    response = _client(conn).get(
+    response = _client(conn, as_admin=True).get(
         "/api/v1/advising/students/99/degree-audit", params={"program": "CS"}
     )
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
     assert called is False
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"X-Student-Id": "990000049"}, {"X-Student-Id": "990000050"}],
+    ids=["anonymous", "student-self", "student-other"],
+)
+def test_degree_audit_rejects_non_admin_callers(
+    monkeypatch: pytest.MonkeyPatch, headers: dict[str, str]
+) -> None:
+    """A student (or anyone without an admin identity) is rejected for any id."""
+    conn = FakeConnection()
+    called: list[int] = []
+
+    async def fake_load(pool: Any, student_id: int, *_: Any, **__: Any) -> None:
+        called.append(student_id)
+
+    monkeypatch.setattr(advising, "load_audit", fake_load)
+    response = _client(conn).get(
+        "/api/v1/advising/students/990000049/degree-audit",
+        params={"program": "CS"},
+        headers=headers,
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthenticated"
+    assert called == []
+    assert conn.queries == []  # rejected before any student lookup

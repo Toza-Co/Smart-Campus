@@ -1,5 +1,10 @@
 # Retrieval Service Benchmark & Corpus Report (Task 3.7)
 
+> **Task 2.10 follow-up:** the `ef_search` sweep, keyword-index spike, and
+> pure-vector-vs-hybrid decision are in
+> [`retrieval_tuning.md`](retrieval_tuning.md). That report uses the current
+> 279-chunk corpus and supersedes the corpus snapshot below.
+
 ## 1. Environment Specification
 
 | Parameter | Value |
@@ -9,7 +14,7 @@
 | **Database Image** | `pgvector/pgvector:pg16` (PostgreSQL 16) |
 | **pgvector Extension Version** | `0.8.7` (`hnsw.iterative_scan = relaxed_order` enabled) |
 | **HNSW Index Definition** | `USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64)` |
-| **Runtime `hnsw.ef_search`** | `100` (`RETRIEVAL_EF_SEARCH=100`) |
+| **Runtime `hnsw.ef_search`** | `10` (`RETRIEVAL_EF_SEARCH=10`; see [`retrieval_tuning.md`](retrieval_tuning.md)) |
 | **Embedding Dimensionality** | `1024` (`BAAI/bge-m3`) |
 
 ---
