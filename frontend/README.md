@@ -13,6 +13,15 @@ npm run preview
 The API address comes from `VITE_API_BASE_URL` (default `http://localhost:8000`). Requests go to
 `${VITE_API_BASE_URL}/api/v1`. With Docker Compose the app is served on port 3000 (see the root README).
 
+### Trying it on a phone
+
+Start the dev server with `npm run dev -- --host` and open the "Network" address it prints from a
+phone on the same Wi-Fi (the backend must be running on the computer). On that address the app sends
+API calls to the dev server, which forwards `/api` to the backend, so the phone never needs to reach
+`localhost:8000` and no CORS change is needed. The forward goes to `http://localhost:8000`, or to the
+`backend` service inside Docker Compose; set `API_PROXY_TARGET` to point it elsewhere. If the computer
+asks whether Node.js may accept network connections, allow it on private networks.
+
 ## Sign-in
 
 Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/login` checks the 9-digit ID with

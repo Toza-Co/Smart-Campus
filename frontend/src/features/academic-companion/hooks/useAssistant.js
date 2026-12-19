@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getAssistantResponse } from "../services/assistantApi";
 
+// crypto.randomUUID only exists on https and localhost pages; a phone opening
+// the dev site at http://<computer-ip> has neither.
+let fallbackId = 0;
+const newId = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  `msg-${Date.now().toString(36)}-${(fallbackId += 1)}`;
+
 const welcomeMessage = {
   id: "welcome",
   role: "assistant",
@@ -59,12 +66,12 @@ export default function useAssistant() {
       const isCurrent = () => activeRequest.current === controller;
 
       const userMessage = {
-        id: crypto.randomUUID(),
+        id: newId(),
         role: "user",
         content,
       };
 
-      const assistantId = crypto.randomUUID();
+      const assistantId = newId();
 
       setMessages((previous) => [
         ...previous,
@@ -129,7 +136,7 @@ export default function useAssistant() {
 
     setHistory((previous) => [
       {
-        id: crypto.randomUUID(),
+        id: newId(),
         sessionId,
         title:
           messages.find((message) => message.role === "user")
