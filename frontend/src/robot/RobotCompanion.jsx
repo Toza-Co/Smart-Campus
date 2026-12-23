@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import { useAuth } from "../context/AuthContext";
 import { pickTier } from "./quality";
 import "./robot.scss";
 
@@ -11,8 +12,8 @@ const ASSISTANT_PATH = "/academic-companion/assistant";
 const STILL_IMAGE = "/images/robot.webp";
 
 /** Where the robot belongs on a page. */
-function modeFor(pathname) {
-  if (pathname === "/") return "hero";
+function modeFor(pathname, isAuthenticated) {
+  if (pathname === "/") return isAuthenticated ? "dock" : "hero";
   if (pathname.startsWith("/academic-companion") && !pathname.startsWith(ASSISTANT_PATH)) return "dock";
   return "hidden";
 }
@@ -31,8 +32,9 @@ const heroSlot = () => document.querySelector("[data-robot-slot]");
  */
 export default function RobotCompanion() {
   const { pathname } = useLocation();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const mode = modeFor(pathname);
+  const mode = modeFor(pathname, isAuthenticated);
 
   const [tier] = useState(pickTier);
   const isStatic = tier === "static";
@@ -57,10 +59,11 @@ export default function RobotCompanion() {
     dragging: false,
     waving: 0,
     happy: 0,
+    dizzy: 0,
     showShadow: false,
     zoom: 1,
   });
-  const effects = useRef({ waveUntil: 0, hover: false });
+  const effects = useRef({ waveUntil: 0, dizzyUntil: 0, spinEnergy: 0, hover: false });
 
   useEffect(() => {
     modeRef.current = mode;
@@ -79,7 +82,7 @@ export default function RobotCompanion() {
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [pathname]);
+  }, [pathname, isAuthenticated]);
 
   // Position loop: spring the box toward where the robot belongs.
   useEffect(() => {
@@ -158,10 +161,25 @@ export default function RobotCompanion() {
         motion.lookY = Math.max(-1, Math.min(1, (pointer.current.y - centerY) / reach));
       }
 
-      // Wave and smile ease in and out.
-      const waving = now < effects.current.waveUntil ? 1 : 0;
+      // Wave, smile, and fast-spin dizziness ease in and out.
+      const fastSpin = Math.abs(motion.spinVelocity);
+      if (fastSpin > 7) {
+        effects.current.spinEnergy += (fastSpin - 7) * dt;
+        if (effects.current.spinEnergy >= 3.0) {
+          const wasDizzy = now < effects.current.dizzyUntil;
+          effects.current.dizzyUntil = now + 4000;
+          effects.current.spinEnergy = 0;
+          if (!wasDizzy) window.dispatchEvent(new Event("robot:dizzy"));
+        }
+      } else {
+        effects.current.spinEnergy = Math.max(0, effects.current.spinEnergy - dt * 2.4);
+      }
+
+      const dizzy = now < effects.current.dizzyUntil ? 1 : 0;
+      motion.dizzy += (dizzy - motion.dizzy) * Math.min(1, dt * 6);
+      const waving = !dizzy && now < effects.current.waveUntil ? 1 : 0;
       motion.waving += (waving - motion.waving) * Math.min(1, dt * 8);
-      const happy = effects.current.hover || waving ? 1 : 0;
+      const happy = !dizzy && (effects.current.hover || waving) ? 1 : 0;
       motion.happy += (happy - motion.happy) * Math.min(1, dt * 8);
 
       const scale = pos.size / box.offsetWidth;
@@ -196,8 +214,8 @@ export default function RobotCompanion() {
     const dx = event.clientX - current.lastX;
     const dt = Math.max(0.008, (now - current.lastTime) / 1000);
     if (Math.abs(event.clientX - current.x) > 6) current.moved = true;
-    // Drag across the robot's width for about half a turn.
-    motionRef.current.spinVelocity = (dx / dt) * 0.012;
+    // Drag across the robot's width for about half a turn (capped for smooth spin).
+    motionRef.current.spinVelocity = Math.max(-36, Math.min(36, (dx / dt) * 0.012));
     current.lastX = event.clientX;
     current.lastTime = now;
   };
@@ -210,7 +228,7 @@ export default function RobotCompanion() {
 
   const onClick = () => {
     if (drag.current?.moved) return;
-    if (modeRef.current === "dock") {
+    if (modeRef.current === "dock" && isAuthenticated) {
       navigate(ASSISTANT_PATH);
       return;
     }

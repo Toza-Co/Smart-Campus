@@ -7,7 +7,6 @@ import RequireAuth from "../components/auth/RequireAuth";
 
 import Home from "../pages/Home";
 import Login from "../pages/Login";
-import Register from "../pages/Register";
 import Profile from "../pages/Profile";
 import NotFound from "../pages/NotFound";
 
@@ -29,21 +28,16 @@ const router = createBrowserRouter([
         // Page errors render inside the layout, so the navigation stays usable.
         errorElement: <RouteError />,
         children: [
-          // Signed out: the app starts at the login page.
+          // Public landing page: shown first to both signed-out and signed-in visitors.
           {
             index: true,
             handle: { title: "Home" },
-            element: (
-              <RequireAuth>
-                <Home />
-              </RequireAuth>
-            ),
+            element: <Home />,
           },
           { path: "login", handle: { title: "Login" }, element: <Login /> },
           {
             path: "register",
-            handle: { title: "Register" },
-            element: <Register />,
+            element: <Navigate to="/login" replace />,
           },
           {
             path: "profile",

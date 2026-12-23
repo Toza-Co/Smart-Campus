@@ -24,10 +24,11 @@ asks whether Node.js may accept network connections, allow it on private network
 
 ## Sign-in
 
-Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/login` checks the 9-digit ID with
-`POST /auth/demo-login`, and every request then carries it in the `X-Student-Id` header
-(`src/services/api.js`, also used by the chat). Signed-out visitors on protected pages are sent to
-`/login` and returned to the page they asked for.
+Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/` is the public landing page, while
+signed-out visitors on protected pages (`/academic-companion/*`, `/profile`) are sent to `/login`
+and returned to the page they asked for. `/login` checks the 9-digit ID with `POST /auth/demo-login`,
+and every request then carries it in the `X-Student-Id` header (`src/services/api.js`, also used by
+the chat).
 
 ## Structure
 
@@ -39,7 +40,6 @@ Temporary student-ID sign-in (backend `AUTH_MODE=dev`): `/login` checks the 9-di
 | `src/context/AuthContext.jsx` | Signed-in student (`login`, `logout`, `studentId`). |
 | `src/services/api.js` | `apiRequest`, `ApiError`, identity headers. |
 | `src/features/academic-companion/` | Dashboard, assistant chat, course planning, internships, deadlines, regulations, documents. |
-| `src/features/feature-2/` | Placeholder for the next team feature. |
 | `src/styles/` | Global styles, layout, home page, theme, phone layout (`mobile.scss`), and the SCSS variables (colours, radii). |
 | `src/theme/` | Light / dark theme (`theme.js`) and the navbar switch (`ThemeToggle.jsx`). |
 | `src/robot/` | The 3D NU Assistant robot (see below). |

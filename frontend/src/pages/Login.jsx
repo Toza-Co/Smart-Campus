@@ -10,16 +10,25 @@ export default function Login() {
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  // Page that sent the user here (RequireAuth), else the dashboard.
-  const requested = location.state?.from?.pathname;
-  const afterLogin =
-    requested && requested !== "/login" ? requested : "/academic-companion";
+  // Page that sent the user here (RequireAuth), else the signed-in Student Hub.
+  const from = location.state?.from;
+  const hasProtectedTarget =
+    Boolean(from?.pathname) &&
+    from.pathname.startsWith("/") &&
+    !from.pathname.startsWith("//") &&
+    from.pathname !== "/" &&
+    from.pathname !== "/login" &&
+    from.pathname !== "/register";
+  const afterLogin = hasProtectedTarget
+    ? `${from.pathname}${from.search || ""}${from.hash || ""}`
+    : "/";
+  const afterLoginState = hasProtectedTarget ? from.state : undefined;
   const [studentId, setStudentId] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to={afterLogin} replace />;
+    return <Navigate to={afterLogin} replace state={afterLoginState} />;
   }
 
   async function handleSubmit(event) {
@@ -41,7 +50,7 @@ export default function Login() {
         body: JSON.stringify({ student_id: id }),
       });
       login(id);
-      navigate(afterLogin, { replace: true });
+      navigate(afterLogin, { replace: true, state: afterLoginState });
     } catch (err) {
       setError(
         err?.code === "feature_disabled"
@@ -58,8 +67,8 @@ export default function Login() {
       <h1>Student Login</h1>
 
       <p>
-        Temporary sign-in with your student ID. Full university
-        authentication will replace this later.
+        Enter your 9-digit Nile University student ID to open your
+        Smart Campus workspace.
       </p>
 
       <form onSubmit={handleSubmit} noValidate>
@@ -81,8 +90,8 @@ export default function Login() {
         </button>
       </form>
 
-      <Link to="/register" className="text-link">
-        Create an account
+      <Link to="/" className="text-link">
+        Back to Home
       </Link>
     </div>
   );
